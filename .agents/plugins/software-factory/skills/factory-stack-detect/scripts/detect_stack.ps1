@@ -223,7 +223,11 @@ if (-not $result.detected) {
         $result.detected = $true
         Add-Unique $langs "powershell"
         $result.packageManager = "powershell"
-        $result.commands.test = "Invoke-Pester"
+        if ($isWindowsHost) {
+            $result.commands.test = "powershell -NoProfile -ExecutionPolicy Bypass -Command '`$ProgressPreference = ''SilentlyContinue''; `$res = Invoke-Pester -PassThru; if (-not `$res -or `$res.TotalCount -eq 0 -or `$res.FailedCount -gt 0) { exit 1 }'"
+        } else {
+            $result.commands.test = "pwsh -NoProfile -Command '`$ProgressPreference = ''SilentlyContinue''; `$res = Invoke-Pester -PassThru; if (-not `$res -or `$res.TotalCount -eq 0 -or `$res.FailedCount -gt 0) { exit 1 }'"
+        }
     }
 }
 
