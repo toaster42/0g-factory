@@ -1,0 +1,203 @@
+"""Software Factory — Kaizen Retrospective Pattern Mining & Proposal Workflow (run_workflow).
+
+Reads all unclustered lessons in factory/lessons/raw/ (*.jsonl and *.json),
+separates project-scoped vs process-scoped lessons, mines qualifying patterns
+(>= 2 occurrences OR 1x critical), checks AGENTS.md rules budgets, and emits
+a human-gated Promotion Proposal in factory/proposals/retro-<id>.md.
+
+Never edits .agents/plugins/software-factory/ or AGENTS.md directly.
+
+Args:
+    retro_id (str, optional): Custom proposal ID (default: UTC timestamp).
+    min_occurrences (int, optional): Minimum count to promote non-critical patterns (default: 2).
+"""
+
+import datetime
+import json
+from pathlib import Path
+
+retro_id = args.get("retro_id") or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+min_occurrences = int(args.get("min_occurrences", 2))
+
+workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+raw_dir = workspace_root / "factory" / "lessons" / "raw"
+proposals_dir = workspace_root / "factory" / "proposals"
+proposals_dir.mkdir(parents=True, exist_ok=True)
+
+# ---------------------------------------------------------------------------
+# Phase 1: Ingest & Partition Raw Lessons (Deterministic Python)
+# ---------------------------------------------------------------------------
+phase("1. Ingest & Deduplicate Raw Lessons")
+
+raw_lessons = []
+seen_ids = set()
+
+if raw_dir.exists():
+    for path in sorted(raw_dir.iterdir()):
+        if not path.is_file() or path.name == ".gitkeep":
+            continue
+        if path.suffix == ".json":
+            try:
+                obj = json.loads(path.read_text(encoding="utf-8"))
+                lid = obj.get("id") or path.stem
+                if lid not in seen_ids:
+                    seen_ids.add(lid)
+                    obj["_source_file"] = path.name
+                    raw_lessons.append(obj)
+            except Exception as exc:
+                log(f"Skipping malformed lesson file {path.name}: {exc}")
+        elif path.suffix == ".jsonl":
+            for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                    lid = obj.get("id") or f"{path.stem}-{idx}"
+                    if lid not in seen_ids:
+                        seen_ids.add(lid)
+                        obj["_source_file"] = f"{path.name}:{idx}"
+                        raw_lessons.append(obj)
+                except Exception as exc:
+                    log(f"Skipping malformed line {idx} in {path.name}: {exc}")
+
+if not raw_lessons:
+    log("No raw lessons found in factory/lessons/raw/. Nothing to synthesize.")
+    print(json.dumps({"status": "empty", "raw_lessons_reviewed": 0, "proposal_path": None}, indent=2))
+else:
+    # Partition by scope so project quirks never bleed into global process rules
+    buckets = {}
+    for l in raw_lessons:
+        scope = l.get("scope", "process")
+        if scope == "project":
+            proj = l.get("project") or "unknown-project"
+            key = f"project::{proj}"
+        else:
+            key = "process::software-factory"
+        buckets.setdefault(key, []).append(l)
+
+    log(f"Loaded {len(raw_lessons)} unique raw lesson(s) across {len(buckets)} scope bucket(s).")
+
+    CLUSTER_SCHEMA = {
+        "type": "object",
+        "required": ["bucket", "qualifying_patterns", "archive_candidates"],
+        "properties": {
+            "bucket": {"type": "string"},
+            "qualifying_patterns": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": [
+                        "pattern_id",
+                        "scope",
+                        "category",
+                        "occurrences",
+                        "max_severity",
+                        "lesson_ids",
+                        "root_cause_summary",
+                        "export_target",
+                        "target_file",
+                        "proposed_change_summary",
+                    ],
+                    "properties": {
+                        "pattern_id": {"type": "string"},
+                        "scope": {"type": "string", "enum": ["project", "process"]},
+                        "category": {"type": "string"},
+                        "occurrences": {"type": "integer"},
+                        "max_severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+                        "lesson_ids": {"type": "array", "items": {"type": "string"}},
+                        "root_cause_summary": {"type": "string"},
+                        "export_target": {
+                            "type": "string",
+                            "enum": ["rules_agents_md", "skill_md", "hook_guard", "agent_or_workflow"],
+                        },
+                        "target_file": {"type": "string"},
+                        "proposed_change_summary": {"type": "string"},
+                    },
+                },
+            },
+            "archive_candidates": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["lesson_id", "reason"],
+                    "properties": {
+                        "lesson_id": {"type": "string"},
+                        "reason": {"type": "string"},
+                    },
+                },
+            },
+        },
+    }
+
+    PROPOSAL_SCHEMA = {
+        "type": "object",
+        "required": ["proposal_path", "qualifying_count", "archive_count", "rules_budget_status", "summary"],
+        "properties": {
+            "proposal_path": {"type": "string"},
+            "qualifying_count": {"type": "integer"},
+            "archive_count": {"type": "integer"},
+            "rules_budget_status": {"type": "string", "enum": ["PASS", "FAIL", "DEMOTED_TO_SKILL"]},
+            "summary": {"type": "string"},
+        },
+    }
+
+    # -----------------------------------------------------------------------
+    # Phase 2: Parallel Scope Synthesis
+    # -----------------------------------------------------------------------
+    phase("2. Parallel Scope Pattern Clustering")
+    bucket_items = [{"bucket": k, "lessons": v} for k, v in buckets.items()]
+
+    synthesized = await parallel(
+        bucket_items,
+        lambda b: agent(
+            f"""Cluster and evaluate raw Kaizen lessons for scope bucket '{b['bucket']}'.
+
+Promotion Thresholds (STRICT):
+- Promote ONLY patterns seen >= {min_occurrences} times across lessons, OR seen 1x with severity == 'critical'.
+- Put all other single low/medium/high one-off lessons into archive_candidates.
+
+Primitive Routing Rules:
+- Hard invariant / short 'never do X' -> export_target='rules_agents_md' (project AGENTS.md for project scope; .agents/plugins/software-factory/rules/AGENTS.md for process scope)
+- Multi-step fix, stack quirk, playbook -> export_target='skill_md'
+- Deterministic check or safety guard -> export_target='hook_guard'
+- Role handoff, tool allowlist, or workflow schema gap -> export_target='agent_or_workflow'
+
+Lessons in this bucket:
+{json.dumps(b['lessons'], indent=2)}""",
+            schema=CLUSTER_SCHEMA,
+            role=f"Synthesize: {b['bucket']}",
+            type_name="factory_process_improver",
+            workspace="inherit",
+        ),
+    )
+
+    # -----------------------------------------------------------------------
+    # Phase 3: Rules Budget Verification & Gated Promotion Proposal
+    # -----------------------------------------------------------------------
+    phase("3. Rules Budget Check & Promotion Proposal")
+    proposal_rel_path = f"factory/proposals/retro-{retro_id}.md"
+
+    proposal = await agent(
+        f"""Compile the final human-gated Kaizen Promotion Proposal at '{proposal_rel_path}'.
+
+Strict Constraints:
+- Do NOT edit .agents/plugins/software-factory/ or any AGENTS.md file directly.
+- Run '.agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1' to get real current byte/token counts for every AGENTS.md.
+- If any proposed AGENTS.md edit would exceed 24,000 bytes or push aggregate rules tokens over 20,000, demote that change to a Skill and set rules_budget_status='DEMOTED_TO_SKILL'.
+- Read the actual target files before drafting exact unified diffs so every diff applies cleanly.
+- Follow 'factory/templates/promotion-proposal.template.md' and set Status to 'pending_review'.
+
+Total Raw Lessons Reviewed: {len(raw_lessons)}
+Synthesized Scope Results:
+{json.dumps(synthesized, indent=2)}""",
+        schema=PROPOSAL_SCHEMA,
+        role="Author Promotion Proposal",
+        type_name="factory_process_improver",
+        workspace="inherit",
+    )
+
+    log(
+        f"Created {proposal['proposal_path']} "
+        f"(patterns={proposal['qualifying_count']}, archive={proposal['archive_count']}, budget={proposal['rules_budget_status']})"
+    )
+    print(json.dumps(proposal, indent=2))

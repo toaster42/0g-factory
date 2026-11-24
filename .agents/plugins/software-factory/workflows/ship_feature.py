@@ -1,0 +1,744 @@
+"""Software Factory — End-to-End Feature Delivery & Kaizen Workflow (run_workflow).
+
+Args:
+    spec_path (str, required): Workspace-relative path to the Gate-1 approved spec.
+    target_project (str, required): Target project directory (e.g. "projects/my-app").
+    run_id (str, required): Run identifier under factory/runs/<run_id>/.
+    max_fix_rounds (int, optional): Max autonomous remediation loops (default: 3).
+    builder_workspace (str, optional): "share" (default, shared .git store for clean merges),
+        "inherit", or "branch".
+    auto_retro_threshold (int, optional): Raw lesson count that triggers automatic
+        Kaizen Promotion Proposal generation at run end (default: 5).
+"""
+
+import datetime
+import hashlib
+import json
+import re
+import subprocess
+import uuid
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Inputs & Paths
+# ---------------------------------------------------------------------------
+spec_path = args.get("spec_path")
+target_project = args.get("target_project")
+run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+max_fix_rounds = int(args.get("max_fix_rounds", 3))
+builder_workspace = args.get("builder_workspace", "share")
+auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
+
+if not spec_path or not target_project:
+    raise ValueError("Both 'spec_path' and 'target_project' must be provided in Args.")
+
+workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+run_dir = workspace_root / "factory" / "runs" / run_id
+raw_lessons_dir = workspace_root / "factory" / "lessons" / "raw"
+active_run_file = workspace_root / "factory" / "runs" / ".active_run"
+run_dir.mkdir(parents=True, exist_ok=True)
+raw_lessons_dir.mkdir(parents=True, exist_ok=True)
+
+# ---------------------------------------------------------------------------
+# Deterministic Gate 1 Enforcement (Before Any Implementation Agent Starts)
+# ---------------------------------------------------------------------------
+spec_file = workspace_root / spec_path
+if not spec_file.is_file():
+    raise FileNotFoundError(f"Spec file not found: {spec_file}")
+
+gate1_file = run_dir / "gate1-approved.json"
+if not gate1_file.is_file():
+    raise RuntimeError(
+        f"Gate 1 Violation: '{gate1_file}' does not exist. "
+        "Human Gate 1 approval must be recorded before running ship_feature.py."
+    )
+
+gate1_data = json.loads(gate1_file.read_text(encoding="utf-8"))
+recorded_sha = gate1_data.get("specSha256") or gate1_data.get("spec_sha256")
+if recorded_sha:
+    actual_sha = hashlib.sha256(spec_file.read_bytes()).hexdigest()
+    if actual_sha.lower() != str(recorded_sha).lower():
+        raise RuntimeError(
+            f"Gate 1 Spec Drift: '{spec_path}' SHA-256 ({actual_sha[:12]}) does not match "
+            f"approved Gate 1 hash ({str(recorded_sha)[:12]}). Re-approve Gate 1 before building."
+        )
+
+# ---------------------------------------------------------------------------
+# Shared Schemas
+# ---------------------------------------------------------------------------
+LESSON_SCHEMA = {
+    "type": "object",
+    "required": [
+        "id",
+        "agent_role",
+        "scope",
+        "category",
+        "severity",
+        "symptom",
+        "root_cause",
+        "recommendation",
+        "tags",
+    ],
+    "properties": {
+        "id": {"type": "string"},
+        "agent_role": {"type": "string"},
+        "scope": {"type": "string", "enum": ["project", "process"]},
+        "category": {
+            "type": "string",
+            "enum": ["tooling", "architecture", "testing", "security", "workflow"],
+        },
+        "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+        "symptom": {"type": "string"},
+        "root_cause": {"type": "string"},
+        "recommendation": {"type": "string"},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "project": {"type": "string"},
+    },
+}
+
+TASK_GRAPH_SCHEMA = {
+    "type": "object",
+    "required": ["spec_id", "target_project", "stack_profile", "waves"],
+    "properties": {
+        "spec_id": {"type": "string"},
+        "target_project": {"type": "string"},
+        "stack_profile": {"type": "object"},
+        "waves": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["wave_index", "tasks"],
+                "properties": {
+                    "wave_index": {"type": "integer"},
+                    "tasks": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "title",
+                                "owned_paths",
+                                "acceptance_criteria",
+                                "instructions",
+                            ],
+                            "properties": {
+                                "id": {"type": "string"},
+                                "title": {"type": "string"},
+                                "owned_paths": {"type": "array", "items": {"type": "string"}},
+                                "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
+                                "instructions": {"type": "string"},
+                                "depends_on": {"type": "array", "items": {"type": "string"}},
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "lessons": {"type": "array", "items": LESSON_SCHEMA},
+    },
+}
+
+BUILD_RESULT_SCHEMA = {
+    "type": "object",
+    "required": ["task_id", "status", "changed_files", "verification_summary"],
+    "properties": {
+        "task_id": {"type": "string"},
+        "status": {"type": "string", "enum": ["completed", "blocked"]},
+        "changed_files": {"type": "array", "items": {"type": "string"}},
+        "branch_or_commit": {"type": "string"},
+        "verification_summary": {"type": "string"},
+        "notes": {"type": "string"},
+        "lessons": {"type": "array", "items": LESSON_SCHEMA},
+    },
+}
+
+DEFECT_SCHEMA = {
+    "type": "object",
+    "required": ["id", "severity", "file", "description", "fix_hint"],
+    "properties": {
+        "id": {"type": "string"},
+        "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"]},
+        "file": {"type": "string"},
+        "line": {"type": "integer"},
+        "description": {"type": "string"},
+        "fix_hint": {"type": "string"},
+    },
+}
+
+VERDICT_SCHEMA = {
+    "type": "object",
+    "required": ["approved", "summary", "blocking_defects"],
+    "properties": {
+        "approved": {"type": "boolean"},
+        "summary": {"type": "string"},
+        "blocking_defects": {"type": "array", "items": DEFECT_SCHEMA},
+        "advisory_notes": {"type": "array", "items": {"type": "string"}},
+        "lessons": {"type": "array", "items": LESSON_SCHEMA},
+    },
+}
+
+FIX_RESULT_SCHEMA = {
+    "type": "object",
+    "required": ["scope", "resolved_defect_ids", "changed_files", "verification_summary"],
+    "properties": {
+        "scope": {"type": "string"},
+        "resolved_defect_ids": {"type": "array", "items": {"type": "string"}},
+        "changed_files": {"type": "array", "items": {"type": "string"}},
+        "verification_summary": {"type": "string"},
+        "lessons": {"type": "array", "items": LESSON_SCHEMA},
+    },
+}
+
+RELEASE_SCHEMA = {
+    "type": "object",
+    "required": ["readiness", "packet_path", "summary"],
+    "properties": {
+        "readiness": {"type": "string", "enum": ["READY_FOR_GATE_2", "ESCALATED"]},
+        "packet_path": {"type": "string"},
+        "summary": {"type": "string"},
+        "lessons": {"type": "array", "items": LESSON_SCHEMA},
+    },
+}
+
+RETRO_SCHEMA = {
+    "type": "object",
+    "required": ["proposal_path", "qualifying_patterns", "summary"],
+    "properties": {
+        "proposal_path": {"type": "string"},
+        "qualifying_patterns": {"type": "integer"},
+        "summary": {"type": "string"},
+    },
+}
+
+collected_lessons = []
+final_run_status = "failed"
+
+
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def harvest_lessons(payload, default_role):
+    """Collect and normalize optional lessons[] returned by any worker agent."""
+    if not isinstance(payload, dict):
+        return
+    now_utc = _utc_now()
+    for item in payload.get("lessons") or []:
+        if not isinstance(item, dict):
+            continue
+        lesson = dict(item)
+        lesson.setdefault("id", f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}")
+        lesson.setdefault("agent_role", default_role)
+        lesson["run_id"] = run_id
+        lesson["created_at"] = now_utc
+        if lesson.get("scope") == "project" and not lesson.get("project"):
+            lesson["project"] = target_project
+        collected_lessons.append(lesson)
+
+
+def flush_lessons():
+    """Deterministically write all collected lessons to factory/lessons/raw/<run_id>.jsonl."""
+    if not collected_lessons:
+        return None
+    lessons_file = raw_lessons_dir / f"{run_id}.jsonl"
+    seen = set()
+    unique_lessons = []
+    for item in collected_lessons:
+        lid = item.get("id")
+        if lid and lid in seen:
+            continue
+        if lid:
+            seen.add(lid)
+        unique_lessons.append(item)
+    with lessons_file.open("w", encoding="utf-8") as fh:
+        for item in unique_lessons:
+            fh.write(json.dumps(item, ensure_ascii=False) + "\n")
+    return lessons_file
+
+
+def update_active_run(status):
+    """Update factory/runs/.active_run cleanly so hooks reflect accurate run state."""
+    existing = {}
+    if active_run_file.is_file():
+        try:
+            existing = json.loads(active_run_file.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+    if existing and existing.get("runId") not in (None, run_id):
+        return
+    existing.update({
+        "runId": run_id,
+        "specPath": spec_path,
+        "targetProject": target_project,
+        "status": status,
+        "updatedAtUtc": _utc_now(),
+    })
+    if "ownerConversationId" not in existing and CONVERSATION_ID:
+        existing["ownerConversationId"] = CONVERSATION_ID
+    active_run_file.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+
+
+def _norm_path(p):
+    return str(p).replace("\\", "/").strip("/")
+
+
+def _paths_overlap(a, b):
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def has_overlapping_paths(tasks):
+    """Detect exact or parent/child directory overlaps within a parallel wave."""
+    claimed = []
+    overlaps = []
+    for t in tasks:
+        tid = t["id"]
+        for p in t.get("owned_paths", []):
+            norm = _norm_path(p)
+            if not norm:
+                continue
+            for prev_path, prev_tid in claimed:
+                if prev_tid != tid and _paths_overlap(norm, prev_path):
+                    overlaps.append((norm, prev_tid, tid))
+            claimed.append((norm, tid))
+    return overlaps
+
+
+def audit_branch_ownership(branch_name, owned_paths):
+    """Check git diff --name-only HEAD...<branch> for files modified outside owned_paths."""
+    try:
+        proc = subprocess.run(
+            ["git", "diff", "--name-only", f"HEAD...{branch_name}"],
+            cwd=str(workspace_root),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode != 0:
+            return [], f"git diff failed for branch '{branch_name}': {proc.stderr.strip()}"
+        changed = [_norm_path(line) for line in proc.stdout.splitlines() if line.strip()]
+        allowed = [_norm_path(p) for p in owned_paths if _norm_path(p)]
+        violations = [f for f in changed if not any(_paths_overlap(f, a) for a in allowed)]
+        return violations, ""
+    except Exception as exc:
+        return [], f"ownership audit error for '{branch_name}': {exc}"
+
+
+def _safe_branch_slug(value):
+    return re.sub(r"[^a-zA-Z0-9._-]+", "-", str(value)).strip("-") or "task"
+
+
+def count_raw_lessons():
+    """Count total unclustered raw lessons across factory/lessons/raw/."""
+    total = 0
+    for f in raw_lessons_dir.iterdir():
+        if not f.is_file() or f.name == ".gitkeep":
+            continue
+        if f.suffix == ".json":
+            total += 1
+        elif f.suffix == ".jsonl":
+            total += sum(1 for line in f.read_text(encoding="utf-8", errors="ignore").splitlines() if line.strip())
+    return total
+
+
+# ---------------------------------------------------------------------------
+# Main Pipeline (wrapped in try/finally for guaranteed lesson flush & state)
+# ---------------------------------------------------------------------------
+update_active_run("implementing")
+
+try:
+    # -----------------------------------------------------------------------
+    # Phase 1: Architecture & Task Decomposition
+    # -----------------------------------------------------------------------
+    phase("1. Architecture & Task Decomposition")
+    log(f"Starting Software Factory run {run_id} for {spec_path} -> {target_project}")
+
+    task_graph = await agent(
+        f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
+
+Instructions:
+1. Read '{spec_path}' completely (including all AC-1..N acceptance criteria).
+2. Run stack detection via '.agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1 -TargetPath "{target_project}"'.
+3. Produce a wave-based Task Graph where tasks inside the same wave have strictly DISJOINT owned_paths (no exact or parent/child directory overlaps).
+4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
+5. Map every AC-N to at least one task's acceptance_criteria.
+6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].""",
+        schema=TASK_GRAPH_SCHEMA,
+        role="Architect: Decompose Spec",
+        type_name="factory_architect",
+        workspace="inherit",
+    )
+    harvest_lessons(task_graph, "factory_architect")
+
+    (run_dir / "task-graph.json").write_text(json.dumps(task_graph, indent=2) + "\n", encoding="utf-8")
+    log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json.")
+
+    # -----------------------------------------------------------------------
+    # Phase 2: Wave-Based Parallel Implementation
+    # -----------------------------------------------------------------------
+    phase("2. Wave-Based Parallel Implementation")
+    stack_json = json.dumps(task_graph.get("stack_profile", {}), indent=2)
+    all_build_results = []
+
+    for wave in sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0)):
+        w_idx = wave["wave_index"]
+        tasks = wave.get("tasks", [])
+        overlaps = has_overlapping_paths(tasks)
+        if overlaps:
+            log(f"Wave {w_idx} had overlapping owned_paths ({overlaps}); running sequentially for safety.")
+            wave_runner = pipeline
+            ws_mode = "inherit"
+        else:
+            ws_mode = builder_workspace if len(tasks) > 1 else "inherit"
+            log(f"Wave {w_idx}: launching {len(tasks)} builder(s) (mode={ws_mode}).")
+            wave_runner = parallel if len(tasks) > 1 else pipeline
+
+        async def run_builder_safe(task, ws):
+            branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
+            git_instructions = ""
+            if ws in ("share", "branch"):
+                git_instructions = (
+                    f"\nGit Isolation Requirement (MANDATORY):\n"
+                    f"- Create and switch to branch '{branch_name}' (`git checkout -B {branch_name}`).\n"
+                    f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
+                    f"- Set branch_or_commit to '{branch_name}' in your finish output."
+                )
+
+            prompt = f"""Implement Task {task['id']}: {task['title']}
+
+Run ID: {run_id}
+Spec: {spec_path}
+Target Project: {target_project}
+Owned Paths (STRICT — do not modify files outside these paths): {json.dumps(task['owned_paths'])}
+Acceptance Criteria: {json.dumps(task['acceptance_criteria'])}
+Stack Profile:
+{stack_json}
+
+Task Instructions:
+{task['instructions']}
+{git_instructions}
+
+Requirements:
+- Stay strictly within owned_paths.
+- Never edit .agents/plugins/software-factory/ or root AGENTS.md.
+- Write unit tests for your implementation and run relevant stack build/lint/test checks.
+- If you hit any non-obvious failure, retry loop, or OS/tooling quirk, record it in finish.lessons[]."""
+            try:
+                res = await agent(
+                    prompt,
+                    schema=BUILD_RESULT_SCHEMA,
+                    role=f"Wave {w_idx} Build: {task['id']}",
+                    type_name="factory_builder",
+                    workspace=ws,
+                )
+                return {"task": task, "result": res, "expected_branch": branch_name}
+            except Exception as exc:
+                err_msg = str(exc)
+                log(f"  [ERROR] Task {task['id']} failed: {err_msg}")
+                return {
+                    "task": task,
+                    "expected_branch": branch_name,
+                    "result": {
+                        "task_id": task["id"],
+                        "status": "blocked",
+                        "changed_files": [],
+                        "branch_or_commit": "",
+                        "verification_summary": f"Builder execution failed: {err_msg}",
+                        "notes": err_msg,
+                        "lessons": [
+                            {
+                                "id": f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}",
+                                "agent_role": "factory_builder",
+                                "scope": "process",
+                                "category": "workflow",
+                                "severity": "high",
+                                "symptom": f"Parallel builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
+                                "root_cause": "Builder agent exited with error before calling finish.",
+                                "recommendation": "Inspect builder transcript and tighten task instructions or owned_paths scope.",
+                                "tags": ["workflow", "parallel-builder"],
+                            }
+                        ],
+                    },
+                }
+
+        wave_outputs = await wave_runner(tasks, lambda t, _ws=ws_mode: run_builder_safe(t, _ws))
+        branches_to_merge = []
+        wave_results = []
+        for entry in wave_outputs:
+            res = entry["result"]
+            task = entry["task"]
+            harvest_lessons(res, "factory_builder")
+            wave_results.append(res)
+            all_build_results.append(res)
+            log(f"  Task {res['task_id']}: {res['status']} ({len(res.get('changed_files', []))} files)")
+
+            if ws_mode == "share" and res.get("status") == "completed":
+                branch = res.get("branch_or_commit") or entry["expected_branch"]
+                violations, audit_err = audit_branch_ownership(branch, task.get("owned_paths", []))
+                if audit_err:
+                    log(f"  [WARN] {audit_err}")
+                if violations:
+                    log(f"  [OWNERSHIP VIOLATION] Task {task['id']} modified out-of-bounds files: {violations}")
+                    res["status"] = "blocked"
+                    res["notes"] = f"Ownership violation on branch {branch}: {violations}"
+                    harvest_lessons(
+                        {
+                            "lessons": [
+                                {
+                                    "agent_role": "factory_builder",
+                                    "scope": "process",
+                                    "category": "workflow",
+                                    "severity": "high",
+                                    "symptom": f"Task {task['id']} edited files outside owned_paths: {violations}",
+                                    "root_cause": "Builder modified unowned shared files during parallel wave.",
+                                    "recommendation": "Move shared contracts/files to Wave 1 or tighten task owned_paths.",
+                                    "tags": ["owned-paths", "parallel-wave"],
+                                }
+                            ]
+                        },
+                        "factory_builder",
+                    )
+                else:
+                    branches_to_merge.append({"task_id": task["id"], "branch": branch})
+
+        # Deterministic Git branch wave integration for workspace="share"
+        if ws_mode == "share" and branches_to_merge:
+            log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
+            integration = await agent(
+                f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
+
+Branches to merge (in order):
+{json.dumps(branches_to_merge, indent=2)}
+
+Stack Profile:
+{stack_json}
+
+Instructions:
+1. Run `git merge --no-ff <branch> -m "Merge Wave {w_idx} task <task_id>"` for each branch listed above.
+2. If any merge conflict occurs, resolve it cleanly preserving all tasks' contracts.
+3. Run the stack profile build/lint/test smoke check on '{target_project}' to confirm the integrated wave compiles cleanly.
+4. Report any merge conflicts or integration issues in finish.lessons[].""",
+                schema=BUILD_RESULT_SCHEMA,
+                role=f"Wave {w_idx} Integrator",
+                type_name="factory_builder",
+                workspace="inherit",
+            )
+            harvest_lessons(integration, "factory_builder")
+        elif ws_mode == "branch" and len(tasks) > 1:
+            log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
+
+    # -----------------------------------------------------------------------
+    # Phase 3: Parallel Adversarial Review & QA Verification (Stateful Agents)
+    # -----------------------------------------------------------------------
+    phase("3. Parallel Adversarial Review & QA Verification")
+    update_active_run("verifying")
+
+    reviewer = agent(
+        f"""You are the adversarial read-only Security & Code Reviewer for run {run_id}.
+Spec: {spec_path}
+Target Project: {target_project}
+Stack Profile:
+{stack_json}
+
+Keep full memory of every defect you report across remediation turns.
+Set approved=true ONLY when zero critical or high blocking defects remain.
+Never edit product files. Emit structured lessons[] for recurring/systemic issues.""",
+        role="Reviewer (Stateful)",
+        type_name="factory_reviewer",
+        workspace="inherit",
+    )
+
+    qa = agent(
+        f"""You are the QA & Verification Engineer for run {run_id}.
+Spec: {spec_path}
+Target Project: {target_project}
+Stack Profile:
+{stack_json}
+
+Verify every AC-1..N with real executed tests/commands. Never fabricate pass results.
+When all checks pass and all AC-N are verified, write 'factory/runs/{run_id}/verification-passed.json' and return approved=true.
+Emit structured lessons[] for test flakiness, environment quirks, or untestable designs.""",
+        role="QA Engineer (Stateful)",
+        type_name="factory_qa",
+        workspace="inherit",
+    )
+
+    initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
+Build summary:
+{json.dumps(all_build_results, indent=2)}"""
+
+    initial_qa_prompt = f"""Perform full QA verification on '{target_project}' against all AC-1..N in '{spec_path}'.
+Run build, lint, typecheck, and full test commands from the stack profile. Add missing integration/regression tests if needed.
+Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything passes."""
+
+    verdicts = await parallel(
+        [
+            ("review", reviewer(initial_review_prompt, VERDICT_SCHEMA)),
+            ("qa", qa(initial_qa_prompt, VERDICT_SCHEMA)),
+        ],
+        lambda pair: pair[1],
+    )
+    review_verdict, qa_verdict = verdicts[0], verdicts[1]
+    harvest_lessons(review_verdict, "factory_reviewer")
+    harvest_lessons(qa_verdict, "factory_qa")
+    log(f"Initial Review approved={review_verdict['approved']} ({len(review_verdict['blocking_defects'])} blocking)")
+    log(f"Initial QA     approved={qa_verdict['approved']} ({len(qa_verdict['blocking_defects'])} blocking)")
+
+    # -----------------------------------------------------------------------
+    # Phase 4: Bounded Autonomous Remediation Loop
+    # -----------------------------------------------------------------------
+    phase("4. Bounded Autonomous Remediation Loop")
+    fix_round = 0
+
+    while (not review_verdict["approved"] or not qa_verdict["approved"]) and fix_round < max_fix_rounds:
+        fix_round += 1
+        combined_defects = list(review_verdict.get("blocking_defects", [])) + list(qa_verdict.get("blocking_defects", []))
+        log(f"Remediation Round {fix_round}/{max_fix_rounds}: {len(combined_defects)} blocking defect(s)")
+
+        by_file = {}
+        for d in combined_defects:
+            key = d.get("file") or target_project
+            by_file.setdefault(key, []).append(d)
+        defect_groups = [{"scope": k, "defects": v} for k, v in by_file.items()]
+
+        async def run_fix_safe(grp):
+            try:
+                return await agent(
+                    f"""Fix all blocking defects in scope '{grp['scope']}' for run {run_id} (Round {fix_round}/{max_fix_rounds}).
+Target Project: {target_project}
+Stack Profile:
+{stack_json}
+Defects to resolve:
+{json.dumps(grp['defects'], indent=2)}
+
+Add regression tests where applicable, run stack verification, and emit lessons[] explaining root causes of any non-obvious rework.""",
+                    schema=FIX_RESULT_SCHEMA,
+                    role=f"Fix R{fix_round}: {Path(grp['scope']).name}",
+                    type_name="factory_builder",
+                    workspace="inherit",
+                )
+            except Exception as exc:
+                return {
+                    "scope": grp["scope"],
+                    "resolved_defect_ids": [],
+                    "changed_files": [],
+                    "verification_summary": f"Fix failed: {exc}",
+                    "lessons": [],
+                }
+
+        fix_results = await parallel(defect_groups, run_fix_safe)
+        for fr in fix_results:
+            harvest_lessons(fr, "factory_builder")
+
+        recheck_payload = json.dumps(fix_results, indent=2)
+        verdicts = await parallel(
+            [
+                (
+                    "review",
+                    reviewer(
+                        f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-verify all previously reported defects and check for regressions.",
+                        VERDICT_SCHEMA,
+                    ),
+                ),
+                (
+                    "qa",
+                    qa(
+                        f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-run the full verification suite and update 'factory/runs/{run_id}/verification-passed.json' if all checks pass.",
+                        VERDICT_SCHEMA,
+                    ),
+                ),
+            ],
+            lambda pair: pair[1],
+        )
+        review_verdict, qa_verdict = verdicts[0], verdicts[1]
+        harvest_lessons(review_verdict, "factory_reviewer")
+        harvest_lessons(qa_verdict, "factory_qa")
+        log(f"Round {fix_round} Review approved={review_verdict['approved']} | QA approved={qa_verdict['approved']}")
+
+    del reviewer
+    del qa
+
+    # -----------------------------------------------------------------------
+    # Phase 5: Gate 2 Release Packet & Complete Lesson Flush
+    # -----------------------------------------------------------------------
+    phase("5. Gate 2 Release Packet & Lesson Flush")
+
+    # Pre-flush so factory_release_manager can link to the captured lessons file
+    pre_flush_path = flush_lessons()
+    all_approved = bool(review_verdict["approved"] and qa_verdict["approved"])
+
+    release_result = await agent(
+        f"""Assemble the final handoff artifact for run '{run_id}'.
+Spec: {spec_path}
+Target Project: {target_project}
+All Approved: {all_approved}
+Remediation Rounds Used: {fix_round}/{max_fix_rounds}
+Review Verdict: {json.dumps(review_verdict, indent=2)}
+QA Verdict: {json.dumps(qa_verdict, indent=2)}
+Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_path else 'None'}
+
+Instructions:
+- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following 'factory/templates/release-packet.template.md' and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
+- If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.""",
+        schema=RELEASE_SCHEMA,
+        role="Release Manager: Gate 2 Packet",
+        type_name="factory_release_manager",
+        workspace="inherit",
+    )
+    harvest_lessons(release_result, "factory_release_manager")
+
+    # Re-flush AFTER release_manager so its lessons are never dropped
+    flushed_path = flush_lessons()
+    if flushed_path:
+        log(f"Flushed {len(collected_lessons)} structured lesson(s) to {flushed_path}")
+    else:
+        log("No worker lessons emitted during this run.")
+
+    final_run_status = "gate2_pending" if release_result["readiness"] == "READY_FOR_GATE_2" else "escalated"
+
+    # -----------------------------------------------------------------------
+    # Phase 6: Kaizen Retrospective Trigger Check
+    # -----------------------------------------------------------------------
+    phase("6. Kaizen Retrospective Trigger Check")
+    has_critical_lesson = any(l.get("severity") == "critical" for l in collected_lessons)
+    total_raw = count_raw_lessons()
+    retro_result = None
+
+    if has_critical_lesson or total_raw >= auto_retro_threshold:
+        trigger_reason = "critical_lesson" if has_critical_lesson else f"raw_threshold ({total_raw} >= {auto_retro_threshold})"
+        log(f"Kaizen retrospective triggered ({trigger_reason}). Running Process Improver...")
+        retro_result = await agent(
+            f"""Run a Kaizen retrospective over 'factory/lessons/raw/' triggered by '{trigger_reason}' after run '{run_id}'.
+
+Instructions:
+1. Read all *.jsonl and *.json files in 'factory/lessons/raw/' (ignore .gitkeep).
+2. Cluster lessons by scope (project vs process), category, tags, and root_cause.
+3. Promote ONLY patterns seen >= 2 times OR 1x with severity == 'critical'. Mark one-offs for archival.
+4. Run '.agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1'.
+5. Write a gated Promotion Proposal to 'factory/proposals/retro-{run_id}.md' using 'factory/templates/promotion-proposal.template.md'.
+6. NEVER modify .agents/plugins/software-factory/ or AGENTS.md directly — wait for human Retro Gate approval.""",
+            schema=RETRO_SCHEMA,
+            role="Process Improver: Retro Proposal",
+            type_name="factory_process_improver",
+            workspace="inherit",
+        )
+        log(f"Generated Kaizen Promotion Proposal: {retro_result['proposal_path']}")
+    else:
+        log(f"Kaizen threshold not reached ({total_raw}/{auto_retro_threshold} raw lessons, critical={has_critical_lesson}).")
+
+    summary = {
+        "run_id": run_id,
+        "spec_path": spec_path,
+        "target_project": target_project,
+        "readiness": release_result["readiness"],
+        "packet_path": release_result["packet_path"],
+        "remediation_rounds": fix_round,
+        "lessons_captured": len(collected_lessons),
+        "raw_lessons_total": total_raw,
+        "retro_proposal": retro_result["proposal_path"] if retro_result else None,
+    }
+    print(json.dumps(summary, indent=2))
+finally:
+    flushed = flush_lessons()
+    if flushed and final_run_status == "failed":
+        log(f"Flushed {len(collected_lessons)} partial lesson(s) to {flushed} before exiting.")
+    update_active_run(final_run_status)

@@ -1,0 +1,38 @@
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Transient factory run state (keep specs, lessons, proposals, knowledge, templates tracked)
+factory/runs/.active_run
+factory/runs/.session-failures-*.jsonl
+factory/runs/*/tool-failures.jsonl
+factory/runs/**/.last_edit_utc
+factory/runs/audit.jsonl
+
+# Scratch & temporary files
+tmp/
+*.tmp
+*.log
+
+# Common language build artifacts inside projects/
+projects/**/node_modules/
+projects/**/.venv/
+projects/**/venv/
+projects/**/__pycache__/
+projects/**/*.pyc
+projects/**/dist/
+projects/**/build/
+projects/**/target/
+projects/**/.dart_tool/

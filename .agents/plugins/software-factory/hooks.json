@@ -1,0 +1,58 @@
+{
+  "factory-session-context": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/session_start.ps1",
+        "timeout": 10
+      }
+    ]
+  },
+  "factory-safety-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/pre_tool_safety.ps1",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/pre_tool_safety.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "factory-audit-tracker": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/post_tool_audit.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "factory-stop-quality-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/stop_quality_gate.ps1",
+        "timeout": 15
+      }
+    ]
+  }
+}
