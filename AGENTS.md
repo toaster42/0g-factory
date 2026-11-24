@@ -12,7 +12,7 @@ This repository is an automated, gated-autonomy **Software Production House** po
 - `factory/proposals/` — Human-gated Kaizen Promotion Proposals (`retro-<id>.md`) for process/rule improvements.
 - `factory/knowledge/` — Architectural decisions (ADRs) and reference notes.
 - `factory/templates/` — Canonical templates and JSON schemas for specs, task graphs, lessons, proposals, and release packets.
-- `projects/` — Software products manufactured by this factory (each subdirectory is an independent target codebase).
+- `projects/` — Software products manufactured by this factory (each subdirectory is an independent target codebase; standalone cloned repos such as `projects/GlidePad/` are gitignored here and use their own `.git` history and remote for branches/PRs).
 
 ## Mandatory Human Gates
 

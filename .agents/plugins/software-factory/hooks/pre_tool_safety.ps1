@@ -56,18 +56,19 @@ try {
     # 1. Command safety & Gate 2 release protection
     if ($toolName -eq "run_command" -and $argsObj -and $argsObj.CommandLine) {
         $cmd = [string]$argsObj.CommandLine
+        $gitPrefix = '\bgit(?:\s+(?:-[Cc]\s+(?:"[^"]+"|''[^'']+''|\S+)|--git-dir(?:=|\s+)(?:"[^"]+"|''[^'']+''|\S+)|--work-tree(?:=|\s+)(?:"[^"]+"|''[^'']+''|\S+)))*\s+'
 
         # Hard-deny patterns: irreversible destructive operations & autonomous merges
-        if ($cmd -match '(?i)\bgit\s+push\b[^\r\n]*(\s--force\b|\s-f\b)' -and ($cmd -notmatch '(?i)--force-with-lease')) {
+        if ($cmd -match "(?i)${gitPrefix}push\b[^\r\n]*(\s--force\b|\s-f\b)" -and ($cmd -notmatch '(?i)--force-with-lease')) {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Force-pushing without --force-with-lease is blocked. Use a feature branch and Gate 2 approval."
         }
-        if ($cmd -match '(?i)\bgit\s+push\b[^\r\n]*\b(main|master)\b') {
+        if ($cmd -match "(?i)${gitPrefix}push\b[^\r\n]*\b(main|master)\b") {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Direct pushes to main/master are blocked. Push a feature branch and open a PR after Gate 2 approval."
         }
-        if ($cmd -match '(?i)\bgit\s+reset\s+--hard\b') {
+        if ($cmd -match "(?i)${gitPrefix}reset\s+--hard\b") {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: 'git reset --hard' is blocked to prevent silent work loss."
         }
-        if ($cmd -match '(?i)\bgit\s+clean\s+-[^\s]*f[^\s]*d[^\s]*x\b' -or $cmd -match '(?i)\bgit\s+clean\s+-fdx\b') {
+        if ($cmd -match "(?i)${gitPrefix}clean\s+-[^\s]*f[^\s]*d[^\s]*x\b" -or $cmd -match "(?i)${gitPrefix}clean\s+-fdx\b") {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: 'git clean -fdx' is blocked to protect untracked artifacts and local state."
         }
         if ($cmd -match '(?i)\bgh\s+pr\s+merge\b') {
@@ -76,10 +77,16 @@ try {
         if ($cmd -match '(?i)\brm\s+-rf\s+(/|\*|\.\.)\b' -or $cmd -match '(?i)Remove-Item[^\r\n]*-Recurse[^\r\n]*-Force[^\r\n]*([A-Za-z]:\\["'']?(\s|$)|/\s*$)') {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Destructive root/wildcard recursive deletion is blocked."
         }
+        if ($cmd -match '(?i)\b(curl|wget)\s+[^\r\n|]+?\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b' -or $cmd -match '(?i)\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s+[^\r\n|]+?\|\s*(?:iex|Invoke-Expression)\b' -or $cmd -match '(?i)\b(iex|Invoke-Expression)\s*\(\s*(?:New-Object\s+Net\.WebClient|\(?.*?(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm))') {
+            Emit-Decision -Decision "deny" -Reason "Factory Supply-Chain Gate: Piped remote script execution (curl/wget | sh or iwr/irm | iex) is blocked."
+        }
 
-        # Force-ask patterns: external release, PR creation, or package publishing
-        if ($cmd -match '(?i)\b(gh\s+pr\s+create|gh\s+release\s+create|npm\s+publish|pnpm\s+publish|twine\s+upload|cargo\s+publish|docker\s+push|git\s+push)\b') {
+        # Force-ask patterns: external release, PR creation, package publishing, or package registry redirects
+        if ($cmd -match '(?i)\b(gh\s+pr\s+create|gh\s+release\s+create|npm\s+publish|pnpm\s+publish|twine\s+upload|cargo\s+publish|docker\s+push)\b' -or $cmd -match "(?i)${gitPrefix}push\b") {
             Emit-Decision -Decision "force_ask" -Reason "Factory Gate 2: External publish, push, or PR creation requires explicit human confirmation."
+        }
+        if ($cmd -match '(?i)\bnpm\s+config\s+set\s+registry\b' -or $cmd -match '(?i)\bpip\s+install[^\r\n]*--(extra-)?index-url\b') {
+            Emit-Decision -Decision "force_ask" -Reason "Factory Supply-Chain Gate: Overriding a package registry URL requires explicit human confirmation."
         }
 
         # Never silently auto-allow unsandboxed commands; preserve user approval prompt
@@ -119,6 +126,11 @@ try {
                         Emit-Decision -Decision "force_ask" -Reason "Kaizen Gate (No Silent Self-Modification): Direct edits to software-factory plugin files or root AGENTS.md during an active product run require explicit approval. Record a lesson in factory/lessons/raw/ or author a Promotion Proposal in factory/proposals/ instead."
                     }
                 }
+            }
+
+            # Supply-chain guard: require explicit approval before writing binary/bytecode artifacts into .agents/
+            if (($normalizedTarget -match '(^|\\)\.agents\\') -and ($normalizedTarget -match '\.(pyc|pyo|exe|dll|so|dylib|wasm)$')) {
+                Emit-Decision -Decision "force_ask" -Reason "Factory Supply-Chain Gate: Writing binary or compiled bytecode artifacts into .agents/ requires explicit human confirmation."
             }
 
             # Preserve permission prompts for absolute writes outside workspace (except Antigravity brain artifacts)

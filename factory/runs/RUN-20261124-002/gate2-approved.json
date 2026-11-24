@@ -1,0 +1,14 @@
+{
+  "runId": "RUN-20261124-002",
+  "specPath": "factory/specs/SPEC-002-glidepad-cros-float-touchpad.md",
+  "targetProject": "projects/GlidePad",
+  "approvedAtUtc": "2026-11-24T17:47:00Z",
+  "approvedBy": "user",
+  "deliveryAction": "push_branch_and_open_pr",
+  "glidepadBranch": "factory/RUN-20261124-002",
+  "glidepadFeatureCommit": "b5ef0bb",
+  "glidepadAgentsCommit": "52111d2",
+  "glidepadPrUrl": "https://github.com/toaster42/GlidePad/pull/3",
+  "retroProposalApproved": "factory/proposals/retro-RUN-20261124-002.md",
+  "retroProcessCommit": "73b7051"
+}

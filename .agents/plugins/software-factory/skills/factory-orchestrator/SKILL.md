@@ -1,25 +1,31 @@
 ---
 name: factory-orchestrator
 description: >-
-  Master execution skill for the Software Factory. Selects the right Antigravity
-  orchestration engine (run_workflow DAG, collaborative swarm, or direct subagent),
-  manages factory/runs/<run-id>/ state, and delivers a verified Gate 2 Release Packet.
-  Use after Gate 1 spec approval or when triaging a bug or codebase audit.
+  Use when executing an approved SPEC-NNN, building a feature, triaging and
+  fixing a bug or crash, or running a codebase audit via run_workflow, swarm,
+  or a fast-path subagent. Manages factory/runs/<run-id>/ state through
+  verification. Don't use for drafting unapproved specs (use factory-intake),
+  pushing/opening PRs (use factory-release), or mining lessons (use retro-synthesizer).
 ---
 
 # Factory Orchestrator
 
 Drive an approved specification or maintenance request through the autonomous production floor safely and deterministically.
 
-## 1. Choose the Orchestration Engine
+## 1. Choose the Orchestration Engine (Right-Sizing Gate)
+
+Avoid paying multi-agent orchestration overhead when a focused single-agent pass suffices (~50% lower token/latency cost on small linear tasks).
 
 | Work Shape | Engine | Entry Point |
 | :--- | :--- | :--- |
-| Approved feature/product spec (`SPEC-NNN`) | **`run_workflow`** | `.agents/plugins/software-factory/workflows/ship_feature.py` |
-| Bug report needing repro → regression test → fix | **`run_workflow`** | `.agents/plugins/software-factory/workflows/bug_triage_and_fix.py` |
-| Read-only multi-module codebase audit | **`run_workflow`** | `.agents/plugins/software-factory/workflows/quality_audit.py` |
+| Small, single-module approved spec (`≤3` files, 1 wave, no parallel split) | **SAS Fast Path** | Single `factory_builder` + `factory_qa` / `factory_reviewer` pass (still enforcing Gate 1, `verification-passed.json`, and Gate 2) |
+| Multi-module / multi-wave approved spec (`SPEC-NNN`, `≥2` waves) | **`run_workflow` (MAS)** | `.agents/plugins/software-factory/workflows/ship_feature.py` (pass `visual_qa: true` for UI/visual specs) |
+| Bug report needing repro → failing test → minimal fix | **`run_workflow`** | `.agents/plugins/software-factory/workflows/bug_triage_and_fix.py` |
+| Read-only multi-module codebase audit | **`run_workflow`** | `.agents/plugins/software-factory/workflows/quality_audit.py` (`build_context_dossier="auto"` skips dossier overhead on small/known repos `<3` modules) |
 | Exploratory, cross-cutting, or visual UI co-design | **`swarm`** | Follow [references/swarm-playbook.md](./references/swarm-playbook.md) and load `swarm_pane` |
 | Single focused task or research lookup | **`invoke_subagent`** | Invoke one specialized agent (`factory_architect`, `factory_reviewer`, etc.) |
+
+> **Override Escape Hatch**: Explicit user or Gate-1 spec directives (file paths, stack commands, architectural choices) always override default templates or heuristics.
 
 ## 2. Pre-Flight Checklist (Mandatory Before Coding)
 
@@ -35,14 +41,34 @@ Drive an approved specification or maintenance request through the autonomous pr
    }
    ```
    This activates the `PreToolUse` Kaizen self-modification guard and scopes the `Stop` verification freshness gate to the active run's owning conversation (so read-only reviewers and side threads are never blocked).
+3. **Check for standalone nested Git repos (`projects/<name>/.git`)**:
+   - When `projects/<name>/.git` exists (e.g. `projects/GlidePad/`), pass `builder_workspace: "inherit"` to `ship_feature.py` (`ship_feature.py` also auto-enforces `"inherit"` on nested repos), keep Wave `owned_paths` strictly disjoint, and leave branching/commits inside `projects/<name>` for Gate 2.
+   - For `swarm`, spawn builders with `workspace="inherit"` instead of `"share"`.
+   - Inspect product diffs via `git -C projects/<name> ...` and run Gate 2 pushes/PRs inside `projects/<name>` targeting its own remote.
 
-## 3. Execute & Monitor
+## 3. Model Tier Routing (Efficiency Defaults)
 
-- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `.agents/plugins/software-factory/workflows/` and pass structured `Args` (`spec_path`, `target_project`, `run_id`).
+Run the **parent orchestrator session** on your strongest available reasoning model (high-effort flagship / Pro). Workflows automatically assign cost-efficient tiers per worker role, and every tier is overridable via `Args` (`"inherit" | "flash_lite" | "flash" | "pro"`):
+
+| Role / Stage | Default Tier | Override Arg | Rationale |
+| :--- | :--- | :--- | :--- |
+| Architect / Root-Cause Diagnosis | `"pro"` | `architect_model` | Low call count, highest leverage — crisp contracts & disjoint waves prevent downstream rework |
+| Adversarial Security & Code Reviewer | `"pro"` | `reviewer_model` | Deep reasoning catches subtle security/concurrency bugs; stateful turns keep re-checks cheap |
+| Parallel Builders (Waves & Round 1 Fix) | `"flash"` | `builder_model` | High fan-out against tight specs & `owned_paths` — fast and cost-efficient |
+| Stubborn Remediation Fixes (Round 2+) | `"pro"` | `escalation_model` | Automatically upgrades to high reasoning if a defect survives Round 1 |
+| QA & Verification Suite Execution | `"flash"` | `qa_model` | Tool-heavy command execution and `AC-1..N` checks |
+| Release Packet Assembly (Gate 2) | `"flash_lite"` | `release_model` | Lightweight markdown packaging from structured verdicts |
+| Triggered Kaizen Proposal Authoring | `"pro"` | `retro_model` | Surgical diff authoring and rules-budget compliance |
+
+When delegating directly with `invoke_subagent`, apply the same tier guidance (`Model: "pro"` for architecture/security review, `Model: "flash"` for bounded edits/QA, `Model: "flash_lite"` for lightweight formatting/lookups).
+
+## 4. Execute & Monitor
+
+- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `.agents/plugins/software-factory/workflows/` and pass structured `Args` (`spec_path`, `target_project`, `run_id`, plus any model tier overrides).
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
 - If `Output:` reports `ESCALATED` (remediation rounds exhausted), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance.
 
-## 4. Clean Handoff to Gate 2
+## 5. Clean Handoff to Gate 2
 
 1. Confirm `factory/runs/<run-id>/verification-passed.json`, `factory/runs/<run-id>/release-packet.md`, and `factory/lessons/raw/<run-id>.jsonl` (if lessons were captured) exist.
 2. Update `factory/runs/.active_run` `status` to `"gate2_pending"` (or remove `.active_run`).

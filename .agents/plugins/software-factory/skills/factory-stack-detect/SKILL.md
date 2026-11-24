@@ -1,9 +1,11 @@
 ---
 name: factory-stack-detect
 description: >-
-  Detects languages, package managers, and normalized build/lint/test/typecheck
-  commands for any target project directory. Use before architecture planning,
-  implementation, or QA verification on any repository under projects/.
+  Use when inspecting a target repository under projects/ to detect languages,
+  package managers, and normalized install/build/lint/typecheck/test commands
+  before planning, building, or QA. Don't use for authoring PRDs (use
+  factory-intake), running full QA verification (use factory-qa-gate), or
+  modifying source code directly.
 ---
 
 # Polyglot Stack Detection
@@ -18,10 +20,16 @@ Detect the exact toolchain and verification commands for a target directory with
    ```
 2. Inspect the JSON output (`detected`, `languages`, `packageManager`, `commands`, `detectedManifests`).
 3. If `detected` is `false` (greenfield project), record the planned stack profile in the Technical Spec before Wave 1 scaffolding.
-4. Pass the resulting `stack_profile` into `task-graph.json` so `factory_builder`, `factory_reviewer`, and `factory_qa` use identical commands.
-5. For PowerShell / Pester projects, ensure `stack_profile` commands:
+4. **Honor explicit user/spec overrides**: If the user, Gate-1 spec, or repo CI workflow specifies explicit build, lint, or test commands (or disables an offline-broken task), prefer those explicit commands over heuristic defaults from `detect_stack.ps1`.
+5. Pass the resulting `stack_profile` into `task-graph.json` so `factory_builder`, `factory_reviewer`, and `factory_qa` use identical commands.
+6. For PowerShell / Pester projects, ensure `stack_profile` commands:
    - Wrap nested `powershell -Command` scripts in single quotes (`'...'`, escaping inner single quotes as `''`) or invoke a `-File` script so outer PowerShell shells never expand inner `$variables`.
    - Set `$ProgressPreference = 'SilentlyContinue'` before `Invoke-Pester` (avoids Pester 3.4.0 `Write-Progress` console buffer failures on headless Windows) and verify `-PassThru` (`TotalCount -gt 0` and `FailedCount -eq 0`) so test failures return a non-zero exit code.
+7. For any custom or chained `stack_profile` command executed in PowerShell on Windows:
+   - Never wrap native CLI commands in `try { ... } finally { Pop-Location }` without saving and re-exiting with `$LASTEXITCODE` (`Pop-Location` resets exit status to `0` even after a failed build). Prefer `if (-not (Test-Path '<marker>')) { Set-Location '<target>' }; <cmd>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }` after each chained native command.
+   - Avoid chaining inline `python -c "..."` containing escaped double quotes inside a single-line PowerShell command string; run each step on its own line or use a single-quoted PowerShell here-string (`@' ... '@`) or dedicated script file.
+8. For read-only Python syntax checks in `stack_profile` (especially in repos that do not gitignore `__pycache__/`):
+   - Use `ast.parse(...)` or `compile(source, path, 'exec')` instead of `py_compile.compile(...)` (`python -B` only suppresses `.pyc` emission on imports, `py_compile.compile` still writes `__pycache__/*.pyc`, and `cfile=os.devnull` fails on Windows with `FileExistsError: nul is a non-regular file`).
 
 ## Validation
 

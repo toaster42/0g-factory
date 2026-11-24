@@ -1,7 +1,7 @@
 {
   "name": "software-factory",
   "displayName": "Software Factory",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gated-autonomy software production house with a Kaizen continuous improvement loop: spec intake, stack-agnostic task decomposition, parallel multi-agent builds, adversarial QA/review fix loops, release gating, and retrospective pattern promotion.",
   "suggestedPrompts": [
     "Start a new product or feature intake spec in the Software Factory",

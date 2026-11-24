@@ -1,0 +1,183 @@
+{
+  "lessons": [
+    {
+      "agent_role": "factory_architect",
+      "category": "tooling",
+      "id": "L-20261124-arch-01",
+      "recommendation": "Enhance detect_stack.ps1 via Kaizen proposal to distinguish build.gradle.kts/Android projects (emitting debug variants :app:assembleDebug and :app:testDebugUnitTest instead of build -x test/test which trigger release signing) and detect standalone root *.py verification scripts.",
+      "root_cause": "detect_stack.ps1 Section 7 treats both build.gradle and build.gradle.kts uniformly as generic Java/Gradle without detecting Kotlin, Android debug tasks, sandbox offline env vars, or root Python scripts lacking pyproject.toml/requirements.txt.",
+      "scope": "process",
+      "severity": "medium",
+      "symptom": "detect_stack.ps1 -TargetPath 'projects/GlidePad' misreported languages=['java'], detectedManifests=['build.gradle'], build='.\\gradlew.bat build -x test', and test='.\\gradlew.bat test', omitting Kotlin, Python, offline Gradle flags, and debug variants.",
+      "tags": [
+        "stack-detect",
+        "android",
+        "gradle",
+        "kotlin"
+      ]
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "tooling",
+      "id": "L-20261124-arch-02",
+      "project": "projects/GlidePad",
+      "recommendation": "Keep lint_cmd empty in the offline stack_profile for projects/GlidePad (matching .github/workflows/ci.yml) and rely on :app:assembleDebug and :app:testDebugUnitTest unless espresso-core:3.7.0 and runner:1.6.2 are added to tmp/gradle-home.",
+      "root_cause": "lintDebug resolves :app:debugAndroidTestCompileClasspath whose androidTest dependencies are not populated in the workspace-local tmp/gradle-home offline cache, and LintModelWriterTask triggers a Gradle configuration-cache serialization error.",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "Running .\\gradlew.bat :app:lintDebug --offline --no-daemon --console=plain fails because androidx.test.espresso:espresso-core:3.7.0 and androidx.test:runner:1.6.2 are missing from the offline Gradle cache.",
+      "tags": [
+        "gradle",
+        "offline-cache",
+        "lint",
+        "android"
+      ]
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "tooling",
+      "id": "L-20261124-arch-03",
+      "recommendation": "In PowerShell verification commands, avoid 'try { ... } finally { Pop-Location }' without saving $LASTEXITCODE; instead use 'if (-not (Test-Path ...)) { Set-Location ... }; <cmd>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'.",
+      "root_cause": "Pop-Location executing inside a PowerShell finally block becomes the final statement and resets command exit status to 0 unless $LASTEXITCODE is captured and returned explicitly.",
+      "scope": "process",
+      "severity": "high",
+      "symptom": "A failing Gradle command (:app:lintDebug printing BUILD FAILED) wrapped in 'Push-Location ...; try { ... } finally { Pop-Location }' exited with code 0.",
+      "tags": [
+        "powershell",
+        "exit-code",
+        "verification"
+      ]
+    }
+  ],
+  "spec_id": "SPEC-002",
+  "stack_profile": {
+    "build_cmd": "if (-not (Test-Path 'gradlew.bat')) { Set-Location 'projects/GlidePad' }; $env:JAVA_HOME = 'C:\\Users\\micha\\AppData\\Local\\Programs\\EclipseAdoptium\\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\gradle-home'; $env:ANDROID_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\android-user-home'; .\\gradlew.bat :app:assembleDebug --offline --no-daemon --console=plain; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+    "languages": [
+      "kotlin",
+      "python"
+    ],
+    "lint_cmd": "",
+    "package_manager": "gradle",
+    "test_cmd": "if (-not (Test-Path 'gradlew.bat')) { Set-Location 'projects/GlidePad' }; $env:JAVA_HOME = 'C:\\Users\\micha\\AppData\\Local\\Programs\\EclipseAdoptium\\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\gradle-home'; $env:ANDROID_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\android-user-home'; .\\gradlew.bat :app:testDebugUnitTest --offline --no-daemon --console=plain; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -B -c \"import glob, py_compile; [py_compile.compile(f, doraise=True) for f in sorted(glob.glob('*.py'))]; print('PY_COMPILE_OK')\"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -B test_receiver_integration.py; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+    "typecheck_cmd": ""
+  },
+  "target_project": "projects/GlidePad",
+  "waves": [
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1: WindowLayoutPolicy.resolve(widthDp, heightDp) returns FLOAT when (heightDp < 480 && widthDp < 600) || min(widthDp, heightDp) < 320, else EXPANDED when widthDp >= 600, else COMPACT; table-driven test covers 600x480, 599x479, 411x891, 891x411, 300x700, 1280x800, 240x180, 360x640 and boundaries.",
+            "AC-2: FloatModeController exposes StateFlow<Boolean> isFloat (initial auto=false), toggles override via toggle(), forces false via exitFloat(), preserves override when size change keeps auto identical, and clears override when size change flips auto.",
+            "AC-7: resolveShortcut(key, isFloat, isDialogOpen, currentScreen) maps 1..5 -> Select(TOUCHPAD, KEYBOARD, MACROS, VIRTUAL_SCREEN, SETTINGS), F -> ToggleFloat, Esc -> CloseDialog / ExitFloat / GoToTouchpad / None, 6 -> None; unit-tested."
+          ],
+          "depends_on": [],
+          "id": "T-01",
+          "instructions": "Create the Wave 1 layout contracts and unit tests under package com.example.ui.layout and com.example.layout:\n\n1. projects/GlidePad/app/src/main/java/com/example/ui/layout/WindowLayoutPolicy.kt:\n   - Define `enum class LayoutMode { COMPACT, EXPANDED, FLOAT }`.\n   - Define `object WindowLayoutPolicy` with constants:\n     - `const val FLOAT_MAX_WIDTH_DP = 600f`\n     - `const val FLOAT_MAX_HEIGHT_DP = 480f`\n     - `const val FLOAT_MIN_SIDE_DP = 320f`\n     - `const val EXPANDED_MIN_WIDTH_DP = 600f`\n   - Implement `fun resolve(widthDp: Float, heightDp: Float): LayoutMode`:\n     - Return `LayoutMode.FLOAT` if `(heightDp < FLOAT_MAX_HEIGHT_DP && widthDp < FLOAT_MAX_WIDTH_DP) || minOf(widthDp, heightDp) < FLOAT_MIN_SIDE_DP`.\n     - Else return `LayoutMode.EXPANDED` if `widthDp >= EXPANDED_MIN_WIDTH_DP`.\n     - Else return `LayoutMode.COMPACT`.\n   - Also provide `fun resolveNonFloat(widthDp: Float): LayoutMode = if (widthDp >= EXPANDED_MIN_WIDTH_DP) LayoutMode.EXPANDED else LayoutMode.COMPACT` so MainActivity never flickers into FLOAT when manually overridden out of Float on a small window.\n\n2. projects/GlidePad/app/src/main/java/com/example/ui/layout/FloatModeController.kt:\n   - Pure Kotlin class (no Android imports) with `private val _isFloat = MutableStateFlow(false)` and `val isFloat: StateFlow<Boolean> = _isFloat.asStateFlow()`.\n   - Track `private var autoFloat: Boolean = false` and `private var manualOverride: Boolean? = null` guarded by `@Synchronized`.\n   - `fun onWindowSize(widthDp: Float, heightDp: Float)`: compute `newAuto = WindowLayoutPolicy.resolve(widthDp, heightDp) == LayoutMode.FLOAT`. If `newAuto != autoFloat`, set `autoFloat = newAuto` and `manualOverride = null`. Set `_isFloat.value = manualOverride ?: autoFloat`.\n   - `fun toggle()`: set `manualOverride = !_isFloat.value` and `_isFloat.value = manualOverride!!`.\n   - `fun exitFloat()`: set `manualOverride = false` and `_isFloat.value = false`.\n\n3. projects/GlidePad/app/src/main/java/com/example/ui/layout/KeyboardShortcuts.kt:\n   - Import `androidx.compose.ui.input.key.Key` and `com.example.AppScreen`.\n   - Define `sealed interface ShortcutAction` with `data class Select(val screen: AppScreen) : ShortcutAction`, `data object ToggleFloat : ShortcutAction`, `data object ExitFloat : ShortcutAction`, `data object CloseDialog : ShortcutAction`, `data object GoToTouchpad : ShortcutAction`, `data object None : ShortcutAction`.\n   - Implement `fun resolveShortcut(key: Key, isFloat: Boolean, isDialogOpen: Boolean, currentScreen: AppScreen): ShortcutAction` mapping `Key.One`..`Key.Five` -> `Select(TOUCHPAD, KEYBOARD, MACROS, VIRTUAL_SCREEN, SETTINGS)`, `Key.F` -> `ToggleFloat`, `Key.Escape` -> `CloseDialog` if `isDialogOpen`, else `ExitFloat` if `isFloat`, else `GoToTouchpad` if `currentScreen != AppScreen.TOUCHPAD`, else `None`; `Key.Six` and all other keys -> `None`. Note: do NOT reference `AppScreen.RECEIVER` (it will be deleted in Wave 3).\n\n4. Add KDoc comments (`/** ... */`) on all public types/functions matching GlidePad style.\n5. Write comprehensive JUnit4 unit tests in `WindowLayoutPolicyTest.kt`, `FloatModeControllerTest.kt`, and `KeyboardShortcutsTest.kt` under `projects/GlidePad/app/src/test/java/com/example/layout/`.\n6. Run `stack_profile.build_cmd` and `stack_profile.test_cmd` (or Gradle `:app:testDebugUnitTest` + `:app:assembleDebug`) to verify Wave 1 compiles and passes cleanly. Do NOT touch files outside owned_paths and do NOT run git checkout/commit.",
+          "owned_paths": [
+            "projects/GlidePad/app/src/main/java/com/example/ui/layout/WindowLayoutPolicy.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/layout/FloatModeController.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/layout/KeyboardShortcuts.kt",
+            "projects/GlidePad/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt",
+            "projects/GlidePad/app/src/test/java/com/example/layout/FloatModeControllerTest.kt",
+            "projects/GlidePad/app/src/test/java/com/example/layout/KeyboardShortcutsTest.kt"
+          ],
+          "title": "Layout contracts: WindowLayoutPolicy, FloatModeController, and KeyboardShortcuts"
+        }
+      ],
+      "wave_index": 1
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-4: TouchpadSurface fills incoming constraints dynamically when host size changes (400x300dp -> 320x240dp within +/-1dp).",
+            "AC-5: main_touchpad_surface inside a 1600x900dp host is wider than 1000dp, and zero widthIn(max = 1000.dp) remains in TouchpadScreen.kt or TouchpadSurface.kt.",
+            "AC-6: Clicking float_toggle_button in normal touchpad quick controls invokes onToggleFloat; clicking float_exit_button in FloatModeOverlay invokes onExitFloat; both have >=48dp touch targets and content descriptions.",
+            "AC-10: Robolectric Compose test with standalone TouchpadEngine confirms 1-finger drag on float_touchpad_surface emits nonzero dx/dy via onSendMouse and 1-finger tap triggers click; TouchpadSurface backs both normal and Float modes."
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-02",
+          "instructions": "Extract reusable TouchpadSurface, implement FloatModeOverlay, rework TouchpadScreen, and write Robolectric Compose UI tests:\n\n1. projects/GlidePad/app/src/main/java/com/example/ui/components/TouchpadSurface.kt (package com.example.ui.components):\n   - Define `data class TouchPoint(val id: Long, val x: Float, val y: Float)` (moved from TouchpadScreen.kt; verify nothing else imports `com.example.ui.screens.TouchPoint`).\n   - Implement `@Composable fun TouchpadSurface(engine: TouchpadEngine, modifier: Modifier = Modifier, showGestureHints: Boolean = true, surfaceTestTag: String = \"main_touchpad_surface\")`.\n   - Move the multitouch `pointerInput` gesture pipeline (`awaitPointerEventScope`, finger-ring `Canvas` + center crosshair, `gestureToast` banner, and bottom gesture helper row gated by `if (showGestureHints)`) verbatim from `TouchpadScreen.kt` (preserving thresholds: tap < 350ms & < 25f; swipe >= 3 fingers & > 80f). Key the modifier with `.pointerInput(engine)` and call `engine.*` instead of `viewModel.touchpadEngine.*`.\n   - Apply incoming `modifier` on the root `Box` before `.clip(RoundedCornerShape(20.dp))`, `.background(SurfaceDark800)`, `.border(1.5.dp, SurfaceDark700, RoundedCornerShape(20.dp))`, `.testTag(surfaceTestTag)`, `.pointerInput(engine)`. Do NOT add any `widthIn(max = ...)` cap.\n\n2. projects/GlidePad/app/src/main/java/com/example/ui/components/FloatModeOverlay.kt (package com.example.ui.components):\n   - Implement `@Composable fun FloatModeOverlay(status: ConnectionStatus, onExitFloat: () -> Unit, modifier: Modifier = Modifier)`.\n   - Root `Box(modifier = modifier.fillMaxSize().padding(8.dp))` \u2014 DO NOT attach `.clickable` or `.pointerInput` to the root Box so touch gestures pass through to `TouchpadSurface` underneath.\n   - Top-start status dot (`Alignment.TopStart`): map `ConnectionStatus.CONNECTED`/`STREAMING` -> `AccentEmerald`, `PAIRING` -> `AccentAmber`, `DISCONNECTED` -> `AccentRose` (matching `ConnectionHeader.kt`), set `.testTag(\"float_status_dot\")` and `.semantics { contentDescription = status.label }`.\n   - Top-end exit button (`Alignment.TopEnd`): `IconButton` (or clickable container) with `.size(48.dp)` (or `.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)` >= 48dp touch target), `.testTag(\"float_exit_button\")`, `onClick = onExitFloat`, containing an `Icon` (e.g. `Icons.Default.CloseFullscreen` or `Icons.Default.Close`) with `contentDescription = \"Exit float mode\"`.\n   - Never read pointer state inside `FloatModeOverlay` so no extra recomposition occurs on the pointer hot path.\n\n3. projects/GlidePad/app/src/main/java/com/example/ui/screens/TouchpadScreen.kt:\n   - Keep `TouchpadScreen(viewModel: MainViewModel, settings: TouchpadSettings, modifier: Modifier = Modifier, onToggleFloat: () -> Unit = {})` source-compatible (existing callers with `viewModel, settings` compile untouched in Wave 2 before Wave 3 wires `onToggleFloat`).\n   - Extract `@Composable fun TouchpadScreenContent(engine: TouchpadEngine, settings: TouchpadSettings, onSensitivityChange: (Float) -> Unit, onButtonHaptic: () -> Unit, modifier: Modifier = Modifier, onToggleFloat: () -> Unit = {})` and delegate `TouchpadScreen` to it so unit/UI tests can render the full screen layout without instantiating `MainViewModel`.\n   - Remove ALL 3 `widthIn(max = 1000.dp)` modifiers (and unused `widthIn` import).\n   - Tag the quick-controls `Row` with `.testTag(\"touchpad_quick_controls\")` and add a Float toggle control tagged `.testTag(\"float_toggle_button\")` that invokes `onToggleFloat()`, has a >= 48dp touch target (`Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)`), and has semantic `contentDescription = \"Enter float mode\"`.\n   - Replace the inline touchpad Box with `TouchpadSurface(engine = engine, modifier = Modifier.weight(1f).fillMaxWidth(), showGestureHints = true, surfaceTestTag = \"main_touchpad_surface\")`.\n   - Tag the physical buttons `Row` with `.testTag(\"physical_buttons_bar\")`.\n\n4. projects/GlidePad/app/src/test/java/com/example/ui/TouchpadSurfaceUiTest.kt:\n   - Annotate class with `@RunWith(RobolectricTestRunner::class)` and `@Config(sdk = [34])` (MANDATORY for offline Robolectric!).\n   - Use `createComposeRule()` (wrap composables in `MyApplicationTheme {}`).\n   - Test AC-10: standalone `TouchpadEngine` + `TouchpadSurface(..., surfaceTestTag = \"float_touchpad_surface\", showGestureHints = false)` inside `Modifier.size(400.dp, 300.dp)` -> `performTouchInput { down(center); moveBy(Offset(100f, 50f)); up() }` produces nonzero `dx` or `dy` via `onSendMouse`; `performTouchInput { click() }` produces left-click (`btn` bit 1 set) via `onSendMouse`.\n   - Test AC-5: `TouchpadScreenContent` inside `Box(Modifier.size(1600.dp, 900.dp))` -> `onNodeWithTag(\"main_touchpad_surface\")` unclipped width > `1000.dp`.\n   - Test AC-6 & a11y: clicking `float_toggle_button` triggers `onToggleFloat` and has bounds >= 48dp; clicking `float_exit_button` in `FloatModeOverlay` triggers `onExitFloat` and has bounds >= 48dp; `float_status_dot` has contentDescription matching `status.label`.\n   - Test AC-4 standalone surface resize: `TouchpadSurface` inside dynamic `Box(Modifier.size(w, h))` tracks `400x300dp` -> `320x240dp` within +/-1dp.\n\n5. Run Gradle build & test checks to confirm Wave 2 compiles and passes. Do NOT modify files outside owned_paths or run git checkout/commit.",
+          "owned_paths": [
+            "projects/GlidePad/app/src/main/java/com/example/ui/components/TouchpadSurface.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/components/FloatModeOverlay.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/screens/TouchpadScreen.kt",
+            "projects/GlidePad/app/src/test/java/com/example/ui/TouchpadSurfaceUiTest.kt"
+          ],
+          "title": "TouchpadSurface extraction, FloatModeOverlay, Float toggle chip, and width cap removal"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-8: AndroidManifest.xml MainActivity <layout> declares minWidth=\"240dp\", minHeight=\"180dp\", defaultWidth=\"900dp\", defaultHeight=\"650dp\", and resizeableActivity=\"true\"; verified by JVM test ManifestWindowConfigTest.kt."
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-03",
+          "instructions": "Update AndroidManifest window minimum bounds and add manifest verification unit test:\n\n1. Edit `projects/GlidePad/app/src/main/AndroidManifest.xml`:\n   - In `<activity android:name=\".MainActivity\" ...>`, keep `android:resizeableActivity=\"true\"`, `android:defaultWidth=\"900dp\"`, `android:defaultHeight=\"650dp\"`.\n   - Update `<layout .../>` minimum bounds from `420dp` x `480dp` to:\n     `android:minWidth=\"240dp\"`\n     `android:minHeight=\"180dp\"`\n\n2. Create `projects/GlidePad/app/src/test/java/com/example/ManifestWindowConfigTest.kt` (package `com.example`):\n   - Pure JVM JUnit4 test parsing `AndroidManifest.xml` via `javax.xml.parsers.DocumentBuilderFactory` (`isNamespaceAware = true`).\n   - Resolve the manifest path safely under both `:app` Gradle test workingDir and repo root:\n     `listOf(File(\"src/main/AndroidManifest.xml\"), File(\"app/src/main/AndroidManifest.xml\")).firstOrNull { it.exists() } ?: error(\"AndroidManifest.xml not found\")`\n   - Locate `<activity>` where `android:name == \".MainActivity\"` (check `getAttributeNS(\"http://schemas.android.com/apk/res/android\", \"name\")`).\n   - Assert `android:resizeableActivity == \"true\"`.\n   - Locate its child `<layout>` element and assert `minWidth == \"240dp\"`, `minHeight == \"180dp\"`, `defaultWidth == \"900dp\"`, `defaultHeight == \"650dp\"`.\n\n3. Run Gradle `:app:testDebugUnitTest` and `:app:assembleDebug` to verify. Do NOT modify files outside owned_paths or run git checkout/commit.",
+          "owned_paths": [
+            "projects/GlidePad/app/src/main/AndroidManifest.xml",
+            "projects/GlidePad/app/src/test/java/com/example/ManifestWindowConfigTest.kt"
+          ],
+          "title": "Manifest window minimum bounds (240x180dp) and manifest test"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-9: Zero matches in README.md, docs/CHROMEOS_GUIDE.md, and docs/ARCHITECTURE.md for InAppReceiverManager|ReceiverDashboard|toggleInAppReceiver|resetReceiverStats|AppScreen.RECEIVER|Host Receiver.",
+            "AC-12: docs/CHROMEOS_GUIDE.md documents Float mode (Search+Z / caption menu, automatic threshold, toggle button, F/Esc, 240x180dp min, shortcuts 1-5); README.md ChromeOS section and architecture diagrams no longer mention Host Receiver mode or the in-app receiver."
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-04",
+          "instructions": "Rewrite GlidePad ChromeOS/README/Architecture documentation to remove In-App Host Receiver references and document Float window mode:\n\n1. `projects/GlidePad/docs/CHROMEOS_GUIDE.md`:\n   - Remove \"Dual-Role\" / In-App Host Receiver overview (Section 1 item 2) and Section 5 (\"Using the In-App Receiver\"). Keep focus on GlidePad as a controller for external PCs/TVs/presentation rigs.\n   - Update Section 3 (\"Desktop Multi-Window & Freeform Resizing\"):\n     - Default bounds: `900dp x 650dp`; Minimum bounds: `240dp x 180dp`.\n     - Remove the `1000dp` width cap note; state that the touchpad surface dynamically fills all available width and height in every layout (`COMPACT`, `EXPANDED`, and `FLOAT`).\n     - Document **Float Window Mode**:\n       - Triggering via ChromeOS window float (`Search + Z` or window caption menu) or Android freeform resizing.\n       - Automatic threshold: switches automatically to Float mode when `(height < 480dp && width < 600dp) || min(width, height) < 320dp`; manual toggle overrides until the auto state changes on resize.\n       - Manual controls: Float toggle chip on the Touchpad screen or `F` key to toggle Float mode; overlay exit button or `Esc` to exit Float mode.\n       - Behavior: full-window touchpad filling the entire window dynamically with only a connection status dot and exit button overlay (current screen preserved underneath).\n   - Update Section 4 (\"Physical Keyboard Shortcuts\"):\n     - `1` = Touchpad, `2` = Keyboard, `3` = Quick Macros, `4` = Live Preview, `5` = Settings & Tuning.\n     - `F` = Toggle Float mode.\n     - `Esc` = Dismiss connection dialog, else exit Float mode, else return to Touchpad.\n\n2. `projects/GlidePad/README.md`:\n   - Remove Host Receiver / In-App UDP Receiver references from TOC, Key Capabilities (update shortcuts to `1`-`5`, `F`, `Esc`, and mention Float window mode), System Architecture ASCII diagram (remove `ReceiverDashboardScreen`, `ChromeOS In-App Receiver`, `InAppReceiverManager daemon`), Section 3 (replace \"ChromeOS Dual-Role Mode\" with \"ChromeOS & Float Window Mode\" documenting NavigationRail + Float mode + `Search+Z`), and Technical Documentation Index (`docs/CHROMEOS_GUIDE.md` summary).\n   - Keep all Python PC Receiver sections (`glidepad_receiver_v2_3.py`, `docs/PYTHON_RECEIVERS.md`, `test_receiver_integration.py`) intact.\n\n3. `projects/GlidePad/docs/ARCHITECTURE.md`:\n   - Remove `InAppReceiverManager` from the architecture diagram and delete Section 2.3 (`InAppReceiverManager`).\n   - Document the adaptive layout & Float mode components (`WindowLayoutPolicy`, `FloatModeController`, `MainLayoutFrame`, `TouchpadSurface`, `FloatModeOverlay`, `resolveShortcut`) in the UI/Layout section and renumber subsections cleanly.\n\n4. Verify with a PowerShell `Select-String` check across `README.md`, `docs/CHROMEOS_GUIDE.md`, and `docs/ARCHITECTURE.md` that `InAppReceiverManager|ReceiverDashboard|toggleInAppReceiver|resetReceiverStats|AppScreen\\.RECEIVER|Host Receiver` returns zero matches. Do NOT modify `docs/WIRE_PROTOCOL.md`, `docs/PYTHON_RECEIVERS.md`, or any code files outside owned_paths.",
+          "owned_paths": [
+            "projects/GlidePad/README.md",
+            "projects/GlidePad/docs/CHROMEOS_GUIDE.md",
+            "projects/GlidePad/docs/ARCHITECTURE.md"
+          ],
+          "title": "Documentation rewrite for Float mode and Host Receiver removal"
+        }
+      ],
+      "wave_index": 2
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-2: MainViewModel delegates window size updates, toggleFloatMode(), and exitFloatMode() to FloatModeController.",
+            "AC-3: In FLOAT mode, MainLayoutFrame shows float_touchpad_surface, float_status_dot, and float_exit_button, and shows NO desktop_navigation_rail, bottom_nav_bar, connection_header, touchpad_quick_controls, or physical_buttons_bar (Robolectric Compose test).",
+            "AC-4: In MainLayoutFrameUiTest (Robolectric Compose), a Float host of 400x300dp gives float_touchpad_surface bounds 400x300dp (+/-1dp) and resizing host state to 320x240dp yields 320x240dp (+/-1dp).",
+            "AC-6: Clicking float_toggle_button enters Float mode via controller toggle; clicking float_exit_button exits Float mode via controller exitFloat.",
+            "AC-7: MainActivity routes KeyDown events through resolveShortcut (bubbling onKeyEvent, preserving text field input) and handles Select(1..5), ToggleFloat(F), ExitFloat/CloseDialog/GoToTouchpad(Esc).",
+            "AC-9: AppScreen.entries is [TOUCHPAD, KEYBOARD, MACROS, VIRTUAL_SCREEN, SETTINGS]; InAppReceiverManager.kt and ReceiverDashboardScreen.kt are deleted; zero matches for InAppReceiverManager|ReceiverDashboard|toggleInAppReceiver|resetReceiverStats|AppScreen.RECEIVER|Host Receiver across app/src, README.md, docs/CHROMEOS_GUIDE.md, and docs/ARCHITECTURE.md.",
+            "AC-11: stack_profile build_cmd (:app:assembleDebug) and test_cmd (:app:testDebugUnitTest + python -B py_compile + python -B test_receiver_integration.py) pass with zero failures."
+          ],
+          "depends_on": [
+            "T-02",
+            "T-03",
+            "T-04"
+          ],
+          "id": "T-05",
+          "instructions": "Integrate MainLayoutFrame, MainViewModel, MainActivity, ConnectionHeader, and remove InAppReceiver completely:\n\n1. projects/GlidePad/app/src/main/java/com/example/ui/components/ConnectionHeader.kt:\n   - Add `.testTag(\"connection_header\")` to the root `Row` of `ConnectionHeader` (keep `modifier` chained first). Make no other changes.\n\n2. projects/GlidePad/app/src/main/java/com/example/ui/layout/MainLayoutFrame.kt (package com.example.ui.layout):\n   - Create stateless `@Composable fun MainLayoutFrame(layoutMode: LayoutMode, currentScreen: AppScreen, onSelectScreen: (AppScreen) -> Unit, header: @Composable () -> Unit, floatContent: @Composable () -> Unit, screenContent: @Composable (AppScreen) -> Unit, modifier: Modifier = Modifier)`.\n   - Define the 5 `navItems`: `TOUCHPAD` (TouchApp), `KEYBOARD` (Keyboard), `MACROS` (Bolt), `VIRTUAL_SCREEN` (Computer), `SETTINGS` (Tune).\n   - Move the `NavigationRail` (`EXPANDED`) and `Scaffold` + `NavigationBar` (`COMPACT`) layout shell out of `MainActivity.kt` verbatim, preserving all existing tags (`desktop_navigation_rail`, `rail_tab_${screen.name.lowercase()}`, `desktop_content_stage`, `bottom_nav_bar`, `nav_tab_${screen.name.lowercase()}`) and styling (`SurfaceDark800`, `SurfaceDark700`, `SurfaceDark900`, `NeonCyan`, `TextMuted`, GLIDEPAD rail header).\n   - When `layoutMode == LayoutMode.FLOAT`: render ONLY `Box(modifier = modifier.fillMaxSize()) { floatContent() }` (do NOT render rail, bottom bar, `header()`, or `screenContent()`).\n\n3. projects/GlidePad/app/src/main/java/com/example/MainViewModel.kt:\n   - Remove `RECEIVER(\"Host Receiver\")` from `AppScreen` so `AppScreen.entries` is `[TOUCHPAD, KEYBOARD, MACROS, VIRTUAL_SCREEN, SETTINGS]`.\n   - Remove `inAppReceiverManager`, `toggleInAppReceiver(...)`, `resetReceiverStats()`, and `inAppReceiverManager.stop()` inside `onCleared()`.\n   - Add `val floatModeController = FloatModeController()`, `val isFloatMode: StateFlow<Boolean> = floatModeController.isFloat`, and delegating methods `fun onWindowSize(widthDp: Float, heightDp: Float) = floatModeController.onWindowSize(widthDp, heightDp)`, `fun toggleFloatMode() = floatModeController.toggle()`, `fun exitFloatMode() = floatModeController.exitFloat()`.\n\n4. projects/GlidePad/app/src/main/java/com/example/MainActivity.kt:\n   - Remove `ReceiverDashboardScreen` import and `AppScreen.RECEIVER` nav item/branches.\n   - Collect `val isFloat by viewModel.isFloatMode.collectAsState()`.\n   - Update `BackHandler`: if `isFloat`, call `viewModel.exitFloatMode()`, else if `currentScreen != AppScreen.TOUCHPAD`, call `viewModel.selectScreen(AppScreen.TOUCHPAD)`.\n   - Inside `BoxWithConstraints`:\n     - Call `LaunchedEffect(maxWidth, maxHeight) { viewModel.onWindowSize(maxWidth.value, maxHeight.value) }`.\n     - Compute `val layoutMode = if (isFloat) LayoutMode.FLOAT else WindowLayoutPolicy.resolveNonFloat(maxWidth.value)` (prevents falling back into FLOAT when manual override exited Float on a small window).\n     - Keep `.onKeyEvent` (bubbling phase, NOT `onPreviewKeyEvent`) routing `KeyEventType.KeyDown` through `resolveShortcut(event.key, isFloat, showConnectionDialog, currentScreen)` and handling `Select`, `ToggleFloat`, `ExitFloat`, `CloseDialog`, `GoToTouchpad`, `None`.\n     - Render `MainLayoutFrame(...)`:\n       - `header = { ConnectionHeader(stats = stats, onOpenConnectionDialog = { showConnectionDialog = true }, onOpenSettings = { viewModel.selectScreen(AppScreen.SETTINGS) }) }`\n       - `floatContent = { Box(modifier = Modifier.fillMaxSize()) { TouchpadSurface(engine = viewModel.touchpadEngine, modifier = Modifier.fillMaxSize(), showGestureHints = false, surfaceTestTag = \"float_touchpad_surface\"); FloatModeOverlay(status = stats.connectionStatus, onExitFloat = viewModel::exitFloatMode) } }`\n       - `screenContent = { screen -> when (screen) { AppScreen.TOUCHPAD -> TouchpadScreen(viewModel = viewModel, settings = settings, onToggleFloat = viewModel::toggleFloatMode); ... } }`\n\n5. Delete obsolete receiver files:\n   - Delete `projects/GlidePad/app/src/main/java/com/example/service/InAppReceiverManager.kt`.\n   - Delete `projects/GlidePad/app/src/main/java/com/example/ui/screens/ReceiverDashboardScreen.kt`.\n\n6. Update `projects/GlidePad/app/src/test/java/com/example/LocalhostLoopbackIntegrationTest.kt`:\n   - Remove `testInAppReceiverManagerLifecycleAndTelemetry` and `testInAppReceiverRespondsToPingWithPong` (and any imports now unused). Keep all 5 remaining UDP loopback tests intact.\n\n7. Create tests:\n   - `projects/GlidePad/app/src/test/java/com/example/AppScreenTest.kt`: assert `AppScreen.entries == listOf(AppScreen.TOUCHPAD, AppScreen.KEYBOARD, AppScreen.MACROS, AppScreen.VIRTUAL_SCREEN, AppScreen.SETTINGS)`.\n   - `projects/GlidePad/app/src/test/java/com/example/ui/MainLayoutFrameUiTest.kt` (`@RunWith(RobolectricTestRunner::class)`, `@Config(sdk = [34])`, `createComposeRule()`):\n     - AC-3 test: Render `MainLayoutFrame` in `LayoutMode.FLOAT` inside `MyApplicationTheme` with real `TouchpadSurface`, `FloatModeOverlay`, `ConnectionHeader`, and `TouchpadScreenContent`. Assert `float_touchpad_surface`, `float_status_dot`, and `float_exit_button` exist (`assertIsDisplayed()`), and assert `desktop_navigation_rail`, `bottom_nav_bar`, `connection_header`, `touchpad_quick_controls`, and `physical_buttons_bar` all `assertDoesNotExist()`. Also verify `EXPANDED` shows `desktop_navigation_rail`, `connection_header`, `touchpad_quick_controls`, `physical_buttons_bar` (5 rail tabs, no `rail_tab_receiver`) and `COMPACT` shows `bottom_nav_bar` (5 nav tabs, no `nav_tab_receiver`).\n     - AC-4 test: Render `MainLayoutFrame` in `LayoutMode.FLOAT` inside `Box(Modifier.size(hostW, hostH))` driven by `mutableStateOf(400.dp to 300.dp)`, verify `float_touchpad_surface` bounds equal `400.dp x 300.dp` (+/-1dp), update state to `320.dp x 240.dp`, `waitForIdle()`, verify bounds equal `320.dp x 240.dp` (+/-1dp).\n     - AC-6 end-to-end controller test: Drive `MainLayoutFrame` with a real `FloatModeController` (`onWindowSize(1280f, 800f)`); click `float_toggle_button` -> `isFloat` becomes `true` and `float_touchpad_surface`/`float_exit_button` appear; click `float_exit_button` -> `isFloat` becomes `false` and `desktop_navigation_rail` returns.\n\n8. Run full verification:\n   - `stack_profile.build_cmd` (`:app:assembleDebug`)\n   - `stack_profile.test_cmd` (`:app:testDebugUnitTest` + `python -B` py_compile + `python -B test_receiver_integration.py`)\n   - Deterministic check confirming `InAppReceiverManager.kt` and `ReceiverDashboardScreen.kt` do not exist, zero `widthIn(max = 1000.dp)` in `TouchpadScreen.kt`/`TouchpadSurface.kt`, and zero matches for `InAppReceiverManager|ReceiverDashboard|toggleInAppReceiver|resetReceiverStats|AppScreen\\.RECEIVER|Host Receiver` across `projects/GlidePad/app/src`, `projects/GlidePad/README.md`, `projects/GlidePad/docs/CHROMEOS_GUIDE.md`, and `projects/GlidePad/docs/ARCHITECTURE.md`. Do NOT run git checkout/commit.",
+          "owned_paths": [
+            "projects/GlidePad/app/src/main/java/com/example/MainActivity.kt",
+            "projects/GlidePad/app/src/main/java/com/example/MainViewModel.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/layout/MainLayoutFrame.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/components/ConnectionHeader.kt",
+            "projects/GlidePad/app/src/main/java/com/example/service/InAppReceiverManager.kt",
+            "projects/GlidePad/app/src/main/java/com/example/ui/screens/ReceiverDashboardScreen.kt",
+            "projects/GlidePad/app/src/test/java/com/example/LocalhostLoopbackIntegrationTest.kt",
+            "projects/GlidePad/app/src/test/java/com/example/ui/MainLayoutFrameUiTest.kt",
+            "projects/GlidePad/app/src/test/java/com/example/AppScreenTest.kt"
+          ],
+          "title": "Root MainLayoutFrame integration, MainActivity/MainViewModel wiring, and InAppReceiver removal"
+        }
+      ],
+      "wave_index": 3
+    }
+  ]
+}

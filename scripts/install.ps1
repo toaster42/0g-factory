@@ -222,7 +222,7 @@ factory/runs/audit.jsonl
             }
         }
 
-        # 7. Run rules budget check if target exists and not -WhatIf
+        # 7. Run rules budget & skill packaging validation if target exists and not -WhatIf
         $budgetScript = Join-Path $destPluginDir "skills\retro-synthesizer\scripts\check_rules_budget.ps1"
         if (-not $WhatIfPreference -and (Test-Path -LiteralPath $budgetScript)) {
             $budgetOut = powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $budgetScript -WorkspaceRoot $TargetRoot
@@ -231,6 +231,27 @@ factory/runs/audit.jsonl
             } else {
                 $b = ($budgetOut -join "`n") | ConvertFrom-Json
                 Write-Host "[PASS] Rules budget verified: $($b.totalBytes) bytes (~$($b.totalEstimatedTokens) tokens, $($b.budgetUtilizationPct)% of 20k budget)" -ForegroundColor Green
+            }
+        }
+        $validateSkillsScript = Join-Path $destPluginDir "skills\retro-synthesizer\scripts\validate_skills.ps1"
+        $skillsDir = Join-Path $destPluginDir "skills"
+        if (-not $WhatIfPreference -and (Test-Path -LiteralPath $validateSkillsScript)) {
+            $skillOut = powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $validateSkillsScript -SkillsRoot $skillsDir
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "Skill packaging check reported a violation:`n$($skillOut -join "`n")"
+            } else {
+                $s = ($skillOut -join "`n") | ConvertFrom-Json
+                Write-Host "[PASS] Skill packaging verified: $($s.skillCount) skills, $($s.warnings.Count) warning(s)" -ForegroundColor Green
+            }
+        }
+        $auditPkgScript = Join-Path $destPluginDir "skills\factory-qa-gate\scripts\audit_skill_package.ps1"
+        if (-not $WhatIfPreference -and (Test-Path -LiteralPath $auditPkgScript)) {
+            $auditOut = powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $auditPkgScript -TargetPath $skillsDir
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "Skill supply-chain audit reported a finding:`n$($auditOut -join "`n")"
+            } else {
+                $a = ($auditOut -join "`n") | ConvertFrom-Json
+                Write-Host "[PASS] Skill supply-chain audit verified: $($a.filesScanned) file(s) scanned, 0 blocking findings" -ForegroundColor Green
             }
         }
 

@@ -1,9 +1,11 @@
 ---
 name: factory-intake
 description: >-
-  Guides Stage 0-1 product, feature, or bug intake for the Software Factory.
-  Use when the user proposes a new project, feature, or non-trivial change that
-  needs a PRD, Technical Spec, and Gate 1 approval before autonomous execution.
+  Use when starting a new app, product idea, feature request, requirements
+  gathering, PRD, technical spec, or Gate 1 approval under factory/specs/.
+  Explores the repo first and clarifies design decisions one-by-one. Don't use
+  for executing an already-approved spec (use factory-orchestrator), bug-fix
+  triage without a spec, or release PRs.
 ---
 
 # Factory Intake (Gate 1 Preparation)
@@ -14,10 +16,14 @@ Turn a user request into an approved, testable specification in `factory/specs/`
 
 1. **Determine the next Spec ID**: Inspect `factory/specs/` to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
 2. **Inspect target project**: If the target exists under `projects/<name>`, run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) to capture its build/lint/test profile.
-3. **Clarify high-impact ambiguities**: Use `ask_question` for material product or architecture choices (target users, non-goals, key constraints, stack choice for greenfield repos). Skip trivial questions.
+3. **Clarify high-impact ambiguities (`grill-me` steering)**:
+   - **Explore codebase first**: Never ask a question that reading files or running `detect_stack.ps1` can answer.
+   - **Walk design branches systematically**: Resolve high-impact product or architecture decisions one branch at a time (or tight independent choices via `ask_question`), rather than dumping a wall of 10+ questions.
+   - **Always recommend an answer**: Propose a concrete `(Recommended)` default for every question so the user can ratify or revise rapidly. Skip trivial implementation details.
 4. **Draft the PRD & Technical Spec**:
    - Follow `factory/templates/prd.template.md` and `factory/templates/tech-spec.template.md`.
    - Write concrete, testable acceptance criteria numbered `AC-1`, `AC-2`, ..., `AC-N`.
+   - **Honor explicit user overrides**: Preserve user-specified file paths, directory layouts, frameworks, and constraints verbatim over template defaults.
    - Set **Status** to `draft`.
 5. **Present Gate 1 for approval**: Share a clickable link to `factory/specs/SPEC-NNN-<slug>.md` and highlight scope, stack, and key acceptance criteria. **Stop and wait** for explicit user approval.
 6. **Record Gate 1 approval**: Once the user approves:

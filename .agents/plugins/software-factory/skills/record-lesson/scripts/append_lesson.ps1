@@ -26,6 +26,11 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Tags,
 
+    [ValidateSet("failure", "verified_fix", "verified_procedure")]
+    [string]$Outcome = "failure",
+
+    [string]$VerifiedPattern = "",
+    [string]$EvidenceRef = "",
     [string]$Project = "",
     [string]$RunId = "",
     [string]$Slug = "",
@@ -73,12 +78,15 @@ $lessonObj = [ordered]@{
     scope          = $Scope
     category       = $Category
     severity       = $Severity
+    outcome        = $Outcome
     symptom        = $Symptom.Trim()
     root_cause     = $RootCause.Trim()
     recommendation = $Recommendation.Trim()
     tags           = $tagList
     created_at     = $nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
+if (-not [string]::IsNullOrWhiteSpace($VerifiedPattern)) { $lessonObj.verified_pattern = $VerifiedPattern.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($EvidenceRef)) { $lessonObj.evidence_ref = $EvidenceRef.Trim() }
 if (-not [string]::IsNullOrWhiteSpace($Project)) { $lessonObj.project = $Project.Trim() }
 if (-not [string]::IsNullOrWhiteSpace($RunId)) { $lessonObj.run_id = $RunId.Trim() }
 

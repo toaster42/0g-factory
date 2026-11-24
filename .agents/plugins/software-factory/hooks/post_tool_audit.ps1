@@ -58,7 +58,24 @@ try {
     $errText = if ($payload.error) { [string]$payload.error } else { "" }
 
     $fileEditTools = @("write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content")
+    $fileReadTools = @("read_file", "view_file")
     $targetPath = if ($payload.toolCall) { Get-TargetFilePath -ArgsObj $payload.toolCall.args } else { "" }
+
+    # Fast path for file reads: only log SKILL.md activation telemetry (avoid bloating audit.jsonl with routine reads)
+    $skillLoaded = ""
+    if ($fileReadTools -contains $toolName) {
+        if (-not [string]::IsNullOrWhiteSpace($targetPath)) {
+            $normRead = $targetPath.Replace('\', '/')
+            if ($normRead -match '(?i)/skills/([^/]+)/SKILL\.md$') {
+                $skillLoaded = $matches[1]
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($skillLoaded) -and [string]::IsNullOrWhiteSpace($errText)) {
+            Write-Output "{}"
+            exit 0
+        }
+    }
+
     $editedProject = $false
     if (($fileEditTools -contains $toolName) -and (-not [string]::IsNullOrWhiteSpace($targetPath))) {
         $normalizedTarget = $targetPath.Replace('/', '\').Trim()
@@ -84,6 +101,9 @@ try {
         tool           = $toolName
         editedProject  = $editedProject
         hasError       = (-not [string]::IsNullOrWhiteSpace($errText))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($skillLoaded)) {
+        $auditRecord.skillLoaded = $skillLoaded
     }
     if (-not [string]::IsNullOrWhiteSpace($errText)) {
         $auditRecord.errorPreview = if ($errText.Length -gt 240) { $errText.Substring(0, 240) } else { $errText }

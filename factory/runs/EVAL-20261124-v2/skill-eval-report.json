@@ -1,0 +1,279 @@
+{
+  "run_id": "EVAL-20261124-v2",
+  "mode": "full",
+  "generated_at_utc": "2026-11-24T19:15:36Z",
+  "static_gate": {
+    "validate_skills": {
+      "exit_code": 0,
+      "result": {
+        "status": "PASS",
+        "skillsRoot": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills",
+        "skillCount": 7,
+        "catalogStatus": "PASS",
+        "limits": {
+          "maxDescriptionChars": 1024,
+          "warnTokens": 2500,
+          "maxTokens": 4500,
+          "warnLines": 300,
+          "maxLines": 500,
+          "catalogWarnCount": 12,
+          "catalogFailCount": 18
+        },
+        "skills": [
+          {
+            "name": "factory-intake",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\factory-intake\\SKILL.md",
+            "lines": 47,
+            "bytes": 2792,
+            "estimatedTokens": 798,
+            "descriptionChars": 336,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          },
+          {
+            "name": "factory-orchestrator",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\factory-orchestrator\\SKILL.md",
+            "lines": 76,
+            "bytes": 6093,
+            "estimatedTokens": 1741,
+            "descriptionChars": 381,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          },
+          {
+            "name": "factory-qa-gate",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\factory-qa-gate\\SKILL.md",
+            "lines": 56,
+            "bytes": 3641,
+            "estimatedTokens": 1041,
+            "descriptionChars": 363,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          },
+          {
+            "name": "factory-release",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\factory-release\\SKILL.md",
+            "lines": 31,
+            "bytes": 2918,
+            "estimatedTokens": 834,
+            "descriptionChars": 340,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          },
+          {
+            "name": "factory-stack-detect",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\factory-stack-detect\\SKILL.md",
+            "lines": 37,
+            "bytes": 3174,
+            "estimatedTokens": 907,
+            "descriptionChars": 324,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          },
+          {
+            "name": "record-lesson",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\record-lesson\\SKILL.md",
+            "lines": 50,
+            "bytes": 2897,
+            "estimatedTokens": 828,
+            "descriptionChars": 339,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          },
+          {
+            "name": "retro-synthesizer",
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills\\retro-synthesizer\\SKILL.md",
+            "lines": 54,
+            "bytes": 3967,
+            "estimatedTokens": 1134,
+            "descriptionChars": 363,
+            "hasTrigger": true,
+            "hasNegBoundary": true,
+            "warnings": [],
+            "violations": [],
+            "status": "PASS"
+          }
+        ],
+        "warnings": [],
+        "violations": []
+      }
+    },
+    "rules_budget": {
+      "exit_code": 0,
+      "result": {
+        "status": "PASS",
+        "perFileByteCap": 24000,
+        "aggregateTokenBudget": 20000,
+        "totalBytes": 7931,
+        "totalEstimatedTokens": 2267,
+        "budgetUtilizationPct": 11.34,
+        "files": [
+          {
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\AGENTS.md",
+            "bytes": 2697,
+            "perFileByteCap": 24000,
+            "estimatedTokens": 771,
+            "hasFrontmatter": false,
+            "status": "PASS"
+          },
+          {
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\rules\\AGENTS.md",
+            "bytes": 3251,
+            "perFileByteCap": 24000,
+            "estimatedTokens": 929,
+            "hasFrontmatter": false,
+            "status": "PASS"
+          },
+          {
+            "path": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\projects\\md-link-doctor\\AGENTS.md",
+            "bytes": 1983,
+            "perFileByteCap": 24000,
+            "estimatedTokens": 567,
+            "hasFrontmatter": false,
+            "status": "PASS"
+          }
+        ],
+        "violations": []
+      }
+    },
+    "supply_chain_audit": {
+      "exit_code": 0,
+      "result": {
+        "status": "PASS",
+        "targetPath": "C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills",
+        "filesScanned": 16,
+        "hasLicense": false,
+        "blockingCount": 0,
+        "findings": [],
+        "warnings": [
+          "No LICENSE file found under 'C:\\Users\\micha\\Documents\\Projects\\Software Factory\\.agents\\plugins\\software-factory\\skills' (use -RequireLicense when vetting third-party skills)."
+        ]
+      }
+    },
+    "passed": true
+  },
+  "trigger_eval": {
+    "split": "val",
+    "trials": 3,
+    "metrics": {
+      "factory-intake": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "factory-orchestrator": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "factory-qa-gate": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "factory-release": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "factory-stack-detect": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "record-lesson": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "retro-synthesizer": {
+        "queries": 8,
+        "trials": 3,
+        "tp": 12,
+        "fp": 0,
+        "tn": 12,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "collisions": []
+  },
+  "telemetry_audit": {
+    "audit_events_scanned": 768,
+    "skill_load_counts": {
+      "factory-intake": 0,
+      "factory-orchestrator": 0,
+      "factory-qa-gate": 0,
+      "factory-release": 0,
+      "factory-stack-detect": 0,
+      "record-lesson": 0,
+      "retro-synthesizer": 0
+    },
+    "zero_load_candidates": [
+      "factory-intake",
+      "factory-orchestrator",
+      "factory-qa-gate",
+      "factory-release",
+      "factory-stack-detect",
+      "record-lesson",
+      "retro-synthesizer"
+    ]
+  },
+  "paired_eval": null
+}

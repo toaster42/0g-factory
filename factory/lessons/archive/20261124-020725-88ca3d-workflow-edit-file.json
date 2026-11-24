@@ -1,0 +1,17 @@
+{
+  "id": "L-20261124-88ca3d",
+  "agent_role": "factory_orchestrator",
+  "scope": "process",
+  "category": "workflow",
+  "severity": "medium",
+  "symptom": "6 parallel edit_file calls failed with target content not found on ship_feature.py",
+  "root_cause": "Targeted stale file text from earlier in the conversation without re-reading disk after external edits occurred between turns",
+  "recommendation": "Always call read_file immediately before issuing edit_file batches on files that may have changed between turns or across parallel agents",
+  "tags": [
+    "edit-file",
+    "stale-context",
+    "workflow"
+  ],
+  "created_at": "2026-11-24T02:07:25Z",
+  "archived_by_proposal": "factory/proposals/retro-RUN-20261124-002.md"
+}
