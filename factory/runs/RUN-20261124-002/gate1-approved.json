@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261124-002",
+  "specPath": "factory/specs/SPEC-002-glidepad-cros-float-touchpad.md",
+  "targetProject": "projects/GlidePad",
+  "approvedAtUtc": "2026-11-24T05:46:00Z",
+  "approvedBy": "user",
+  "specSha256": "f549fb3d1712484495b79d150e6ead31a853ce5b2291780c5fdf63d40585496c"
+}

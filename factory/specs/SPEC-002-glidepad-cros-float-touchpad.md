@@ -1,6 +1,6 @@
 # SPEC-002: GlidePad — ChromeOS Touchpad Rework, Float Window Mode & Receiver Removal
 
-- **Status**: `draft`
+- **Status**: `shipped`
 - **Target Project**: `projects/GlidePad` (standalone nested Git repo → `toaster42/GlidePad`, branch `main`)
 - **Owner / Requester**: User
 - **Created**: `2026-11-23`
@@ -62,7 +62,7 @@ Every AC maps to an automated JVM test (`.\gradlew.bat :app:testDebugUnitTest`) 
 - Touch-to-packet latency must not regress: the Float surface reuses the exact same `pointerInput` gesture pipeline and `TouchpadEngine` calls, and adds no extra recomposition on the pointer hot path (the overlay must not read pointer state).
 - Accessibility: the overlay exit button and the Float toggle have content descriptions and touch targets of at least 48dp. The status dot has a content description reflecting the connection status label.
 - Never commit `app/google-services.json` (it is not in GlidePad's `.gitignore`; a local CI-style dummy may be created for builds but must stay unstaged).
-- Local verification prerequisites (currently missing on this workstation): **JDK 17+** (only an OpenJDK 15 JRE is installed) and an **Android SDK with platform 36** (`ANDROID_HOME`/`local.properties`), plus the dummy `app/google-services.json` from `.github/workflows/ci.yml`.
+- Local verification environment (verified on this workstation): Temurin JDK `17.0.21.1+2` (`C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2`), Android SDK at `C:\Users\micha\AppData\Local\Android\Sdk` (`platforms/android-36.1`, `build-tools/36.1.0` + `36.0.0`, `platform-tools`), gitignored `projects/GlidePad/local.properties` & `projects/GlidePad/debug.keystore`, and workspace-local sandboxed offline caches (`tmp/gradle-home` with `init.d/sandbox-robolectric.gradle`, `tmp/robolectric-deps`, `tmp/android-user-home`, `tmp/test-home`). `app/google-services.json` is not required because `googleServices.missing.passthrough=true` builds cleanly.
 
 ## 7. Open Questions & Decisions
 - [x] Float activation (Resolved: automatic size-driven + manual toggle/`F`; override cleared when the auto decision changes).
@@ -70,11 +70,11 @@ Every AC maps to an automated JVM test (`.\gradlew.bat :app:testDebugUnitTest`) 
 - [x] Sizing (Resolved: fill all space in both modes; remove 1000dp cap; manifest min 240×180dp).
 - [x] Platform scope (Resolved: purely window-size driven on any device; no ARC detection).
 - [x] Receiver removal scope (Resolved: full removal of code, tests, nav, shortcuts and docs; Python receivers untouched).
-- [ ] **Local toolchain** (Pending, must be resolved before the build run): install JDK 17+ and Android SDK platform 36 locally so the QA gate can execute Gradle, or choose an alternative verification path.
+- [x] **Local toolchain** (Resolved: installed Temurin JDK `17.0.21.1+2` at `C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2`, Android CLI + SDK at `C:\Users\micha\AppData\Local\Android\Sdk` with `platforms/android-36.1`, `build-tools/36.1.0` + `36.0.0`, `platform-tools`, gitignored `projects/GlidePad/local.properties` & `projects/GlidePad/debug.keystore`, and workspace-local sandboxed offline caches under `tmp/gradle-home` [with `init.d/sandbox-robolectric.gradle`], `tmp/robolectric-deps` [SDK 34 `android-all-instrumented`], `tmp/android-user-home`, and `tmp/test-home`; `app/google-services.json` is not required since `googleServices.missing.passthrough=true` builds cleanly).
 
 ## 8. Gate 1 Approval
-- **Approved By**: `<Pending>`
-- **Approved At**: `<Pending>`
+- **Approved By**: `user`
+- **Approved At**: `2026-11-24T05:45:30Z`
 - **Run ID**: `RUN-20261124-002`
 
 ---
@@ -83,11 +83,11 @@ Every AC maps to an automated JVM test (`.\gradlew.bat :app:testDebugUnitTest`) 
 
 - **Linked PRD**: Part I above
 - **Target Project**: `projects/GlidePad` (nested Git repo; builders use `workspace: "inherit"`, no branch/commit during waves)
-- **Stack Profile (overrides `detect_stack.ps1`, which misreports `java`/`build.gradle`)**: Kotlin + Jetpack Compose Android app (Gradle Kotlin DSL `build.gradle.kts`, wrapper 9.3.1) + Python companion scripts.
-  - build: `.\gradlew.bat :app:assembleDebug`
-  - test: `.\gradlew.bat :app:testDebugUnitTest`
-  - lint: `.\gradlew.bat :app:lintDebug` (advisory, non-blocking unless new errors are introduced)
-  - python: `python -m py_compile <each root *.py>` and `python test_receiver_integration.py`
+- **Stack Profile (overrides `detect_stack.ps1`, which misreports `java`/`build.gradle`)**: Kotlin + Jetpack Compose Android app (Gradle Kotlin DSL `build.gradle.kts`, wrapper 9.3.1) + Python companion scripts. Run from `projects/GlidePad`:
+  - build: `$env:JAVA_HOME = 'C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\gradle-home'; $env:ANDROID_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\android-user-home'; .\gradlew.bat :app:assembleDebug --offline --no-daemon --console=plain`
+  - test: `$env:JAVA_HOME = 'C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\gradle-home'; $env:ANDROID_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\android-user-home'; .\gradlew.bat :app:testDebugUnitTest --offline --no-daemon --console=plain`
+  - lint: `$env:JAVA_HOME = 'C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\gradle-home'; $env:ANDROID_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\android-user-home'; .\gradlew.bat :app:lintDebug --offline --no-daemon --console=plain` (advisory, non-blocking unless new errors are introduced)
+  - python: `python -B -c "import glob, py_compile; [py_compile.compile(f, doraise=True) for f in sorted(glob.glob('*.py'))]; print('PY_COMPILE_OK')"` and `python -B test_receiver_integration.py` (use `-B` so `__pycache__/` does not dirty `projects/GlidePad`)
 
 ## 1. Architecture Overview
 ```mermaid
@@ -137,14 +137,15 @@ All paths are relative to `projects/GlidePad/`; Kotlin main = `app/src/main/java
 Receiver deletion lives in Wave 3 together with `MainActivity`/`MainViewModel`, so the app compiles after every wave. `T-02` keeps the `TouchpadScreen(viewModel, settings)` call signature source-compatible (new `onToggleFloat` parameter defaults to `{}`) so Wave 2 compiles before `T-05` wires it.
 
 ## 4. Verification & Test Strategy
-- Unit / Robolectric (`@RunWith(RobolectricTestRunner::class)`, `@Config(sdk = [34])`, `createComposeRule()`): `.\gradlew.bat :app:testDebugUnitTest`
-- Build: `.\gradlew.bat :app:assembleDebug`
-- Python regression: `python -m py_compile` on each root `*.py`, then `python test_receiver_integration.py`
+- Unit / Robolectric (`@RunWith(RobolectricTestRunner::class)`, `@Config(sdk = [34])`, `createComposeRule()`): **every Robolectric test MUST include `@Config(sdk = [34])`** so offline sandbox runs resolve the cached SDK 34 instrumented framework JAR in `tmp/robolectric-deps` (automatically injected via `tmp/gradle-home/init.d/sandbox-robolectric.gradle`).
+  - Test command (run in `projects/GlidePad`): `$env:JAVA_HOME = 'C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\gradle-home'; $env:ANDROID_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\android-user-home'; .\gradlew.bat :app:testDebugUnitTest --offline --no-daemon --console=plain`
+- Build (run in `projects/GlidePad`): `$env:JAVA_HOME = 'C:\Users\micha\AppData\Local\Programs\EclipseAdoptium\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\gradle-home'; $env:ANDROID_USER_HOME = 'c:\Users\micha\Documents\Projects\Software Factory\tmp\android-user-home'; .\gradlew.bat :app:assembleDebug --offline --no-daemon --console=plain`
+- Python regression (run in `projects/GlidePad`): `python -B -c "import glob, py_compile; [py_compile.compile(f, doraise=True) for f in sorted(glob.glob('*.py'))]; print('PY_COMPILE_OK')"` and `python -B test_receiver_integration.py`
 - Deterministic grep for AC-5 and AC-9.
 - AC traceability: AC-1/2/7 → `layout/*Test.kt`; AC-3/4/6 → `ui/MainLayoutFrameUiTest.kt` + `ui/TouchpadSurfaceUiTest.kt`; AC-5/10 → `ui/TouchpadSurfaceUiTest.kt` + grep; AC-8 → `ManifestWindowConfigTest.kt`; AC-9 → `AppScreenTest.kt` + grep; AC-11 → full suite; AC-12 → reviewer doc check.
 
 ## 5. Risks & Rollback Plan
-- **Toolchain gap**: no JDK 17 / Android SDK locally, so QA cannot run Gradle until it is resolved (see §7 of the PRD).
+- **Toolchain & offline Robolectric**: JDK 17, Android SDK 36.1, and workspace-local Gradle/Robolectric caches (`tmp/gradle-home`, `tmp/robolectric-deps`) are verified (`TESTS=44, FAILURES=0`); Robolectric tests must stay pinned to `@Config(sdk = [34])` to avoid requiring network or external `~/.m2` access.
 - **Auto-Float false positives** (e.g. phone split-screen < 480dp tall): mitigated by the manual exit, which holds until the auto decision changes.
 - **Gesture regression from extraction**: mitigated by a verbatim move plus AC-10 parity tests.
 - **Robolectric Compose sizing flakiness**: use explicit `Modifier.size(...)` hosts and ±1dp tolerance.

@@ -1,0 +1,88 @@
+{
+  "runId": "RUN-20261124-002",
+  "specPath": "factory/specs/SPEC-002-glidepad-cros-float-touchpad.md",
+  "verifiedAtUtc": "2026-11-24T17:06:38Z",
+  "commands": [
+    {
+      "name": "build",
+      "command": "if (-not (Test-Path 'gradlew.bat')) { Set-Location 'projects/GlidePad' }; $env:JAVA_HOME = 'C:\\Users\\micha\\AppData\\Local\\Programs\\EclipseAdoptium\\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\gradle-home'; $env:ANDROID_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\android-user-home'; .\\gradlew.bat :app:assembleDebug --offline --no-daemon --console=plain; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+      "exitCode": 0
+    },
+    {
+      "name": "test_gradle",
+      "command": "if (-not (Test-Path 'gradlew.bat')) { Set-Location 'projects/GlidePad' }; $env:JAVA_HOME = 'C:\\Users\\micha\\AppData\\Local\\Programs\\EclipseAdoptium\\jdk-17.0.21.1+2'; $env:GRADLE_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\gradle-home'; $env:ANDROID_USER_HOME = 'c:\\Users\\micha\\Documents\\Projects\\Software Factory\\tmp\\android-user-home'; .\\gradlew.bat :app:testDebugUnitTest --rerun-tasks --offline --no-daemon --console=plain; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+      "exitCode": 0,
+      "summary": "15 suites, 75 tests, 0 failures, 0 errors, 0 skipped (including DEF-001/DEF-002 tests in MainLayoutFrameUiTest 10/10, DEF-003/DEF-004/DEF-005 tests in TouchpadEngineTest 6/6 and TouchpadScreenUiTest 3/3)"
+    },
+    {
+      "name": "test_python",
+      "command": "Set-Location 'projects/GlidePad'; python -B -c \"import glob, py_compile; [py_compile.compile(f, doraise=True) for f in sorted(glob.glob('*.py'))]; print('PY_COMPILE_OK')\"; python -B test_receiver_integration.py",
+      "exitCode": 0,
+      "summary": "PY_COMPILE_OK; test_receiver_integration.py: 5 integration tests passed, 44/44 packets received (0.00% loss)"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "WindowLayoutPolicy.resolve and WindowLayoutPolicyTest (2 tests) passed."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "FloatModeControllerTest (5 tests) and MainLayoutFrameUiTest (including DEF-001 landscape/portrait/IME/adjustResize safe-insets isolation tests) passed."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "MainLayoutFrameUiTest (FLOAT, EXPANDED, COMPACT layout shell assertions) passed."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "MainLayoutFrameUiTest and TouchpadSurfaceUiTest (400x300dp -> 320x240dp dynamic resize within +/-1dp) passed."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "TouchpadSurfaceUiTest (1600x900dp host width > 1000dp) passed and grep for `widthIn(max =` across TouchpadScreen.kt and TouchpadSurface.kt returned 0 matches."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "TouchpadSurfaceUiTest, MainLayoutFrameUiTest, and TouchpadScreenUiTest (DEF-003 drag-lock sync across disposal, DEF-004 240dp FlowRow legibility & >=48dp touch target, DEF-005 MouseButtonCard updated haptic callback) passed."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "KeyboardShortcutsTest (4 tests) and MainLayoutFrameUiTest (hardware shortcuts + DEF-002 Ctrl/Alt/Meta modified chord filtering while preserving Shift+F) passed."
+    },
+    {
+      "id": "AC-8",
+      "status": "pass",
+      "evidence": "ManifestWindowConfigTest (1 test validating minWidth=240dp, minHeight=180dp, defaultWidth=900dp, defaultHeight=650dp, resizeableActivity=true) passed."
+    },
+    {
+      "id": "AC-9",
+      "status": "pass",
+      "evidence": "AppScreenTest (1 test), InAppReceiverManager.kt & ReceiverDashboardScreen.kt deleted, and case-sensitive Select-String across app/src, README.md, docs/CHROMEOS_GUIDE.md, and docs/ARCHITECTURE.md returned 0 matches."
+    },
+    {
+      "id": "AC-10",
+      "status": "pass",
+      "evidence": "TouchpadSurfaceUiTest (1-finger drag nonzero dx/dy + 1-finger tap left click on float_touchpad_surface) and TouchpadEngineTest (6 tests) passed."
+    },
+    {
+      "id": "AC-11",
+      "status": "pass",
+      "evidence": ":app:assembleDebug exited 0, :app:testDebugUnitTest --rerun-tasks exited 0 (75/75 tests across 15 suites), py_compile exited 0 (PY_COMPILE_OK), and test_receiver_integration.py exited 0 (5/5 tests, 44/44 packets)."
+    },
+    {
+      "id": "AC-12",
+      "status": "pass",
+      "evidence": "docs/CHROMEOS_GUIDE.md, README.md, and docs/ARCHITECTURE.md document Float mode (Search+Z / caption menu, threshold, toggle, F/Esc, 240x180dp min, shortcuts 1-5) with Host Receiver references removed."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}
