@@ -1,6 +1,6 @@
 # SPEC-001: md-link-doctor — PowerShell Markdown Link & Orphan Validator CLI
 
-- **Status**: `gate1_approved`
+- **Status**: `shipped`
 - **Target Project**: `projects/md-link-doctor`
 - **Owner / Requester**: User
 - **Created**: `2026-11-23`

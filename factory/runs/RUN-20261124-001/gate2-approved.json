@@ -1,0 +1,10 @@
+{
+  "runId": "RUN-20261124-001",
+  "specPath": "factory/specs/SPEC-001-md-link-doctor.md",
+  "targetProject": "projects/md-link-doctor",
+  "approvedAtUtc": "2026-11-24T01:55:32Z",
+  "approvedBy": "user",
+  "deliveryAction": "push_branch_and_open_pr",
+  "keepHookFixes": true,
+  "retroProposalApproved": "factory/proposals/retro-RUN-20261124-001.md"
+}

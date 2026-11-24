@@ -97,7 +97,7 @@ Delivered `md-link-doctor` under `projects/md-link-doctor`, a read-only, zero-ex
 ## 5. Kaizen Lessons Captured
 
 - **Raw Lessons File**: `factory/lessons/raw/RUN-20261124-001.jsonl` (`12` lessons captured during `RUN-20261124-001`; `14` total unclustered lessons in `factory/lessons/raw/` including 2 earlier workflow lessons)
-- **Triggered Retro Proposal**: `None` *(4 `process`-scoped lessons captured covering Pester 3.4.0 exit codes, headless `Write-Progress` failures, and PowerShell `-Command` quoting — recommend running `retro-synthesizer` after Gate 2 approval to author a human-gated proposal)*
+- **Triggered Retro Proposal**: `factory/proposals/retro-RUN-20261124-001.md` *(Approved and applied in commit `ea144d4`; 11 lessons promoted to `factory/lessons/promoted/`, 3 one-offs archived to `factory/lessons/archive/`)*
 
 ## 6. Rollback Plan
 
@@ -112,6 +112,6 @@ Because `projects/md-link-doctor` is a self-contained greenfield utility:
 
 ## 7. Gate 2 Approval Checklist
 
-- [ ] Diff & changelog reviewed (including confirmation on `.agents/plugins/software-factory/` hook updates in `d305f45`)
-- [ ] Acceptance criteria (`AC-1..AC-10`) & verification receipts verified
-- [ ] Approved to commit release packet/lessons, push branch (`git push -u origin feat/spec-001-md-link-doctor`), and open PR (`gh pr create`)
+- [x] Diff & changelog reviewed (confirmed keeping `.agents/plugins/software-factory/` hook updates in `d305f45`)
+- [x] Acceptance criteria (`AC-1..AC-10`) & verification receipts verified
+- [x] Approved to commit release packet/lessons, push branch (`git push -u origin feat/spec-001-md-link-doctor`), and open PR (`gh pr create`)
