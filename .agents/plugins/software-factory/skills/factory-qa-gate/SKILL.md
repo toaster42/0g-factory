@@ -13,7 +13,9 @@ Ensure every change leaving the production floor has real, executed verification
 ## Steps
 
 1. **Load review rubric**: Consult [references/review-rubric.md](./references/review-rubric.md) for security, correctness, and architecture criteria.
-2. **Execute stack commands**: Run every non-empty command from `stack_profile` (`build`, `lint`, `typecheck`, `test`). Record exact commands and exit codes.
+2. **Execute stack commands cleanly**: Run every non-empty command from `stack_profile` (`build`, `lint`, `typecheck`, `test`) and record exact commands and exit codes.
+   - **Preserve PowerShell exit codes & quoting**: Never wrap native verification commands in `try { ... } finally { Pop-Location }` without preserving `$LASTEXITCODE`, and run multi-command or inline `python -c` checks on separate lines or inside a single-quoted script block (`@' ... '@`) rather than chained escaped-quote one-liners.
+   - **Read-only Python syntax checks**: Use `ast.parse(...)` or `compile(source, path, 'exec')` rather than `py_compile.compile` (which writes untracked `__pycache__/*.pyc` even under `python -B`, while `cfile=os.devnull` raises `FileExistsError` on Windows `nul`).
 3. **Verify `AC-1..N` traceability**: Map every numbered acceptance criterion in the spec to an executed automated test or deterministic check. Flag any untested `AC-N` as a blocking defect.
 4. **Write the verification receipt**: When all checks exit `0` and all `AC-N` pass, write `factory/runs/<run-id>/verification-passed.json`:
    ```json

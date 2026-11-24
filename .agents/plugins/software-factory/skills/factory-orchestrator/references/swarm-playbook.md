@@ -15,7 +15,7 @@ Use Antigravity's `swarm` tool instead of `run_workflow` when the task requires 
 4. **Spawn specialist workers with isolated workspaces**:
    - Readers/verifiers (`architect`, `reviewer`, `qa`): `workspace="inherit"`.
    - Parallel editors (`builder-be`, `builder-fe`): `workspace="share"` (shared git repo, independent working copies) with **disjoint `owned_paths`** stated explicitly in each worker's brief.
-     - **Exception — standalone nested Git repos (`projects/<name>/.git`)**: When targeting a gitignored nested repo (e.g. `projects/GlidePad/`), use `workspace="inherit"` instead of `workspace="share"` (root Git worktrees omit gitignored repos), enforce strictly disjoint `owned_paths`, and forbid concurrent `git checkout` or commits inside the nested repo.
+     - **Exception — standalone nested Git repos (`projects/<name>/.git`)**: When targeting a gitignored nested repo (e.g. `projects/GlidePad/`), use `workspace="inherit"` instead of `workspace="share"` (root Git worktrees omit gitignored repos), enforce strictly disjoint `owned_paths`, forbid concurrent `git checkout` or commits inside the nested repo, and serialize full-module build/test runs (or defer them to post-wave QA) so parallel builders do not lock shared build directories or observe half-edited sibling files.
    - Include in every worker's brief:
      - Exact `owned_paths` and acceptance criteria (`AC-N`)
      - Instruction to record any non-obvious failure/rework via `record-lesson` (`append_lesson.ps1`) rather than editing shared markdown files

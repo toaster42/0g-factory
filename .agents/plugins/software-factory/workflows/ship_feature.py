@@ -445,8 +445,9 @@ Instructions:
             ws_mode = builder_workspace if len(tasks) > 1 else "inherit"
             log(f"Wave {w_idx}: launching {len(tasks)} builder(s) (mode={ws_mode}).")
             wave_runner = parallel if len(tasks) > 1 else pipeline
+        shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel)
 
-        async def run_builder_safe(task, ws):
+        async def run_builder_safe(task, ws, defer_full_checks=False):
             branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
             git_instructions = ""
             if ws in ("share", "branch"):
@@ -463,6 +464,11 @@ Instructions:
                     f"- Do NOT run `git checkout`, `git switch`, `git commit`, or `git push` during parallel waves (leave feature-branch commits and PRs for Gate 2)."
                 )
 
+            verify_req = (
+                "Write unit tests for your implementation, but do NOT run shared full-module build/test suites concurrently while sibling tasks run in workspace='inherit' (a serialized post-wave smoke check will verify the combined wave)."
+                if defer_full_checks
+                else "Write unit tests for your implementation and run relevant stack build/lint/test checks."
+            )
             prompt = f"""Implement Task {task['id']}: {task['title']}
 
 Run ID: {run_id}
@@ -480,7 +486,7 @@ Task Instructions:
 Requirements:
 - Stay strictly within owned_paths.
 - Never edit .agents/plugins/software-factory/ or root AGENTS.md.
-- Write unit tests for your implementation and run relevant stack build/lint/test checks.
+- {verify_req}
 - If you hit any non-obvious failure, retry loop, or OS/tooling quirk, record it in finish.lessons[]."""
             try:
                 res = await agent(
@@ -521,7 +527,7 @@ Requirements:
                     },
                 }
 
-        wave_outputs = await wave_runner(tasks, lambda t, _ws=ws_mode: run_builder_safe(t, _ws))
+        wave_outputs = await wave_runner(tasks, lambda t, _ws=ws_mode, _defer=shared_parallel_inherit: run_builder_safe(t, _ws, _defer))
         branches_to_merge = []
         wave_results = []
         for entry in wave_outputs:
@@ -587,6 +593,25 @@ Instructions:
             harvest_lessons(integration, "factory_builder")
         elif ws_mode == "branch" and len(tasks) > 1:
             log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
+        elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
+            log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
+            wave_check = await agent(
+                f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
+
+Stack Profile:
+{stack_json}
+
+Instructions:
+1. Run the stack profile build/lint/test smoke check on '{target_project}' once in isolation to verify the combined Wave {w_idx} changes compile and pass cleanly.
+2. Do NOT modify product files unless resolving a trivial cross-task syntax/import glitch left by the wave.
+3. Report any integration issues in finish.lessons[].""",
+                schema=BUILD_RESULT_SCHEMA,
+                role=f"Wave {w_idx} Verify",
+                type_name="factory_builder",
+                workspace="inherit",
+                model=builder_model,
+            )
+            harvest_lessons(wave_check, "factory_builder")
 
     # -----------------------------------------------------------------------
     # Phase 3: Parallel Adversarial Review & QA Verification (Stateful Agents)
@@ -671,6 +696,12 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             key = d.get("file") or target_project
             by_file.setdefault(key, []).append(d)
         defect_groups = [{"scope": k, "defects": v} for k, v in by_file.items()]
+        parallel_fix_verify_note = (
+            "do NOT run full-module stack build/test commands concurrently while sibling remediation tasks run in shared workspace='inherit' "
+            "(the immediately following QA re-verification runs the full suite once all fixes land)"
+            if len(defect_groups) > 1
+            else "run stack verification"
+        )
 
         async def run_fix_safe(grp, _m=round_builder_model):
             try:
@@ -682,7 +713,7 @@ Stack Profile:
 Defects to resolve:
 {json.dumps(grp['defects'], indent=2)}
 
-Add regression tests where applicable, run stack verification, and emit lessons[] explaining root causes of any non-obvious rework.""",
+Add regression tests where applicable, {parallel_fix_verify_note}, and emit lessons[] explaining root causes of any non-obvious rework.""",
                     schema=FIX_RESULT_SCHEMA,
                     role=f"Fix R{fix_round}: {Path(grp['scope']).name}",
                     type_name="factory_builder",
