@@ -2,7 +2,7 @@
   "runId": "RUN-20261124-001",
   "specPath": "factory/specs/SPEC-001-md-link-doctor.md",
   "targetProject": "projects/md-link-doctor",
-  "verifiedAtUtc": "2026-11-24T01:43:00Z",
+  "verifiedAtUtc": "2026-11-24T02:21:17Z",
   "commands": [
     {
       "name": "build",
@@ -20,7 +20,7 @@
       "name": "test",
       "command": "powershell -NoProfile -ExecutionPolicy Bypass -Command 'Push-Location \"projects/md-link-doctor\"; try { $res = Invoke-Pester -Path tests -PassThru; if (-not $res -or $res.FailedCount -gt 0 -or $res.TotalCount -eq 0) { exit 1 } } finally { Pop-Location }'",
       "exitCode": 0,
-      "summary": "Pester 3.4.0 suite completed in 36.4s: Passed 99, Failed 0, Skipped 0, Pending 0, Inconclusive 0."
+      "summary": "Pester 3.4.0 suite completed in 35.77s: Passed 102, Failed 0, Skipped 0, Pending 0, Inconclusive 0 (includes 3 advisory hardening regression tests)."
     },
     {
       "name": "cli_smoke_table",
@@ -42,8 +42,8 @@
     }
   ],
   "testSummary": {
-    "total": 99,
-    "passed": 99,
+    "total": 102,
+    "passed": 102,
     "failed": 0,
     "skipped": 0,
     "pending": 0,

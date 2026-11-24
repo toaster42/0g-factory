@@ -440,5 +440,29 @@ Describe 'Invoke-MdValidation (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-10)' {
             $report.summary.orphanCount | Should Be 0
             $report.summary.exitCode | Should Be 0
         }
+
+        It 'rejects malformed root-relative targets with rooted drive or backslash remainders as outside_root even when targeting inside root' {
+            $root = Join-Path -Path $TestDrive -ChildPath 'ac10-rooted-remainder'
+            $readmePath = Join-Path -Path $root -ChildPath 'README.md'
+            New-TestFixtureFile -FullPath $readmePath
+
+            $slashInsideDrive = '/' + ($readmePath.Replace('\', '/'))
+            $readmeDoc = New-MdDocument -FullPath $readmePath -RelPath 'README.md' -Links @(
+                (New-MdLinkReference -SourceRelPath 'README.md' -Line 2 -RawTarget $slashInsideDrive -Kind 'inline'),
+                (New-MdLinkReference -SourceRelPath 'README.md' -Line 3 -RawTarget '/C:/Windows/win.ini' -Kind 'inline'),
+                (New-MdLinkReference -SourceRelPath 'README.md' -Line 4 -RawTarget '/\server\share\doc.md' -Kind 'inline')
+            )
+
+            $opts = New-MdScanOptions -RootPath $root
+            $report = Invoke-MdValidation -Documents @($readmeDoc) -Options $opts
+
+            $report.summary.linksChecked | Should Be 3
+            $report.summary.brokenLinkCount | Should Be 3
+            $report.summary.exitCode | Should Be 1
+            foreach ($bl in $report.brokenLinks) {
+                $bl.reason | Should Be 'outside_root'
+                ($null -eq $bl.resolvedPath) | Should Be $true
+            }
+        }
     }
 }

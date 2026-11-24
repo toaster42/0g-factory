@@ -156,6 +156,21 @@ function Test-MdRelPathExcluded {
     return $false
 }
 
+function Test-MdDirectoryReparsePoint {
+    <#
+    .SYNOPSIS
+        Returns $true when a DirectoryInfo represents a reparse point (junction or symlink).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.IO.DirectoryInfo]$Directory
+    )
+
+    return (($Directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+}
+
 function Get-MdScanFiles {
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -189,9 +204,14 @@ function Get-MdScanFiles {
     while ($stack.Count -gt 0) {
         $currentDir = $stack.Pop()
 
-        $subDirs = [System.IO.Directory]::GetDirectories($currentDir)
-        foreach ($subDir in $subDirs) {
-            $dirName = [System.IO.Path]::GetFileName($subDir)
+        $currentDirInfo = New-Object System.IO.DirectoryInfo($currentDir)
+        foreach ($subDirInfo in $currentDirInfo.EnumerateDirectories()) {
+            if (Test-MdDirectoryReparsePoint -Directory $subDirInfo) {
+                continue
+            }
+
+            $subDir = $subDirInfo.FullName
+            $dirName = $subDirInfo.Name
             if ($defaultExcludedDirs.Contains($dirName)) {
                 continue
             }

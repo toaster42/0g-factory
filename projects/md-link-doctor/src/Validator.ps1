@@ -151,6 +151,7 @@ function Invoke-MdValidation {
 
             # Pre-classify explicit rooted paths with pure string checks (safe even if path has illegal chars on .NET 4.x)
             $looksExternalRooted = $decodedPath.StartsWith('\') -or $decodedPath.StartsWith('//') -or ($decodedPath -match '^[a-zA-Z]:')
+            $forceOutsideRoot = $false
 
             # Resolve and canonicalize candidate path safely inside try/catch because .NET 4.x
             # Path.IsPathRooted, Path.Combine, and Path.GetFullPath throw on illegal path characters.
@@ -165,6 +166,10 @@ function Invoke-MdValidation {
                     $trimmedRootRel = $decodedPath.TrimStart('/')
                     if ([string]::IsNullOrEmpty($trimmedRootRel)) {
                         $candidateRaw = $canonicalRoot
+                    } elseif ($trimmedRootRel.StartsWith('\') -or ($trimmedRootRel -match '^[a-zA-Z]:') -or [System.IO.Path]::IsPathRooted($trimmedRootRel)) {
+                        # Reject malformed rooted remainders (e.g., '/C:/...' or '/\share') before Path.Combine can discard $canonicalRoot
+                        $looksExternalRooted = $true
+                        $forceOutsideRoot = $true
                     } else {
                         $platformRel = $trimmedRootRel.Replace('/', $platformSep)
                         $candidateRaw = [System.IO.Path]::Combine($canonicalRoot, $platformRel)
@@ -183,7 +188,9 @@ function Invoke-MdValidation {
                     $candidateRaw = [System.IO.Path]::Combine($sourceDir, $platformRel)
                 }
 
-                $candidateFull = Get-CanonicalPath -Path $candidateRaw
+                if (-not $forceOutsideRoot) {
+                    $candidateFull = Get-CanonicalPath -Path $candidateRaw
+                }
             } catch {
                 if ($looksExternalRooted) {
                     $brokenLinks.Add((New-MdBrokenLink `
@@ -207,7 +214,7 @@ function Invoke-MdValidation {
             }
 
             # SECURITY BOUNDARY CHECK (AC-10) BEFORE ANY FILESYSTEM ACCESS
-            if (-not (Test-PathWithinRoot -CandidateFullPath $candidateFull -RootFullPath $canonicalRoot)) {
+            if ($forceOutsideRoot -or (-not (Test-PathWithinRoot -CandidateFullPath $candidateFull -RootFullPath $canonicalRoot))) {
                 $brokenLinks.Add((New-MdBrokenLink `
                     -Source $sourceForReport `
                     -Line $lineNumber `

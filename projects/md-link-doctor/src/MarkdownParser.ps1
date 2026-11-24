@@ -233,7 +233,7 @@ function ConvertFrom-MdContent {
     $atxHeadingRegex = New-Object System.Text.RegularExpressions.Regex('^\s{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$')
     $htmlAnchorTagRegex = New-Object System.Text.RegularExpressions.Regex('<a\b([^>]*)>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
     $htmlAnchorAttrRegex = New-Object System.Text.RegularExpressions.Regex('\b(?:id|name)\s*=\s*["'']([^"'']+)["'']', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-    $refDefRegex = New-Object System.Text.RegularExpressions.Regex('^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))')
+    $refDefRegex = New-Object System.Text.RegularExpressions.Regex('^\s{0,3}\[([^\]]+)\]:[ \t]*(?:<([^>]+)>|(\S+))(?:[ \t]+(?:"[^"]*"|''[^'']*''|\([^)]*\)))?[ \t]*$')
 
     $inlineLinkRegex = New-Object System.Text.RegularExpressions.Regex('(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]+>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"]*"|''[^'']*''|\([^)]*\)))?\s*\)')
     $fullRefLinkRegex = New-Object System.Text.RegularExpressions.Regex('!?\[([^\]]*)\]\[([^\]]*)\]')

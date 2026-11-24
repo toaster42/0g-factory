@@ -87,12 +87,12 @@ Delivered `md-link-doctor` under `projects/md-link-doctor`, a read-only, zero-ex
 - **Reviewer Verdict**: `APPROVED` (Remediation Rounds Used: `0/3`, Blocking Defects Remaining: `0`)
 - **QA Verdict**: `APPROVED` (Remediation Rounds Used: `0/3`, Blocking Defects Remaining: `0`)
 
-### Non-Blocking Advisory Notes (For Follow-Up Backlog)
-- **Reviewer (`medium`) — `src/MarkdownParser.ps1:236`**: `$refDefRegex` is not anchored to end-of-line with an optional title, so prose lines like `[Note]: see [link](missing.md)` could match as reference definitions.
-- **Reviewer (`medium`) — `src/Validator.ps1:163-171`**: For root-relative links (`/`), `.NET` `Path.Combine` discards `$canonicalRoot` if the stripped remainder is itself rooted (e.g., `/C:/path/inside/root/README.md`). Boundary containment still blocks outside paths, so no escape occurs, but a malformed rooted link inside root should be rejected as `outside_root`.
-- **Reviewer (`medium`) — `src/Scanner.ps1:189-205`**: Iterative directory traversal does not skip `FileAttributes.ReparsePoint` subdirectories (junctions/symlinks).
-- **Reviewer (`low`) — `src/CliArgs.ps1:401-402`, `src/MdLinkDoctor.psm1:6-19`, `src/Validator.ps1:288-302`**: Minor PowerShell 5.1 defensive hardening (pre-initializing `$excludes`, unconditional dot-sourcing of required module files, comma-splitting `EntryPoints` for direct module callers).
-- **QA (advisory)**: When invoking `stack_profile.test_cmd` inside a PowerShell terminal, single-quote `-Command '...'` to prevent outer-shell `$res` interpolation; use `-ExecutionPolicy Bypass` on Windows hosts with `Restricted` execution policy.
+### Non-Blocking Advisory Notes (Medium Items Resolved Post-Review)
+- **Reviewer (`medium`) — `src/MarkdownParser.ps1:236` (`RESOLVED`)**: Anchored `$refDefRegex` to end-of-line with optional CommonMark titles (`"..."`, `'...'`, `(...)`) and added regression test in `tests/MarkdownParser.Tests.ps1`.
+- **Reviewer (`medium`) — `src/Validator.ps1:163-171` (`RESOLVED`)**: Explicitly rejected rooted drive/backslash remainders on root-relative links as `outside_root` before `Path.Combine` and added regression test in `tests/Validator.Tests.ps1`.
+- **Reviewer (`medium`) — `src/Scanner.ps1:189-205` (`RESOLVED`)**: Switched directory enumeration to `DirectoryInfo.EnumerateDirectories()` and skipped `FileAttributes.ReparsePoint` subdirectories via `Test-MdDirectoryReparsePoint`, with regression test in `tests/Scanner.Tests.ps1`.
+- **Reviewer (`low`) — `src/CliArgs.ps1:401-402`, `src/MdLinkDoctor.psm1:6-19`, `src/Validator.ps1:288-302`**: Minor PowerShell 5.1 defensive hardening retained for future backlog.
+- **QA (advisory)**: Resolved via `RETRO-RUN-20261124-001` (`detect_stack.ps1` + `factory-stack-detect/SKILL.md`).
 
 ## 5. Kaizen Lessons Captured
 

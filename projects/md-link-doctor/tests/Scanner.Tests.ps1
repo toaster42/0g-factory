@@ -215,6 +215,34 @@ Describe 'Directory Scanner - Get-MdScanFiles (AC-7)' {
             ($filteredRels -contains 'spec[1]/ignore[draft].md') | Should Be $false
         }
 
+        It 'skips directory reparse points (junctions/symlinks) to prevent cycles and duplicate scans' {
+            $root = Join-Path -Path $TestDrive -ChildPath 'scan-reparse'
+            [System.IO.Directory]::CreateDirectory($root) | Out-Null
+            New-TestFile -BaseDir $root -RelPath 'README.md' | Out-Null
+            New-TestFile -BaseDir $root -RelPath 'docs/guide.md' | Out-Null
+            New-TestFile -BaseDir $root -RelPath 'docs/loop-back/cycled.md' | Out-Null
+
+            # Verify bitmask helper directly on real DirectoryInfo and reparse-point attribute flag
+            $normalDir = New-Object System.IO.DirectoryInfo((Join-Path -Path $root -ChildPath 'docs'))
+            $mod = Get-Module -Name MdLinkDoctor
+            (& $mod { param($d) Test-MdDirectoryReparsePoint -Directory $d } $normalDir) | Should Be $false
+            ((([System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::ReparsePoint) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) | Should Be $true
+
+            # Verify Get-MdScanFiles skips any subdirectory identified as a reparse point
+            Mock -ModuleName MdLinkDoctor -CommandName Test-MdDirectoryReparsePoint -MockWith {
+                param($Directory)
+                return [string]::Equals($Directory.Name, 'loop-back', [System.StringComparison]::OrdinalIgnoreCase)
+            }
+
+            $files = @(Get-MdScanFiles -RootPath $root)
+            $rels = @($files | ForEach-Object { $_.RelPath })
+
+            $files.Count | Should Be 2
+            ($rels -contains 'README.md') | Should Be $true
+            ($rels -contains 'docs/guide.md') | Should Be $true
+            ($rels -contains 'docs/loop-back/cycled.md') | Should Be $false
+        }
+
         It 'throws when RootPath does not exist or points to a file' {
             $missing = Join-Path -Path $TestDrive -ChildPath 'no-such-dir'
             { Get-MdScanFiles -RootPath $missing } | Should Throw

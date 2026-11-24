@@ -247,6 +247,26 @@ Describe 'Markdown/GFM Parser (AC-2, AC-3, AC-4)' {
             $doc.Links[2].Line | Should Be 8
             $doc.Links[2].RawTarget | Should Be 'ok3.md'
         }
+
+        It 'does not misparse prose starting with [Label]: as a reference definition and still extracts inline links on that line' {
+            $md = @(
+                '[Note]: see [broken guide](missing.md) for details',
+                '[valid-ref]: ./ok.md "Optional Title"',
+                '[single-ref]: ./ok2.md ''Single Title''',
+                '[paren-ref]: <./with spaces.md> (Paren Title)',
+                'Use [valid-ref], [single-ref], and [paren-ref].'
+            ) -join "`n"
+
+            $doc = ConvertFrom-MdContent -Content $md -FullPath 'C:\repo\prose.md' -RelPath 'prose.md'
+
+            $doc.Links.Count | Should Be 4
+            $doc.Links[0].Line | Should Be 1
+            $doc.Links[0].RawTarget | Should Be 'missing.md'
+            $doc.Links[0].Kind | Should Be 'inline'
+            $doc.Links[1].RawTarget | Should Be './ok.md'
+            $doc.Links[2].RawTarget | Should Be './ok2.md'
+            $doc.Links[3].RawTarget | Should Be './with spaces.md'
+        }
     }
 
     Context 'ConvertFrom-MdDocument file reading and bracketed paths' {
