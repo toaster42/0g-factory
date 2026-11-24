@@ -1,0 +1,17 @@
+{
+    "id":  "L-20261124-28c2a0",
+    "agent_role":  "factory_orchestrator",
+    "scope":  "process",
+    "category":  "workflow",
+    "severity":  "medium",
+    "symptom":  "ship_feature.py Wave 1 (single task, workspace=inherit) leaves changes uncommitted while Wave 2 (multi-task, default builder_workspace=share) spawns git worktrees from HEAD",
+    "root_cause":  "ship_feature.py forces ws_mode=\u0027inherit\u0027 when a wave has 1 task and omits git commit instructions, so subsequent \u0027share\u0027 waves do not inherit Wave 1 files and Wave 2 git merge can collide with a dirty working tree",
+    "recommendation":  "In ship_feature.py, commit Wave N changes on the active feature branch before launching any subsequent wave with ws_mode=\u0027share\u0027, or default single-branch disjoint-path runs to builder_workspace=\u0027inherit\u0027",
+    "tags":  [
+                 "ship-feature",
+                 "git-worktree",
+                 "parallel-waves"
+             ],
+    "created_at":  "2026-11-24T01:06:07Z",
+    "run_id":  "RUN-20261124-001"
+}

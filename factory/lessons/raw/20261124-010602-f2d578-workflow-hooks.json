@@ -1,0 +1,19 @@
+{
+    "id":  "L-20261124-f2d578",
+    "agent_role":  "factory_orchestrator",
+    "scope":  "process",
+    "category":  "workflow",
+    "severity":  "high",
+    "symptom":  "Stop hook blocked coordinator turn while async run_workflow (ship_feature.py) was legitimately running in Phase 1 before any projects/ file was edited",
+    "root_cause":  "post_tool_audit.ps1 line 66 checks ( -match \u0027(^|\\\\)projects\\\\\u0027) on absolute paths, which false-positives for any file in a workspace located under a parent directory named Projects (e.g. Documents\\Projects\\Software Factory); additionally stop_quality_gate.ps1 does not distinguish a coordinator waiting on a background run_workflow from premature completion",
+    "recommendation":  "Anchor projects/ path checks in post_tool_audit.ps1 strictly against \\projects\\ (after computing workspace-relative path) rather than matching \u0027(^|\\\\)projects\\\\\u0027 on full paths, and skip Stop Gate blocking when an async run_workflow is in flight or use a distinct active_run status such as \u0027workflow_running\u0027",
+    "tags":  [
+                 "hooks",
+                 "stop-gate",
+                 "windows",
+                 "paths",
+                 "run-workflow"
+             ],
+    "created_at":  "2026-11-24T01:06:02Z",
+    "run_id":  "RUN-20261124-001"
+}

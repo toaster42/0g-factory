@@ -1,0 +1,192 @@
+{
+  "lessons": [
+    {
+      "agent_role": "factory_architect",
+      "category": "testing",
+      "id": "LESSON-20261123-pester34-exit-code",
+      "project": "projects/md-link-doctor",
+      "recommendation": "Update detect_stack.ps1 PowerShell fallback test command to use Invoke-Pester -PassThru with explicit FailedCount > 0 or TotalCount == 0 exit 1 checks (or -EnableExit) so CI and QA gates reliably detect Pester 3.4.0 failures.",
+      "root_cause": "In Windows PowerShell 5.1 with bundled Pester 3.4.0, plain Invoke-Pester prints failure output but returns exit code 0 unless -EnableExit is passed or the -PassThru result object is inspected.",
+      "scope": "process",
+      "severity": "medium",
+      "symptom": "detect_stack.ps1 sets PowerShell fallback test command to plain 'Invoke-Pester', which does not fail with a non-zero exit code on test failures or zero-test runs under Pester 3.4.0.",
+      "tags": [
+        "powershell",
+        "pester-3.4",
+        "stack-detect",
+        "exit-code"
+      ]
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "security",
+      "id": "LESSON-20261123-windows-drive-uri-regex",
+      "project": "projects/md-link-doctor",
+      "recommendation": "Require at least two characters before the colon (^[a-zA-Z][a-zA-Z0-9+.-]+:) when classifying external URI schemes, and treat single-letter drive paths (e.g., C:\\... or C:/...) and UNC paths (\\\\server\\share) as local paths validated by Test-PathWithinRoot so they fail closed as outside_root.",
+      "root_cause": "A regex allowing zero trailing scheme characters (* instead of +) matches single-letter Windows drive specifiers like C: as URI schemes, bypassing boundary containment checks.",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "External URI filter regex ^[a-zA-Z][a-zA-Z0-9+.-]*: matches Windows absolute drive paths such as C:\\Windows\\win.ini and silently ignores them instead of reporting outside_root.",
+      "tags": [
+        "windows",
+        "path-traversal",
+        "regex",
+        "security"
+      ]
+    }
+  ],
+  "spec_id": "SPEC-001",
+  "stack_profile": {
+    "build_cmd": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Test-ModuleManifest -Path 'projects/md-link-doctor/MdLinkDoctor.psd1' | Out-Null\"",
+    "languages": [
+      "powershell"
+    ],
+    "lint_cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File projects/md-link-doctor/scripts/check_syntax.ps1",
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Push-Location 'projects/md-link-doctor'; try { $res = Invoke-Pester -Path tests -PassThru; if (-not $res -or $res.FailedCount -gt 0 -or $res.TotalCount -eq 0) { exit 1 } } finally { Pop-Location }\"",
+    "typecheck_cmd": ""
+  },
+  "target_project": "projects/md-link-doctor",
+  "waves": [
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-8",
+            "AC-10"
+          ],
+          "depends_on": [],
+          "id": "T-01",
+          "instructions": "Scaffold the greenfield PowerShell 5.1-compatible (and PS 7+ forward-compatible) project under projects/md-link-doctor/ with zero external runtime dependencies.\n\n1. Create projects/md-link-doctor/src/Contracts.ps1 defining shared DTO factories and path helpers used by all Wave 2 modules:\n   - New-MdScanOptions: params [string]$RootPath = '.', [string[]]$ExcludePatterns = @(), [string[]]$EntryPoints = @(), [bool]$FailOnOrphan = $false, [bool]$Json = $false. Returns [PSCustomObject] with explicit [string[]]@(...) array wrappers.\n   - New-MdLinkReference: params [string]$SourceRelPath, [int]$Line, [string]$RawTarget, [string]$Kind ('inline'|'image'|'reference').\n   - New-MdDocument: params [string]$FullPath, [string]$RelPath, [object[]]$Links = @(), [string[]]$Anchors = @(). Store Links as [object[]]@(...) and Anchors as [string[]]@(...).\n   - New-MdBrokenLink: params [string]$Source, [int]$Line, [string]$RawTarget, [string]$ResolvedPath = $null, [string]$Anchor = $null, [string]$Reason ('missing_file'|'missing_anchor'|'outside_root'). Preserve nullability for ResolvedPath and Anchor (use [AllowNull()][string] and store $null when empty/null).\n   - New-MdDoctorReport: params [string]$Root, [int]$FilesScanned, [int]$LinksChecked, [object[]]$BrokenLinks = @(), [string[]]$OrphanedFiles = @(), [bool]$FailOnOrphan = $false.\n     * Sort BrokenLinks deterministically by Source (ordinal ignore-case), then Line (numeric asc), then RawTarget (ordinal).\n     * Sort OrphanedFiles deterministically by path (ordinal ignore-case).\n     * Wrap both arrays explicitly as [object[]]@(...) / [string[]]@(...) so empty and single-item arrays never unwrap to $null or scalar in PS 5.1.\n     * Compute exitCode: 1 if BrokenLinks.Count -gt 0 or ($FailOnOrphan -and $OrphanedFiles.Count -gt 0); otherwise 0.\n     * Return [PSCustomObject] matching SPEC-001 Section 2.3 schema: root, summary ({ filesScanned, linksChecked, brokenLinkCount, orphanCount, exitCode }), brokenLinks, orphanedFiles.\n   - Get-CanonicalPath: params [string]$Path. Uses [System.IO.Path]::GetFullPath($Path) and trims trailing directory separators unless path is a drive/filesystem root (e.g. 'C:\\' or '/').\n   - ConvertTo-NormalizedRelPath: params [string]$FullPath, [string]$RootFullPath. Canonicalizes both, strips root prefix, replaces '\\' with '/', trims leading '/'.\n   - Test-PathWithinRoot: params [string]$CandidateFullPath, [string]$RootFullPath. Canonicalizes both and returns [bool] verifying Candidate equals Root OR starts with (Root + DirectorySeparatorChar) using OrdinalIgnoreCase on Windows and Ordinal on Unix so prefix collisions (e.g. C:\\docs vs C:\\docs2) return $false.\n\n2. Create projects/md-link-doctor/src/MdLinkDoctor.psm1:\n   - Dot-source Contracts.ps1 unconditionally, and conditionally dot-source Scanner.ps1, MarkdownParser.ps1, Validator.ps1, CliArgs.ps1, Formatter.ps1 when Test-Path -LiteralPath succeeds (so Wave 1 and parallel Wave 2 imports never fail on not-yet-created files).\n   - Define Invoke-MdLinkDoctor: params [Parameter(Mandatory=$true)][psobject]$Options, [string]$DisplayRoot = $null.\n     * Resolves canonical root via Get-CanonicalPath (and verifies Test-Path -LiteralPath $canonicalRoot -PathType Container, throwing a clear error if invalid).\n     * Calls Get-MdScanFiles -RootPath $canonicalRoot -ExcludePatterns $Options.ExcludePatterns.\n     * For each file, calls ConvertFrom-MdDocument -FullPath $f.FullPath -RelPath $f.RelPath.\n     * Calls Invoke-MdValidation -Documents $docs -Options $normalizedOptions -DisplayRoot $effectiveRoot -DocumentParser { param($fp, $rp) ConvertFrom-MdDocument -FullPath $fp -RelPath $rp }.\n     * Returns the report object (never calls exit).\n   - Export only functions currently defined from the public API list (Contracts, Scanner, MarkdownParser, Validator, CliArgs, Formatter, Invoke-MdLinkDoctor) via Export-ModuleMember.\n\n3. Create projects/md-link-doctor/MdLinkDoctor.psd1:\n   - Valid module manifest with RootModule = 'src/MdLinkDoctor.psm1', ModuleVersion = '1.0.0', PowerShellVersion = '5.1', and FunctionsToExport listing all public module functions.\n\n4. Create projects/md-link-doctor/scripts/check_syntax.ps1:\n   - Recursively finds all *.ps1, *.psm1, *.psd1 files under the project root using -LiteralPath.\n   - Parses each with [System.Management.Automation.Language.Parser]::ParseFile.\n   - Fails with clear file/line diagnostics and exit code 1 if any syntax/parse errors occur (also catching PS7-only operators under PS 5.1). Exits 0 on success.\n\n5. Create projects/md-link-doctor/tests/Contracts.Tests.ps1 using Pester 3.4.0 syntax (Should Be, Should BeNullOrEmpty, Should Throw \u2014 NO Pester 5 dashed assertions like Should -Be):\n   - Test all DTO factories, deterministic sorting and exitCode rules in New-MdDoctorReport (0, 1, 2+ items), ConvertTo-NormalizedRelPath (forward slashes, nested dirs), Test-PathWithinRoot (inside, exact root, parent traversal .., prefix collision docs vs docs2), and filenames containing [brackets].\n   - Run check_syntax.ps1, Test-ModuleManifest, and Invoke-Pester on Contracts.Tests.ps1 to verify Wave 1 passes completely.",
+          "owned_paths": [
+            "projects/md-link-doctor/src/Contracts.ps1",
+            "projects/md-link-doctor/src/MdLinkDoctor.psm1",
+            "projects/md-link-doctor/MdLinkDoctor.psd1",
+            "projects/md-link-doctor/scripts/check_syntax.ps1",
+            "projects/md-link-doctor/tests/Contracts.Tests.ps1"
+          ],
+          "title": "Module scaffold, shared contracts, syntax checker, and contract tests"
+        }
+      ],
+      "wave_index": 1
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-7"
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-02",
+          "instructions": "Implement the directory scanner and Markdown/GFM parser modules plus their Pester 3.4.0 unit tests. Stay strictly within owned_paths and build against Wave 1 Contracts.ps1. Avoid PS7-only syntax and always use -LiteralPath on PowerShell file cmdlets.\n\n1. Create projects/md-link-doctor/src/Scanner.ps1:\n   - Define Get-MdScanFiles: params [Parameter(Mandatory=$true)][string]$RootPath, [string[]]$ExcludePatterns = @().\n   - Default excluded directory names (case-insensitive, matched at any path depth): '.git', 'node_modules', '.venv', 'bin', 'obj'.\n   - Normalize custom ExcludePatterns: split comma-separated values if any, trim whitespace, normalize '\\' to '/', strip leading './' or '/'.\n   - Implement recursive directory traversal (using iterative stack/queue with [System.IO.Directory]::GetDirectories / GetFiles or Get-ChildItem -LiteralPath -Force) that prunes excluded directories before descending so large excluded trees are skipped cleanly.\n   - Match custom ExcludePatterns against both directory/file relative paths and path segments, supporting exact segment names (e.g. 'drafts'), relative prefixes (e.g. 'docs/archive' or 'docs/archive/'), and wildcard globs (e.g. '*.draft.md', 'archive/*', 'docs/*/temp.md') using normalized forward-slash relative paths.\n   - Collect all non-excluded '*.md' files (case-insensitive extension) and return [PSCustomObject]@{ FullPath = <full>; RelPath = <posix-rel> } sorted deterministically by RelPath (ordinal ignore-case), wrapped in [object[]]@(...).\n\n2. Create projects/md-link-doctor/src/MarkdownParser.ps1:\n   - Define ConvertTo-GfmSlug: params [string]$HeadingText.\n     * Strip inline Markdown formatting: images ![alt](url) -> alt, links [text](url) -> text, inline code backticks `code` -> code, HTML tags <...>, and emphasis wrappers (**text**, __text__, ~~text~~, *text*, and boundary _text_ without stripping underscores inside identifiers like foo_bar).\n     * Trim whitespace and call ToLowerInvariant().\n     * Remove characters matching [^\\p{L}\\p{N}\\s_-].\n     * Replace each whitespace character (\\s) with '-'.\n   - Define ConvertFrom-MdContent: params [string]$Content, [string]$FullPath, [string]$RelPath.\n     * Split lines handling CRLF and LF while maintaining exact 1-based line numbers.\n     * Pass 1 (line-by-line state machine):\n       - Track fenced code blocks opened by ^\\s{0,3}(`{3,}|~{3,}) until a closing fence with the same char and >= opening length. Ignore all content inside code fences.\n       - Track single-line and multi-line HTML comments <!-- ... --> and strip comment spans from lines without shifting line numbers.\n       - Extract ATX headings: ^\\s{0,3}(#{1,6})[ \\t]+(.+?)(?:[ \\t]+#+)?[ \\t]*$. Compute GFM slug; track per-file duplicate counts so 1st occurrence is <slug>, 2nd is <slug>-1, 3rd is <slug>-2 (ensuring uniqueness if a literal <slug>-1 already exists).\n       - Extract explicit HTML anchors: <a\\b[^>]*\\b(?:id|name)\\s*=\\s*[\"']([^\"']+)[\"'] (case-insensitive; store lowercased anchor in Anchors list).\n       - Extract reference link definitions: ^\\s{0,3}\\[([^\\]]+)\\]:\\s*(?:<([^>]+)>|(\\S+)) (store in case-insensitive hashtable mapping lowercased label -> raw destination; mark definition lines so they are not re-parsed as shortcut links).\n       - Strip inline code spans (supporting both single-backtick `...` and multi-backtick ``...`` spans) before storing cleaned lines for link extraction.\n     * Pass 2 (link extraction on cleaned, non-fenced, non-definition lines):\n       - Inline and image links: match !?\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\((<[^>]+>|[^)\\s]+)(?:\\s+(?:\"[^\"]*\"|'[^']*'|\\([^)]*\\)))?\\). Strip surrounding < > from angle-bracket destinations. Emit New-MdLinkReference with Kind = 'image' (if leading '!') or 'inline'.\n       - Remove matched inline/image links from the working line before matching reference usages so they are not double-counted.\n       - Full & collapsed reference links: !?\\[([^\\]]*)\\]\\[([^\\]]*)\\] -> lookup label (2nd group if non-empty, else 1st group) in definitions map; emit New-MdLinkReference with Kind = 'reference' when defined.\n       - Shortcut reference links: !?\\[([^\\]]+)\\] (not followed by '(' or '[') -> emit New-MdLinkReference with Kind = 'reference' when label exists in definitions map.\n     * Return New-MdDocument -FullPath $FullPath -RelPath $RelPath -Links $links -Anchors $anchors.\n   - Define ConvertFrom-MdDocument: params [string]$FullPath, [string]$RelPath. Reads file content safely via [System.IO.File]::ReadAllText($FullPath) (read-only, handles [brackets] in path) and calls ConvertFrom-MdContent.\n\n3. Create projects/md-link-doctor/tests/Scanner.Tests.ps1 and projects/md-link-doctor/tests/MarkdownParser.Tests.ps1 (Pester 3.4.0 syntax: Should Be, Should Contain, Should Not Contain):\n   - Scanner tests (AC-7): default exclusions (.git, node_modules, .venv, bin, obj), custom segment/prefix/glob excludes, comma-separated excludes, deterministic forward-slash sorting, files with [brackets] in name.\n   - Parser tests (AC-2, AC-3, AC-4): inline links, image links, angle-bracket links with spaces, optional titles, full/collapsed/shortcut reference links (case-insensitive definitions at bottom of file), 1-based line numbers, GFM slugs (punctuation, inline bold/code/links, underscores preserved, duplicate -1/-2 suffixes, explicit <a id> and <a name>), and ignoring fenced code blocks (``` and ~~~), inline code spans, and single/multi-line HTML comments.\n   - Verify with syntax check and Invoke-Pester on Scanner.Tests.ps1 and MarkdownParser.Tests.ps1.",
+          "owned_paths": [
+            "projects/md-link-doctor/src/Scanner.ps1",
+            "projects/md-link-doctor/src/MarkdownParser.ps1",
+            "projects/md-link-doctor/tests/Scanner.Tests.ps1",
+            "projects/md-link-doctor/tests/MarkdownParser.Tests.ps1"
+          ],
+          "title": "Directory scanner, Markdown/GFM parser, and unit tests"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6",
+            "AC-10"
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-03",
+          "instructions": "Implement the link/anchor validator and orphan graph detector plus Pester 3.4.0 unit tests. Stay strictly within owned_paths and depend ONLY on Wave 1 Contracts.ps1 (do NOT depend on Scanner.ps1 or MarkdownParser.ps1 inside Validator.ps1 or Validator.Tests.ps1).\n\n1. Create projects/md-link-doctor/src/Validator.ps1:\n   - Define Invoke-MdValidation:\n     params:\n       [object[]]$Documents = @(),\n       [Parameter(Mandatory=$true)][psobject]$Options,\n       [string]$DisplayRoot = $null,\n       [scriptblock]$DocumentParser = $null\n   - Canonicalize $Options.RootPath via Get-CanonicalPath. Use $DisplayRoot if non-empty, else $Options.RootPath.\n   - Index scanned $Documents by lowercase POSIX relative path ($doc.RelPath.ToLowerInvariant()) into a lookup map, and build per-document case-insensitive anchor HashSets.\n   - Track incoming links per scanned .md document key (lowercase relpath) and total $linksChecked counter.\n   - For each document and each link in $doc.Links:\n     * Trim raw target. Skip empty targets.\n     * External URI & protocol-relative ignore (AC-4 & AC-10 security):\n       - Ignore protocol-relative URLs starting with '//' (e.g., //example.com/a).\n       - Ignore external URI schemes matching '^[a-zA-Z][a-zA-Z0-9+.-]+:' (NOTE: require 2+ scheme chars via '+' so single-letter Windows drive paths like 'C:\\Windows\\win.ini' are NOT ignored and instead get caught as outside_root!).\n       - Ignore lone '#' with empty path and empty anchor if applicable? Wait: treat bare '#' as empty anchor on current file (valid) or ignore \u2014 handle cleanly without crashing.\n     * Increment $linksChecked for every local link evaluated.\n     * Split raw target on first '#' into $pathPart and $anchorPart ($hasAnchor = $rawTarget.Contains('#')).\n     * Strip query string ('?...') from $pathPart.\n     * Safely URL-decode $pathPart and $anchorPart using [System.Uri]::UnescapeDataString(...) inside try/catch (fallback to original string on malformed percent sequences).\n     * Resolve target full path:\n       - If [string]::IsNullOrEmpty($pathPart): target is current document ($doc.FullPath).\n       - Else if $pathPart starts with '/' (single leading slash, root-relative): combine $canonicalRoot with trimmed $pathPart (converting '/' to platform separator).\n       - Else if [System.IO.Path]::IsPathRooted($pathPart) (e.g., Windows drive path 'C:\\...' or UNC '\\\\server\\share'): keep as candidate path so Test-PathWithinRoot rejects it as outside_root!\n       - Else: combine [System.IO.Path]::GetDirectoryName($doc.FullPath) with $pathPart.\n     * Canonicalize candidate via Get-CanonicalPath (inside try/catch for illegal path chars -> treat as missing_file or outside_root appropriately).\n     * SECURITY BOUNDARY CHECK (AC-10) BEFORE ANY FILESYSTEM ACCESS:\n       - Call Test-PathWithinRoot -CandidateFullPath $candidateFull -RootFullPath $canonicalRoot.\n       - If $false: record New-MdBrokenLink with ResolvedPath = $null, Anchor = $decodedAnchorOrNull, Reason = 'outside_root', and continue (NEVER call Test-Path on paths outside root!).\n     * Compute $resolvedRel = ConvertTo-NormalizedRelPath -FullPath $candidateFull -RootFullPath $canonicalRoot.\n     * Existence check using Test-Path -LiteralPath $candidateFull:\n       - If not found: record New-MdBrokenLink with ResolvedPath = $resolvedRel, Anchor = $decodedAnchorOrNull, Reason = 'missing_file', and continue.\n     * Orphan graph incoming edge (AC-5):\n       - Compute $targetKey = $resolvedRel.ToLowerInvariant() and $sourceKey = $doc.RelPath.ToLowerInvariant().\n       - If $docByKey.ContainsKey($targetKey) -and ($targetKey -ne $sourceKey): mark $targetKey as having an incoming link (self-links do NOT count!).\n     * Anchor validation (AC-3):\n       - If $hasAnchor -and (-not [string]::IsNullOrEmpty($decodedAnchor)):\n         * Check if target is a '.md' file (case-insensitive extension and not a directory: Test-Path -LiteralPath $candidateFull -PathType Leaf).\n         * Lookup anchor set in $anchorSets[$targetKey]; if target .md exists on disk inside root but wasn't in $docByKey and $DocumentParser was provided, parse on demand and cache its anchors.\n         * Check whether $decodedAnchor.ToLowerInvariant() exists in the target's anchor set. If missing: record New-MdBrokenLink with ResolvedPath = $resolvedRel, Anchor = $decodedAnchor, Reason = 'missing_anchor'.\n   - Orphan detection (AC-5 & AC-6):\n     * Default entrypoints: 'readme.md', 'index.md' (root-level, case-insensitive).\n     * Normalize all user $Options.EntryPoints (replace '\\' with '/', strip leading './' or '/', lowercase) and add to entrypoint set.\n     * Any scanned document whose lowercase RelPath is NOT in entrypoint set AND has no incoming links from another scanned .md file is added to $orphanedFiles (using its display RelPath).\n   - Return New-MdDoctorReport with DisplayRoot, $Documents.Count, $linksChecked, $brokenLinks, $orphanedFiles, $Options.FailOnOrphan.\n\n2. Create projects/md-link-doctor/tests/Validator.Tests.ps1 (Pester 3.4.0 syntax) using Contracts.ps1 DTOs and $TestDrive fixtures:\n   - AC-1: clean docs, valid local assets, valid anchors, empty docs list -> exitCode 0, brokenLinkCount 0.\n   - AC-2: missing .md, missing non-md asset (.png/.json), root-relative missing file -> reason 'missing_file', exact source/line/rawTarget/resolvedPath, exitCode 1.\n   - AC-3: same-file & cross-file valid and missing anchors, percent-decoded anchors -> reason 'missing_anchor', exitCode 1.\n   - AC-4: external schemes (http, https, mailto, tel, data, javascript, ftp, //protocol-relative) ignored and not counted as broken.\n   - AC-5: orphan detection, self-links do NOT clear orphan status, root README.md / index.md (case-insensitive) excluded, nested sub/README.md IS orphaned if unlinked, custom EntryPoints excluded.\n   - AC-6: orphan-only exitCode 0 when FailOnOrphan=$false vs exitCode 1 when FailOnOrphan=$true.\n   - AC-10: relative path traversal (../../outside.md), prefix-collision sibling dir, Windows drive path (C:\\Windows\\win.ini) -> reason 'outside_root', resolvedPath=$null; spaces, %20, ?raw=1 query strings, and [brackets] filenames resolve accurately.\n   - Run syntax check and Invoke-Pester on Validator.Tests.ps1.",
+          "owned_paths": [
+            "projects/md-link-doctor/src/Validator.ps1",
+            "projects/md-link-doctor/tests/Validator.Tests.ps1"
+          ],
+          "title": "Link/anchor validator, orphan graph detector, and unit tests"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-8",
+            "AC-9"
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-04",
+          "instructions": "Implement the dual-style CLI argument parser (POSIX --flag and PowerShell -Flag) and concise Table/JSON formatters plus Pester 3.4.0 unit tests. Stay strictly within owned_paths and build against Wave 1 Contracts.ps1.\n\n1. Create projects/md-link-doctor/src/CliArgs.ps1:\n   - Define Get-MdLinkDoctorUsage: returns concise multi-line help text documenting positional [path], POSIX flags (--path, --json, --exclude, --entry, --fail-on-orphan, --help / -h), PowerShell parameters (-Path, -Json, -Exclude, -EntryPoint, -FailOnOrphan, -Help), and exit codes (0, 1, 2).\n   - Define Resolve-MdLinkDoctorCliArgs: params [object[]]$RawArgs = @().\n     * Support both POSIX and PowerShell flags (case-insensitive):\n       - Path: '--path', '-path' (and '--path=value', '-path:value') plus at most one positional path argument. Default '.'. If both positional path and --path/-Path are provided, or two path flags / two positional args are given, return Ok = $false with a clear duplicate/conflicting path error message.\n       - Json: '--json', '-json' (switch -> $true; also support '--json=true/false' or '-json:$true/$false' if passed).\n       - Exclude: '--exclude', '-exclude' (repeatable; value may be a comma-separated string OR an array [string[]] when invoked from PowerShell with comma syntax). Split comma-separated entries, trim, ignore empty entries, reject missing value.\n       - EntryPoint: '--entry', '-entrypoint', '-entry' (repeatable; same comma/array handling as Exclude; reject missing value).\n       - FailOnOrphan: '--fail-on-orphan', '-failonorphan' (switch -> $true).\n       - Help: '--help', '-h', '-help', '-?' (sets ShowHelp = $true, Ok = $true).\n     * Reject unknown flags starting with '-' or '--' with Ok = $false and clear ErrorMessage naming the invalid flag.\n     * Reject value-taking flags (--path, --exclude, --entry, -Path, -Exclude, -EntryPoint) when no value follows or the next token is another flag (unless the token is explicitly passed via '=' or ':').\n     * Return [PSCustomObject]@{ Ok = [bool]; ErrorMessage = [string]; ShowHelp = [bool]; Options = (New-MdScanOptions ...) }.\n\n2. Create projects/md-link-doctor/src/Formatter.ps1:\n   - Define Format-MdLinkDoctorTable: params [Parameter(Mandatory=$true)][psobject]$Report, [bool]$FailOnOrphan = $false.\n     * Concise human-readable summary block showing Root, Files scanned, Links checked, Broken links, Orphaned files, Exit code.\n     * When brokenLinkCount -gt 0: aligned table with columns SOURCE, LINE, TARGET, REASON (deterministic order preserved from $Report.brokenLinks).\n     * When orphanCount -gt 0: concise orphaned files section labeled Warning (when -not $FailOnOrphan) or Error (when $FailOnOrphan), listing each relative path.\n     * When brokenLinkCount -eq 0 and orphanCount -eq 0: concise healthy status line.\n     * Return a single formatted string (no Write-Host).\n   - Define Format-MdLinkDoctorJson: params [Parameter(Mandatory=$true)][psobject]$Report.\n     * Produce strictly valid JSON matching SPEC-001 Section 2.3 schema:\n       root, summary { filesScanned, linksChecked, brokenLinkCount, orphanCount, exitCode }, brokenLinks [ { source, line, rawTarget, resolvedPath, anchor, reason } ], orphanedFiles [ \"...\" ].\n     * CRITICAL PS 5.1 ARRAY HYGIENE: Guarantee brokenLinks and orphanedFiles ALWAYS serialize as JSON arrays ('[]' for 0 items, '[item]' for 1 item, '[a, b]' for 2+ items) \u2014 NEVER null and NEVER unwrapped singletons! (Construct an [ordered] hashtable with explicit [System.Collections.ArrayList] or [object[]]@(...) fields, or verify with explicit PS 5.1 ConvertTo-Json -Depth 6 handling.)\n     * Ensure brokenLinks sorted by source (ordinal ignore-case), line (numeric asc), rawTarget (ordinal), and orphanedFiles sorted ordinal ignore-case.\n     * Ensure null anchor/resolvedPath serialize cleanly as JSON null (not empty string '').\n\n3. Create projects/md-link-doctor/tests/CliArgs.Tests.ps1 and projects/md-link-doctor/tests/Formatter.Tests.ps1 (Pester 3.4.0 syntax):\n   - CliArgs tests (AC-9): POSIX vs PowerShell flag parity for all flags, positional path, '--flag=value', repeatable & comma-separated --exclude/-Exclude and --entry/-EntryPoint, array argument elements, --help/-h/-Help, invalid flag error, missing value error, duplicate conflicting path error.\n   - Formatter tests (AC-8): table output for clean, broken links, orphan warning, orphan error; JSON output parsed via ConvertFrom-Json AND raw text verification that 0 items emit '[]', 1 item emits '[...]' (array, not unwrapped object/string!), 2+ items preserve deterministic sorting, and null anchor/resolvedPath serialize as null.\n   - Run syntax check and Invoke-Pester on CliArgs.Tests.ps1 and Formatter.Tests.ps1.",
+          "owned_paths": [
+            "projects/md-link-doctor/src/CliArgs.ps1",
+            "projects/md-link-doctor/src/Formatter.ps1",
+            "projects/md-link-doctor/tests/CliArgs.Tests.ps1",
+            "projects/md-link-doctor/tests/Formatter.Tests.ps1"
+          ],
+          "title": "Dual-style CLI arg parser, table/JSON formatters, and unit tests"
+        }
+      ],
+      "wave_index": 2
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-6",
+            "AC-8",
+            "AC-9"
+          ],
+          "depends_on": [
+            "T-02",
+            "T-03",
+            "T-04"
+          ],
+          "id": "T-05",
+          "instructions": "Implement the thin CLI entrypoint script md-link-doctor.ps1 and concise project README.md. Stay strictly within owned_paths.\n\n1. Create projects/md-link-doctor/md-link-doctor.ps1:\n   - IMPORTANT: Do NOT declare a [CmdletBinding()] param(...) block, because Windows PowerShell 5.1 rejects POSIX '--flag' options like '--fail-on-orphan' or misbinds '--json' before script code executes. Read raw $args directly instead.\n   - Set $ErrorActionPreference = 'Stop'.\n   - Import the module from (Join-Path $PSScriptRoot 'src\\MdLinkDoctor.psm1') using Import-Module -LiteralPath ... -Force -DisableNameChecking (or Join-Path with Resolve-Path).\n   - Call $parsed = Resolve-MdLinkDoctorCliArgs -RawArgs $args.\n   - If $parsed.ShowHelp:\n     * Write (Get-MdLinkDoctorUsage) to stdout via Write-Output and exit 0.\n   - If -not $parsed.Ok:\n     * Write (\"Error: \" + $parsed.ErrorMessage) to stderr via [Console]::Error.WriteLine(...) and exit 2.\n   - Validate target path from $parsed.Options.RootPath:\n     * Check Test-Path -LiteralPath $targetPath -PathType Container.\n     * If missing or not a directory (e.g., points to a regular file or nonexistent path): write clear error message to stderr via [Console]::Error.WriteLine(...) and exit 2.\n   - Preserve the user-provided display root (e.g. $parsed.Options.RootPath) and invoke $report = Invoke-MdLinkDoctor -Options $parsed.Options -DisplayRoot $parsed.Options.RootPath.\n   - Format output:\n     * If $parsed.Options.Json: $output = Format-MdLinkDoctorJson -Report $report\n     * Else: $output = Format-MdLinkDoctorTable -Report $report -FailOnOrphan $parsed.Options.FailOnOrphan\n   - Write $output to stdout via Write-Output (with zero extraneous text when --json is enabled).\n   - Exit with [int]$report.summary.exitCode.\n   - Wrap unexpected top-level runtime errors in try/catch writing a clean error to stderr and exiting 2.\n\n2. Create projects/md-link-doctor/README.md:\n   - Concise documentation covering overview, requirements (Windows PowerShell 5.1 / PowerShell 7+, zero external dependencies), usage examples in both POSIX (--json, --path, --exclude, --entry, --fail-on-orphan, --help) and PowerShell (-Json, -Path, -Exclude, -EntryPoint, -FailOnOrphan, -Help) syntax, exit codes (0, 1, 2), JSON output schema, and verification commands (check_syntax.ps1 and Invoke-Pester).\n\n3. Verify by running check_syntax.ps1, Test-ModuleManifest, existing unit tests, and quick CLI smoke checks (--help, --json on README/fixtures, invalid flag -> exit 2).",
+          "owned_paths": [
+            "projects/md-link-doctor/md-link-doctor.ps1",
+            "projects/md-link-doctor/README.md"
+          ],
+          "title": "CLI entrypoint script and project documentation"
+        }
+      ],
+      "wave_index": 3
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6",
+            "AC-7",
+            "AC-8",
+            "AC-9",
+            "AC-10"
+          ],
+          "depends_on": [
+            "T-05"
+          ],
+          "id": "T-06",
+          "instructions": "Create a comprehensive Pester 3.4.0 end-to-end CLI integration and performance test suite in projects/md-link-doctor/tests/CliIntegration.Tests.ps1 covering every acceptance criterion AC-1 through AC-10 by invoking projects/md-link-doctor/md-link-doctor.ps1 as a real subprocess (using System.Diagnostics.Process or powershell -NoProfile -ExecutionPolicy Bypass -File ... with separate stdout/stderr capture and exact ExitCode inspection).\n\n1. Build a clean helper function Invoke-DoctorCli in CliIntegration.Tests.ps1 that launches powershell.exe -NoProfile -ExecutionPolicy Bypass -File <md-link-doctor.ps1> with given arguments and returns @{ ExitCode; StdOut; StdErr }.\n2. Write dedicated Pester 3.4.0 Context/It blocks explicitly tagged to AC-1..AC-10 (using $TestDrive temporary fixture trees so tests are isolated and read-only on repo files):\n   - AC-1: Clean multi-directory Markdown tree with valid relative links, local image assets, and valid #heading anchors -> exit 0, brokenLinkCount = 0, orphanCount = 0.\n   - AC-2: Broken inline .md link, broken image asset, broken reference-style link, and broken root-relative link (/docs/missing.md) -> exit 1, each reported with exact source, 1-based line, rawTarget, reason = 'missing_file'.\n   - AC-3: Valid and broken same-file (#section) and cross-file (guide.md#section) GFM anchors, punctuation & inline formatting headings, duplicate headings (-1, -2), percent-decoded anchors, and <a id=\"...\"> / <a name=\"...\"> tags -> missing anchors reported with reason = 'missing_anchor', exit 1.\n   - AC-4: External URIs (http, https, mailto, tel, data, javascript, ftp), fenced code blocks (``` and ~~~), inline code spans (`...`), and single/multi-line HTML comments (<!-- ... -->) produce zero false positives and exit 0.\n   - AC-5: Orphaned .md file detection (including self-linked file still detected as orphan), default root README.md and index.md (case-insensitive) excluded, and custom --entry / -EntryPoint exclusion.\n   - AC-6: Orphan-only repo exits 0 by default (reported as warning in table output), and exits 1 with both --fail-on-orphan and -FailOnOrphan.\n   - AC-7: Default exclusions (.git, node_modules, .venv, bin, obj) and custom --exclude / -Exclude patterns skipped from scanning and orphan detection.\n   - AC-8: Default table output is concise/aligned; --json and -Json emit strictly valid JSON (no extra stdout text), ConvertFrom-Json succeeds, brokenLinks/orphanedFiles are JSON arrays for 0, 1, and 2+ items, and sorting is deterministic.\n   - AC-9: Full parity between POSIX flags (--path, --json, --exclude, --entry, --fail-on-orphan, --help) and PowerShell params (-Path, -Json, -Exclude, -EntryPoint, -FailOnOrphan, -Help); invalid flags, duplicate paths, non-existent path, and file path instead of directory write clear error to stderr and exit 2.\n   - AC-10: Path traversal links (../../../etc/passwd, ../../outside.md) rejected with reason = 'outside_root' and exit 1; spaces, %20, ?raw=1 query strings, and [brackets] filenames resolve cleanly; verify scan is strictly read-only (file count and timestamps unchanged).\n   - Performance requirement (Section 6): Generate 200 valid Markdown files (< 2 MB total) in $TestDrive and verify Invoke-MdLinkDoctor (and/or CLI run) completes well under 3 seconds.\n3. Run ALL stack_profile commands (build_cmd, lint_cmd, test_cmd) and verify 100% pass with 0 failures.",
+          "owned_paths": [
+            "projects/md-link-doctor/tests/CliIntegration.Tests.ps1"
+          ],
+          "title": "End-to-end CLI integration, AC-1..AC-10 traceability, and performance tests"
+        }
+      ],
+      "wave_index": 4
+    }
+  ]
+}

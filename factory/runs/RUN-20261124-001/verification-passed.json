@@ -1,0 +1,105 @@
+{
+  "runId": "RUN-20261124-001",
+  "specPath": "factory/specs/SPEC-001-md-link-doctor.md",
+  "targetProject": "projects/md-link-doctor",
+  "verifiedAtUtc": "2026-11-24T01:43:00Z",
+  "commands": [
+    {
+      "name": "build",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Test-ModuleManifest -Path 'projects/md-link-doctor/MdLinkDoctor.psd1' | Out-Null\"",
+      "exitCode": 0,
+      "summary": "Module manifest MdLinkDoctor.psd1 validated; 18 public functions exported cleanly."
+    },
+    {
+      "name": "lint",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File projects/md-link-doctor/scripts/check_syntax.ps1",
+      "exitCode": 0,
+      "summary": "Syntax check passed: 17 PowerShell file(s) parsed with 0 errors under Windows PowerShell 5.1 AST parser."
+    },
+    {
+      "name": "test",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -Command 'Push-Location \"projects/md-link-doctor\"; try { $res = Invoke-Pester -Path tests -PassThru; if (-not $res -or $res.FailedCount -gt 0 -or $res.TotalCount -eq 0) { exit 1 } } finally { Pop-Location }'",
+      "exitCode": 0,
+      "summary": "Pester 3.4.0 suite completed in 36.4s: Passed 99, Failed 0, Skipped 0, Pending 0, Inconclusive 0."
+    },
+    {
+      "name": "cli_smoke_table",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File projects/md-link-doctor/md-link-doctor.ps1 projects/md-link-doctor",
+      "exitCode": 0,
+      "summary": "CLI tabular output smoke test passed (filesScanned=1, linksChecked=0, brokenLinkCount=0, orphanCount=0)."
+    },
+    {
+      "name": "cli_smoke_json",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File projects/md-link-doctor/md-link-doctor.ps1 --path projects/md-link-doctor --json",
+      "exitCode": 0,
+      "summary": "CLI strict JSON output smoke test passed with empty [] arrays."
+    },
+    {
+      "name": "cli_smoke_ps_call_parity",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '& .\\projects\\md-link-doctor\\md-link-doctor.ps1 -Path projects\\md-link-doctor -Exclude drafts,archive -EntryPoint README.md -Json'",
+      "exitCode": 0,
+      "summary": "Direct PowerShell invocation with unquoted array args matched POSIX flag invocation identically."
+    }
+  ],
+  "testSummary": {
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "skipped": 0,
+    "pending": 0,
+    "inconclusive": 0
+  },
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-1: Clean Scan & Exit Code 0), tests/Validator.Tests.ps1 (AC-1), tests/Contracts.Tests.ps1, and live CLI runs exiting 0 with brokenLinkCount=0."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-2), tests/Validator.Tests.ps1 (AC-2), and tests/MarkdownParser.Tests.ps1 covering missing inline .md, image assets, non-MD assets, reference links, and root-relative targets with exact source, 1-based line, rawTarget, resolvedPath, reason=missing_file, and exit code 1."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-3), tests/Validator.Tests.ps1 (AC-3), and tests/MarkdownParser.Tests.ps1 covering ATX headings (#..######), GFM slugification, inline formatting stripping, duplicate -1/-2 suffixes, percent-decoded anchors, explicit <a id>/<a name> tags, and missing_anchor reporting with exit code 1."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-4), tests/Validator.Tests.ps1 (AC-4), and tests/MarkdownParser.Tests.ps1 confirming external URIs (http, https, mailto, tel, data, javascript, ftp, protocol-relative //), backtick/tilde fenced code blocks, single/multi-backtick inline code spans, and single/multi-line HTML comments produce zero false positives."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-5) and tests/Validator.Tests.ps1 (AC-5) confirming zero-incoming-link detection, self-link exclusion, case-insensitive root README.md/index.md exclusion, nested sub/README.md orphan detection, and --entry/-EntryPoint overrides."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-6), tests/Validator.Tests.ps1 (AC-6), and tests/Formatter.Tests.ps1 confirming orphan-only runs exit 0 with Warning label by default and exit 1 with Error label under --fail-on-orphan and -FailOnOrphan."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-7) and tests/Scanner.Tests.ps1 confirming default directory exclusions (.git, node_modules, .venv, bin, obj at any depth) and custom --exclude/-Exclude segment, prefix, glob, and comma-separated patterns."
+    },
+    {
+      "id": "AC-8",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-8), tests/Formatter.Tests.ps1, and tests/Contracts.Tests.ps1 confirming aligned tabular summary/broken/orphan tables and strict ConvertFrom-Json-parseable JSON with deterministic sorting, forward-slash paths, JSON null for empty fields, and []/array preservation for 0, 1, and 2+ items."
+    },
+    {
+      "id": "AC-9",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-9), tests/CliArgs.Tests.ps1, and live -File/& CLI invocations confirming POSIX (--flag) and PowerShell (-Flag) parity, --help/-h/-Help/-? output, and exit code 2 with clear stderr errors on invalid flags, missing values, duplicate paths, missing path, or file path."
+    },
+    {
+      "id": "AC-10",
+      "status": "pass",
+      "evidence": "Verified by tests/CliIntegration.Tests.ps1 (AC-10), tests/Validator.Tests.ps1 (AC-10), and tests/Contracts.Tests.ps1 confirming outside_root rejection with null resolvedPath and exit 1 for traversal/sibling-prefix/drive/UNC/encoded paths, accurate handling of spaces/%20/?query/[brackets] via -LiteralPath, read-only invariant, and 200-file < 3s performance budget."
+    }
+  ],
+  "qaApproved": true
+}
