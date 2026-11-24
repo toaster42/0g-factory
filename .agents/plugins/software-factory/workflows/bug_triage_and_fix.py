@@ -5,6 +5,12 @@ Args:
     target_project (str, required): Target project directory (e.g. "projects/my-app").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
     max_fix_rounds (int, optional): Max verification/fix iterations (default: 2).
+    architect_model (str, optional): Model tier for root-cause diagnosis (default: "pro").
+    builder_model (str, optional): Model tier for initial bug fix (default: "flash").
+    escalation_model (str, optional): Model tier for remediation fix rounds (default: "pro").
+    reviewer_model (str, optional): Model tier for factory_reviewer (default: "pro").
+    qa_model (str, optional): Model tier for factory_qa (default: "flash").
+    release_model (str, optional): Model tier for factory_release_manager (default: "flash_lite").
 """
 
 import datetime
@@ -12,15 +18,46 @@ import json
 import uuid
 from pathlib import Path
 
+VALID_MODELS = {"inherit", "flash_lite", "flash", "pro"}
+
+
+def resolve_model(arg_name, default_tier):
+    val = str(args.get(arg_name, default_tier))
+    if val not in VALID_MODELS:
+        raise ValueError(f"Invalid {arg_name}='{val}'. Must be one of: {sorted(VALID_MODELS)}")
+    return val
+
+
 bug_description = args.get("bug_description")
 target_project = args.get("target_project")
 run_id = args.get("run_id") or f"BUG-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 max_fix_rounds = int(args.get("max_fix_rounds", 2))
 
+architect_model = resolve_model("architect_model", "pro")
+builder_model = resolve_model("builder_model", "flash")
+escalation_model = resolve_model("escalation_model", "pro")
+reviewer_model = resolve_model("reviewer_model", "pro")
+qa_model = resolve_model("qa_model", "flash")
+release_model = resolve_model("release_model", "flash_lite")
+
+models_config = {
+    "architect": architect_model,
+    "builder": builder_model,
+    "fix_escalation": escalation_model,
+    "reviewer": reviewer_model,
+    "qa": qa_model,
+    "release": release_model,
+}
+
 if not bug_description or not target_project:
     raise ValueError("Both 'bug_description' and 'target_project' must be provided in Args.")
 
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+target_project_path = (workspace_root / target_project).resolve()
+is_nested_git_repo = (
+    target_project_path != workspace_root.resolve()
+    and (target_project_path / ".git").exists()
+)
 run_dir = workspace_root / "factory" / "runs" / run_id
 raw_lessons_dir = workspace_root / "factory" / "lessons" / "raw"
 run_dir.mkdir(parents=True, exist_ok=True)
@@ -160,6 +197,7 @@ update_active_run("implementing")
 try:
     # Phase 1: Reproduce & Root-Cause Diagnosis
     phase("1. Reproduce & Root-Cause Analysis")
+    log(f"Model routing: {json.dumps(models_config)}")
     diagnosis = await agent(
         f"""Investigate and reproduce the reported bug in '{target_project}'.
 Bug report:
@@ -174,6 +212,7 @@ Steps:
         role="Architect: Bug Diagnosis",
         type_name="factory_architect",
         workspace="inherit",
+        model=architect_model,
     )
     harvest_lessons(diagnosis, "factory_architect")
     log(f"Reproduced={diagnosis['reproduced']} | Root cause: {diagnosis['root_cause']}")
@@ -194,23 +233,31 @@ Requirements:
         role="Builder: Bug Fix",
         type_name="factory_builder",
         workspace="inherit",
+        model=builder_model,
     )
     harvest_lessons(fix_result, "factory_builder")
 
     # Phase 3: Parallel Review & Full Suite QA (+ Bounded Fix Loop)
     phase("3. Review & Full Suite QA")
     update_active_run("verifying")
+    reviewer_nested_note = (
+        f" Inspect diffs via `git -C \"{target_project}\" status` and `git -C \"{target_project}\" diff` (standalone nested Git repo)."
+        if is_nested_git_repo
+        else ""
+    )
     reviewer = agent(
-        f"You are the adversarial read-only Reviewer for bug fix run {run_id} in '{target_project}'.",
+        f"You are the adversarial read-only Reviewer for bug fix run {run_id} in '{target_project}'.{reviewer_nested_note}",
         role="Reviewer (Stateful)",
         type_name="factory_reviewer",
         workspace="inherit",
+        model=reviewer_model,
     )
     qa = agent(
         f"You are the QA Engineer for bug fix run {run_id} in '{target_project}'. Write 'factory/runs/{run_id}/verification-passed.json' when all tests pass.",
         role="QA Engineer (Stateful)",
         type_name="factory_qa",
         workspace="inherit",
+        model=qa_model,
     )
 
     verdicts = await parallel(
@@ -227,14 +274,16 @@ Requirements:
     round_num = 0
     while (not review_verdict["approved"] or not qa_verdict["approved"]) and round_num < max_fix_rounds:
         round_num += 1
+        round_builder_model = escalation_model
         defects = list(review_verdict.get("blocking_defects", [])) + list(qa_verdict.get("blocking_defects", []))
-        log(f"Bug Fix Remediation Round {round_num}/{max_fix_rounds}: {len(defects)} blocking defect(s)")
+        log(f"Bug Fix Remediation Round {round_num}/{max_fix_rounds} (model={round_builder_model}): {len(defects)} blocking defect(s)")
         fix_result = await agent(
             f"Resolve remaining blocking defects in '{target_project}':\n{json.dumps(defects, indent=2)}",
             schema=FIX_SCHEMA,
             role=f"Builder: Fix Round {round_num}",
             type_name="factory_builder",
             workspace="inherit",
+            model=round_builder_model,
         )
         harvest_lessons(fix_result, "factory_builder")
         verdicts = await parallel(
@@ -256,6 +305,11 @@ Requirements:
     flush_lessons()
 
     all_approved = bool(review_verdict["approved"] and qa_verdict["approved"])
+    release_vcs_note = (
+        f"\nNote: '{target_project}' is a standalone nested Git repo — gather VCS status/diff/branch via `git -C \"{target_project}\" ...` and target its own remote at Gate 2."
+        if is_nested_git_repo
+        else ""
+    )
     release = await agent(
         f"""Compile Gate 2 release packet for bug fix run '{run_id}'.
 Target Project: {target_project}
@@ -264,11 +318,12 @@ All Approved: {all_approved}
 Diagnosis: {json.dumps(diagnosis, indent=2)}
 Review Verdict: {json.dumps(review_verdict, indent=2)}
 QA Verdict: {json.dumps(qa_verdict, indent=2)}
-Write 'factory/runs/{run_id}/release-packet.md' if approved (or 'escalation-report.md' if not). Do NOT push or merge.""",
+Write 'factory/runs/{run_id}/release-packet.md' if approved (or 'escalation-report.md' if not). Do NOT push or merge.{release_vcs_note}""",
         schema=RELEASE_SCHEMA,
         role="Release Manager: Gate 2 Packet",
         type_name="factory_release_manager",
         workspace="inherit",
+        model=release_model,
     )
     harvest_lessons(release, "factory_release_manager")
     final_status = "gate2_pending" if release["readiness"] == "READY_FOR_GATE_2" else "escalated"
@@ -278,6 +333,7 @@ Write 'factory/runs/{run_id}/release-packet.md' if approved (or 'escalation-repo
         "readiness": release["readiness"],
         "packet_path": release["packet_path"],
         "lessons_captured": len(collected_lessons),
+        "models": models_config,
     }, indent=2))
 finally:
     flushed = flush_lessons()

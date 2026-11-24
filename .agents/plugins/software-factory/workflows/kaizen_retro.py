@@ -10,14 +10,29 @@ Never edits .agents/plugins/software-factory/ or AGENTS.md directly.
 Args:
     retro_id (str, optional): Custom proposal ID (default: UTC timestamp).
     min_occurrences (int, optional): Minimum count to promote non-critical patterns (default: 2).
+    cluster_model (str, optional): Model tier for parallel scope clustering (default: "flash").
+    proposal_model (str, optional): Model tier for final diff authoring & budget verification (default: "pro").
 """
 
 import datetime
 import json
 from pathlib import Path
 
+VALID_MODELS = {"inherit", "flash_lite", "flash", "pro"}
+
+
+def resolve_model(arg_name, default_tier):
+    val = str(args.get(arg_name, default_tier))
+    if val not in VALID_MODELS:
+        raise ValueError(f"Invalid {arg_name}='{val}'. Must be one of: {sorted(VALID_MODELS)}")
+    return val
+
+
 retro_id = args.get("retro_id") or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
 min_occurrences = int(args.get("min_occurrences", 2))
+cluster_model = resolve_model("cluster_model", "flash")
+proposal_model = resolve_model("proposal_model", "pro")
+models_config = {"cluster": cluster_model, "proposal": proposal_model}
 
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
 raw_dir = workspace_root / "factory" / "lessons" / "raw"
@@ -145,6 +160,7 @@ else:
     # Phase 2: Parallel Scope Synthesis
     # -----------------------------------------------------------------------
     phase("2. Parallel Scope Pattern Clustering")
+    log(f"Model routing: {json.dumps(models_config)}")
     bucket_items = [{"bucket": k, "lessons": v} for k, v in buckets.items()]
 
     synthesized = await parallel(
@@ -168,6 +184,7 @@ Lessons in this bucket:
             role=f"Synthesize: {b['bucket']}",
             type_name="factory_process_improver",
             workspace="inherit",
+            model=cluster_model,
         ),
     )
 
@@ -194,10 +211,13 @@ Synthesized Scope Results:
         role="Author Promotion Proposal",
         type_name="factory_process_improver",
         workspace="inherit",
+        model=proposal_model,
     )
 
+    proposal_out = dict(proposal)
+    proposal_out["models"] = models_config
     log(
         f"Created {proposal['proposal_path']} "
         f"(patterns={proposal['qualifying_count']}, archive={proposal['archive_count']}, budget={proposal['rules_budget_status']})"
     )
-    print(json.dumps(proposal, indent=2))
+    print(json.dumps(proposal_out, indent=2))

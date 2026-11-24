@@ -56,18 +56,19 @@ try {
     # 1. Command safety & Gate 2 release protection
     if ($toolName -eq "run_command" -and $argsObj -and $argsObj.CommandLine) {
         $cmd = [string]$argsObj.CommandLine
+        $gitPrefix = '\bgit(?:\s+(?:-[Cc]\s+(?:"[^"]+"|''[^'']+''|\S+)|--git-dir(?:=|\s+)(?:"[^"]+"|''[^'']+''|\S+)|--work-tree(?:=|\s+)(?:"[^"]+"|''[^'']+''|\S+)))*\s+'
 
         # Hard-deny patterns: irreversible destructive operations & autonomous merges
-        if ($cmd -match '(?i)\bgit\s+push\b[^\r\n]*(\s--force\b|\s-f\b)' -and ($cmd -notmatch '(?i)--force-with-lease')) {
+        if ($cmd -match "(?i)${gitPrefix}push\b[^\r\n]*(\s--force\b|\s-f\b)" -and ($cmd -notmatch '(?i)--force-with-lease')) {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Force-pushing without --force-with-lease is blocked. Use a feature branch and Gate 2 approval."
         }
-        if ($cmd -match '(?i)\bgit\s+push\b[^\r\n]*\b(main|master)\b') {
+        if ($cmd -match "(?i)${gitPrefix}push\b[^\r\n]*\b(main|master)\b") {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Direct pushes to main/master are blocked. Push a feature branch and open a PR after Gate 2 approval."
         }
-        if ($cmd -match '(?i)\bgit\s+reset\s+--hard\b') {
+        if ($cmd -match "(?i)${gitPrefix}reset\s+--hard\b") {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: 'git reset --hard' is blocked to prevent silent work loss."
         }
-        if ($cmd -match '(?i)\bgit\s+clean\s+-[^\s]*f[^\s]*d[^\s]*x\b' -or $cmd -match '(?i)\bgit\s+clean\s+-fdx\b') {
+        if ($cmd -match "(?i)${gitPrefix}clean\s+-[^\s]*f[^\s]*d[^\s]*x\b" -or $cmd -match "(?i)${gitPrefix}clean\s+-fdx\b") {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: 'git clean -fdx' is blocked to protect untracked artifacts and local state."
         }
         if ($cmd -match '(?i)\bgh\s+pr\s+merge\b') {
@@ -78,7 +79,7 @@ try {
         }
 
         # Force-ask patterns: external release, PR creation, or package publishing
-        if ($cmd -match '(?i)\b(gh\s+pr\s+create|gh\s+release\s+create|npm\s+publish|pnpm\s+publish|twine\s+upload|cargo\s+publish|docker\s+push|git\s+push)\b') {
+        if ($cmd -match '(?i)\b(gh\s+pr\s+create|gh\s+release\s+create|npm\s+publish|pnpm\s+publish|twine\s+upload|cargo\s+publish|docker\s+push)\b' -or $cmd -match "(?i)${gitPrefix}push\b") {
             Emit-Decision -Decision "force_ask" -Reason "Factory Gate 2: External publish, push, or PR creation requires explicit human confirmation."
         }
 

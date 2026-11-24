@@ -35,14 +35,34 @@ Drive an approved specification or maintenance request through the autonomous pr
    }
    ```
    This activates the `PreToolUse` Kaizen self-modification guard and scopes the `Stop` verification freshness gate to the active run's owning conversation (so read-only reviewers and side threads are never blocked).
+3. **Check for standalone nested Git repos (`projects/<name>/.git`)**:
+   - When `projects/<name>/.git` exists (e.g. `projects/GlidePad/`), pass `builder_workspace: "inherit"` to `ship_feature.py` (`ship_feature.py` also auto-enforces `"inherit"` on nested repos), keep Wave `owned_paths` strictly disjoint, and leave branching/commits inside `projects/<name>` for Gate 2.
+   - For `swarm`, spawn builders with `workspace="inherit"` instead of `"share"`.
+   - Inspect product diffs via `git -C projects/<name> ...` and run Gate 2 pushes/PRs inside `projects/<name>` targeting its own remote.
 
-## 3. Execute & Monitor
+## 3. Model Tier Routing (Efficiency Defaults)
 
-- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `.agents/plugins/software-factory/workflows/` and pass structured `Args` (`spec_path`, `target_project`, `run_id`).
+Run the **parent orchestrator session** on your strongest available reasoning model (high-effort flagship / Pro). Workflows automatically assign cost-efficient tiers per worker role, and every tier is overridable via `Args` (`"inherit" | "flash_lite" | "flash" | "pro"`):
+
+| Role / Stage | Default Tier | Override Arg | Rationale |
+| :--- | :--- | :--- | :--- |
+| Architect / Root-Cause Diagnosis | `"pro"` | `architect_model` | Low call count, highest leverage — crisp contracts & disjoint waves prevent downstream rework |
+| Adversarial Security & Code Reviewer | `"pro"` | `reviewer_model` | Deep reasoning catches subtle security/concurrency bugs; stateful turns keep re-checks cheap |
+| Parallel Builders (Waves & Round 1 Fix) | `"flash"` | `builder_model` | High fan-out against tight specs & `owned_paths` — fast and cost-efficient |
+| Stubborn Remediation Fixes (Round 2+) | `"pro"` | `escalation_model` | Automatically upgrades to high reasoning if a defect survives Round 1 |
+| QA & Verification Suite Execution | `"flash"` | `qa_model` | Tool-heavy command execution and `AC-1..N` checks |
+| Release Packet Assembly (Gate 2) | `"flash_lite"` | `release_model` | Lightweight markdown packaging from structured verdicts |
+| Triggered Kaizen Proposal Authoring | `"pro"` | `retro_model` | Surgical diff authoring and rules-budget compliance |
+
+When delegating directly with `invoke_subagent`, apply the same tier guidance (`Model: "pro"` for architecture/security review, `Model: "flash"` for bounded edits/QA, `Model: "flash_lite"` for lightweight formatting/lookups).
+
+## 4. Execute & Monitor
+
+- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `.agents/plugins/software-factory/workflows/` and pass structured `Args` (`spec_path`, `target_project`, `run_id`, plus any model tier overrides).
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
 - If `Output:` reports `ESCALATED` (remediation rounds exhausted), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance.
 
-## 4. Clean Handoff to Gate 2
+## 5. Clean Handoff to Gate 2
 
 1. Confirm `factory/runs/<run-id>/verification-passed.json`, `factory/runs/<run-id>/release-packet.md`, and `factory/lessons/raw/<run-id>.jsonl` (if lessons were captured) exist.
 2. Update `factory/runs/.active_run` `status` to `"gate2_pending"` (or remove `.active_run`).

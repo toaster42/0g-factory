@@ -36,3 +36,6 @@ projects/**/dist/
 projects/**/build/
 projects/**/target/
 projects/**/.dart_tool/
+
+# Standalone cloned Git repositories inside projects/
+projects/GlidePad/

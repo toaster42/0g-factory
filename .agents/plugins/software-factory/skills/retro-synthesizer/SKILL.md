@@ -22,6 +22,7 @@ Synthesize raw worker lessons into safe, budget-checked, human-gated upgrades to
 
 1. **Run the workflow (preferred)** or inspect `factory/lessons/raw/` directly with `factory_process_improver`:
    - Invoke `run_workflow` with `ScriptPath` = `.agents/plugins/software-factory/workflows/kaizen_retro.py`.
+   - Default model routing uses `cluster_model="flash"` for parallel scope clustering and `proposal_model="pro"` for final diff authoring and rules-budget verification (both overridable via `Args`).
 2. **Cluster & apply thresholds**:
    - Keep `scope: "project"` isolated per project and separate from `scope: "process"`.
    - Promote ONLY patterns seen **>= 2 times** across lessons, OR **1x with `severity == "critical"`**.

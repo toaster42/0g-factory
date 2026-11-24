@@ -9,6 +9,13 @@ Args:
         "inherit", or "branch".
     auto_retro_threshold (int, optional): Raw lesson count that triggers automatic
         Kaizen Promotion Proposal generation at run end (default: 5).
+    architect_model (str, optional): Model tier for factory_architect (default: "pro").
+    builder_model (str, optional): Model tier for parallel factory_builder tasks & Round 1 fixes (default: "flash").
+    escalation_model (str, optional): Model tier for Round 2+ stubborn remediation fixes (default: "pro").
+    reviewer_model (str, optional): Model tier for factory_reviewer (default: "pro").
+    qa_model (str, optional): Model tier for factory_qa (default: "flash").
+    release_model (str, optional): Model tier for factory_release_manager (default: "flash_lite").
+    retro_model (str, optional): Model tier for triggered factory_process_improver (default: "pro").
 """
 
 import datetime
@@ -20,19 +27,53 @@ import uuid
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Inputs & Paths
+# Inputs, Model Tiers & Paths
 # ---------------------------------------------------------------------------
+VALID_MODELS = {"inherit", "flash_lite", "flash", "pro"}
+
+
+def resolve_model(arg_name, default_tier):
+    val = str(args.get(arg_name, default_tier))
+    if val not in VALID_MODELS:
+        raise ValueError(f"Invalid {arg_name}='{val}'. Must be one of: {sorted(VALID_MODELS)}")
+    return val
+
+
 spec_path = args.get("spec_path")
 target_project = args.get("target_project")
 run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 max_fix_rounds = int(args.get("max_fix_rounds", 3))
-builder_workspace = args.get("builder_workspace", "share")
+requested_builder_workspace = args.get("builder_workspace", "share")
 auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
+
+architect_model = resolve_model("architect_model", "pro")
+builder_model = resolve_model("builder_model", "flash")
+escalation_model = resolve_model("escalation_model", "pro")
+reviewer_model = resolve_model("reviewer_model", "pro")
+qa_model = resolve_model("qa_model", "flash")
+release_model = resolve_model("release_model", "flash_lite")
+retro_model = resolve_model("retro_model", "pro")
+
+models_config = {
+    "architect": architect_model,
+    "builder": builder_model,
+    "fix_escalation": escalation_model,
+    "reviewer": reviewer_model,
+    "qa": qa_model,
+    "release": release_model,
+    "retro": retro_model,
+}
 
 if not spec_path or not target_project:
     raise ValueError("Both 'spec_path' and 'target_project' must be provided in Args.")
 
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+target_project_path = (workspace_root / target_project).resolve()
+is_nested_git_repo = (
+    target_project_path != workspace_root.resolve()
+    and (target_project_path / ".git").exists()
+)
+builder_workspace = "inherit" if is_nested_git_repo else requested_builder_workspace
 run_dir = workspace_root / "factory" / "runs" / run_id
 raw_lessons_dir = workspace_root / "factory" / "lessons" / "raw"
 active_run_file = workspace_root / "factory" / "runs" / ".active_run"
@@ -351,6 +392,18 @@ try:
     # -----------------------------------------------------------------------
     phase("1. Architecture & Task Decomposition")
     log(f"Starting Software Factory run {run_id} for {spec_path} -> {target_project}")
+    log(f"Model routing: {json.dumps(models_config)}")
+    if is_nested_git_repo:
+        log(
+            f"Detected standalone nested Git repo at '{target_project}'; "
+            f"enforcing builder_workspace='inherit' (requested='{requested_builder_workspace}')."
+        )
+    architect_nested_note = ""
+    if is_nested_git_repo:
+        architect_nested_note = (
+            f"\n7. Note: '{target_project}' is a standalone nested Git repository (gitignored by the root workspace), "
+            f"so parallel builders run with workspace='inherit' — strictly disjoint owned_paths are mandatory."
+        )
 
     task_graph = await agent(
         f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
@@ -361,11 +414,12 @@ Instructions:
 3. Produce a wave-based Task Graph where tasks inside the same wave have strictly DISJOINT owned_paths (no exact or parent/child directory overlaps).
 4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
 5. Map every AC-N to at least one task's acceptance_criteria.
-6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].""",
+6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].{architect_nested_note}""",
         schema=TASK_GRAPH_SCHEMA,
         role="Architect: Decompose Spec",
         type_name="factory_architect",
         workspace="inherit",
+        model=architect_model,
     )
     harvest_lessons(task_graph, "factory_architect")
 
@@ -402,6 +456,12 @@ Instructions:
                     f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
                     f"- Set branch_or_commit to '{branch_name}' in your finish output."
                 )
+            elif is_nested_git_repo:
+                git_instructions = (
+                    f"\nNested Git Repo Requirement (MANDATORY):\n"
+                    f"- '{target_project}' is a standalone nested Git repository; use `git -C \"{target_project}\"` for read-only status/diff inspection.\n"
+                    f"- Do NOT run `git checkout`, `git switch`, `git commit`, or `git push` during parallel waves (leave feature-branch commits and PRs for Gate 2)."
+                )
 
             prompt = f"""Implement Task {task['id']}: {task['title']}
 
@@ -429,6 +489,7 @@ Requirements:
                     role=f"Wave {w_idx} Build: {task['id']}",
                     type_name="factory_builder",
                     workspace=ws,
+                    model=builder_model,
                 )
                 return {"task": task, "result": res, "expected_branch": branch_name}
             except Exception as exc:
@@ -521,6 +582,7 @@ Instructions:
                 role=f"Wave {w_idx} Integrator",
                 type_name="factory_builder",
                 workspace="inherit",
+                model=builder_model,
             )
             harvest_lessons(integration, "factory_builder")
         elif ws_mode == "branch" and len(tasks) > 1:
@@ -532,6 +594,13 @@ Instructions:
     phase("3. Parallel Adversarial Review & QA Verification")
     update_active_run("verifying")
 
+    reviewer_nested_note = ""
+    if is_nested_git_repo:
+        reviewer_nested_note = (
+            f"\nInspect product diffs inside '{target_project}' using `git -C \"{target_project}\" status` and "
+            f"`git -C \"{target_project}\" diff` (not the parent workspace root)."
+        )
+
     reviewer = agent(
         f"""You are the adversarial read-only Security & Code Reviewer for run {run_id}.
 Spec: {spec_path}
@@ -541,10 +610,11 @@ Stack Profile:
 
 Keep full memory of every defect you report across remediation turns.
 Set approved=true ONLY when zero critical or high blocking defects remain.
-Never edit product files. Emit structured lessons[] for recurring/systemic issues.""",
+Never edit product files. Emit structured lessons[] for recurring/systemic issues.{reviewer_nested_note}""",
         role="Reviewer (Stateful)",
         type_name="factory_reviewer",
         workspace="inherit",
+        model=reviewer_model,
     )
 
     qa = agent(
@@ -560,6 +630,7 @@ Emit structured lessons[] for test flakiness, environment quirks, or untestable 
         role="QA Engineer (Stateful)",
         type_name="factory_qa",
         workspace="inherit",
+        model=qa_model,
     )
 
     initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
@@ -591,8 +662,9 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
 
     while (not review_verdict["approved"] or not qa_verdict["approved"]) and fix_round < max_fix_rounds:
         fix_round += 1
+        round_builder_model = escalation_model if fix_round >= 2 else builder_model
         combined_defects = list(review_verdict.get("blocking_defects", [])) + list(qa_verdict.get("blocking_defects", []))
-        log(f"Remediation Round {fix_round}/{max_fix_rounds}: {len(combined_defects)} blocking defect(s)")
+        log(f"Remediation Round {fix_round}/{max_fix_rounds} (model={round_builder_model}): {len(combined_defects)} blocking defect(s)")
 
         by_file = {}
         for d in combined_defects:
@@ -600,7 +672,7 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             by_file.setdefault(key, []).append(d)
         defect_groups = [{"scope": k, "defects": v} for k, v in by_file.items()]
 
-        async def run_fix_safe(grp):
+        async def run_fix_safe(grp, _m=round_builder_model):
             try:
                 return await agent(
                     f"""Fix all blocking defects in scope '{grp['scope']}' for run {run_id} (Round {fix_round}/{max_fix_rounds}).
@@ -615,6 +687,7 @@ Add regression tests where applicable, run stack verification, and emit lessons[
                     role=f"Fix R{fix_round}: {Path(grp['scope']).name}",
                     type_name="factory_builder",
                     workspace="inherit",
+                    model=_m,
                 )
             except Exception as exc:
                 return {
@@ -666,6 +739,15 @@ Add regression tests where applicable, run stack verification, and emit lessons[
     pre_flush_path = flush_lessons()
     all_approved = bool(review_verdict["approved"] and qa_verdict["approved"])
 
+    release_vcs_note = ""
+    if is_nested_git_repo:
+        release_vcs_note = (
+            f"\n- Nested Git Repo VCS Note: '{target_project}' is a standalone nested repository. "
+            f"Gather `git status --short`, `git diff --stat`, branch, and commit range via `git -C \"{target_project}\" ...` "
+            f"and document in release-packet.md that Gate 2 branch creation (`factory/{run_id}`), commit, push, and PR creation "
+            f"run inside '{target_project}' against its own remote while `factory/` artifacts remain in the parent workspace."
+        )
+
     release_result = await agent(
         f"""Assemble the final handoff artifact for run '{run_id}'.
 Spec: {spec_path}
@@ -678,11 +760,12 @@ Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_
 
 Instructions:
 - If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following 'factory/templates/release-packet.template.md' and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
-- If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.""",
+- If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.{release_vcs_note}""",
         schema=RELEASE_SCHEMA,
         role="Release Manager: Gate 2 Packet",
         type_name="factory_release_manager",
         workspace="inherit",
+        model=release_model,
     )
     harvest_lessons(release_result, "factory_release_manager")
 
@@ -720,6 +803,7 @@ Instructions:
             role="Process Improver: Retro Proposal",
             type_name="factory_process_improver",
             workspace="inherit",
+            model=retro_model,
         )
         log(f"Generated Kaizen Promotion Proposal: {retro_result['proposal_path']}")
     else:
@@ -729,12 +813,15 @@ Instructions:
         "run_id": run_id,
         "spec_path": spec_path,
         "target_project": target_project,
+        "nested_git_repo": is_nested_git_repo,
+        "builder_workspace": builder_workspace,
         "readiness": release_result["readiness"],
         "packet_path": release_result["packet_path"],
         "remediation_rounds": fix_round,
         "lessons_captured": len(collected_lessons),
         "raw_lessons_total": total_raw,
         "retro_proposal": retro_result["proposal_path"] if retro_result else None,
+        "models": models_config,
     }
     print(json.dumps(summary, indent=2))
 finally:
