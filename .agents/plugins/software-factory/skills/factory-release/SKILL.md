@@ -1,9 +1,11 @@
 ---
 name: factory-release
 description: >-
-  Assembles Gate 2 Release Packets and executes safe branch push / PR creation
-  after explicit human approval. Use after QA and adversarial review pass for
-  a Software Factory run.
+  Use when a verified run is ready for Gate 2 packaging, assembling
+  release-packet.md, auditing git diff/status, or pushing a feature branch and
+  opening a PR after explicit human approval. Don't use for unverified code
+  (use factory-qa-gate), implementing features (use factory-orchestrator), or
+  promoting Kaizen rules (use retro-synthesizer).
 ---
 
 # Factory Release (Gate 2)

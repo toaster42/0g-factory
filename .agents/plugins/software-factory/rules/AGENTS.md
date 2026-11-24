@@ -13,6 +13,7 @@ These invariants are always active when the `software-factory` plugin is enabled
 - **Disjoint Ownership**: Every task in a parallel build wave must have non-overlapping `owned_paths`. Builders must stay within their assigned `owned_paths`.
 - **Standalone Nested Git Repos (`projects/<name>/.git`)**: When a target subproject has its own `.git` directory (gitignored by the parent workspace, e.g. `projects/GlidePad/`), run `ship_feature.py` and `swarm` builders with `workspace: "inherit"` (root Git worktrees omit gitignored repos), never switch branches or commit inside parallel waves, and run all VCS diffs, feature-branch commits, pushes, and Gate 2 PRs inside `projects/<name>` against its own remote.
 - **Stack-Agnostic Verification**: Never hardcode language commands; detect them with `factory-stack-detect` (`detect_stack.ps1`) or read `stack_profile` from `task-graph.json`.
+- **Spec & User Override Precedence**: Explicit user or Gate-1 spec directives (file paths, directory layouts, frameworks, CLI commands) always take precedence over default skill templates, boilerplate scaffolds, or heuristic stack guesses.
 - **Evidence Before Completion**: An active implementation run is not complete until tests/lint/build pass and `factory/runs/<run-id>/verification-passed.json` is written after the final edit.
 - **Bounded Fix Loops**: Automated review/QA remediation loops are capped (default 3 rounds). If blocking defects remain after the cap, write `factory/runs/<run-id>/escalation-report.md` and escalate to the user.
 

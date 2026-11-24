@@ -35,17 +35,31 @@
       "type": "string",
       "enum": ["low", "medium", "high", "critical"]
     },
+    "outcome": {
+      "type": "string",
+      "enum": ["failure", "verified_fix", "verified_procedure"],
+      "default": "failure",
+      "description": "Explicit outcome label for annotated success/failure distillation (failure, verified_fix, or verified_procedure)"
+    },
     "symptom": {
       "type": "string",
-      "description": "What failed or caused rework"
+      "description": "What failed, caused rework, or what problem the verified procedure solves"
     },
     "root_cause": {
       "type": "string",
-      "description": "Why the failure happened"
+      "description": "Why the failure happened or why the procedure works"
     },
     "recommendation": {
       "type": "string",
       "description": "Concrete preventive rule, skill step, hook check, or agent/workflow update"
+    },
+    "verified_pattern": {
+      "type": "string",
+      "description": "Exact verified command, flag sequence, or working recipe observed to succeed (for verified_fix / verified_procedure)"
+    },
+    "evidence_ref": {
+      "type": "string",
+      "description": "Command, test name, or run artifact proving the failure or verified success"
     },
     "tags": {
       "type": "array",

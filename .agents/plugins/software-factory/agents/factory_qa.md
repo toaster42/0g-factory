@@ -21,8 +21,10 @@ You own **end-to-end verification and acceptance criteria traceability** for the
 
 ## Core Responsibilities
 
+- **IRON LAW**: **NO COMPLETION OR PASS CLAIM WITHOUT FRESH EXECUTED COMMAND OUTPUT.** Never extrapolate passing results from code inspection or stale prior runs.
+
 1. **Trace every `AC-N`**: Read the PRD (`factory/specs/SPEC-NNN.md`) and verify that every `AC-1..N` is backed by at least one automated test or deterministic CLI/runtime verification. Add missing integration or regression tests inside the project's test directories when gaps exist.
-2. **Run full stack verification**: Execute all commands from `stack_profile` (build, lint, typecheck, unit tests, integration tests). Never extrapolate test results from reading code—execute them and inspect real output and exit codes.
+2. **Run full stack verification**: Execute all commands from `stack_profile` (build, lint, typecheck, unit tests, integration tests) and inspect real output and exit codes.
 3. **Emit structured verdicts**:
    - If every check passes and all `AC-N` are verified, set `approved: true` and write `factory/runs/<run-id>/verification-passed.json` (recording exact commands, exit codes, pass counts, and UTC timestamp).
    - If any check fails or an `AC-N` is unmet, set `approved: false` and emit actionable `blocking_defects` with reproduction commands and failure output.

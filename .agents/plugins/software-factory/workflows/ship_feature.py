@@ -9,11 +9,14 @@ Args:
         "inherit", or "branch".
     auto_retro_threshold (int, optional): Raw lesson count that triggers automatic
         Kaizen Promotion Proposal generation at run end (default: 5).
+    visual_qa (bool, optional): Dispatch a fresh read-only visual QA subagent in Phase 3
+        against rendered UI/document screenshots (default: False).
     architect_model (str, optional): Model tier for factory_architect (default: "pro").
     builder_model (str, optional): Model tier for parallel factory_builder tasks & Round 1 fixes (default: "flash").
     escalation_model (str, optional): Model tier for Round 2+ stubborn remediation fixes (default: "pro").
     reviewer_model (str, optional): Model tier for factory_reviewer (default: "pro").
     qa_model (str, optional): Model tier for factory_qa (default: "flash").
+    visual_qa_model (str, optional): Model tier for fresh-eye visual QA (default: "pro").
     release_model (str, optional): Model tier for factory_release_manager (default: "flash_lite").
     retro_model (str, optional): Model tier for triggered factory_process_improver (default: "pro").
 """
@@ -45,12 +48,14 @@ run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.ut
 max_fix_rounds = int(args.get("max_fix_rounds", 3))
 requested_builder_workspace = args.get("builder_workspace", "share")
 auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
+visual_qa = bool(args.get("visual_qa", False))
 
 architect_model = resolve_model("architect_model", "pro")
 builder_model = resolve_model("builder_model", "flash")
 escalation_model = resolve_model("escalation_model", "pro")
 reviewer_model = resolve_model("reviewer_model", "pro")
 qa_model = resolve_model("qa_model", "flash")
+visual_qa_model = resolve_model("visual_qa_model", "pro")
 release_model = resolve_model("release_model", "flash_lite")
 retro_model = resolve_model("retro_model", "pro")
 
@@ -60,6 +65,7 @@ models_config = {
     "fix_escalation": escalation_model,
     "reviewer": reviewer_model,
     "qa": qa_model,
+    "visual_qa": visual_qa_model,
     "release": release_model,
     "retro": retro_model,
 }
@@ -129,9 +135,12 @@ LESSON_SCHEMA = {
             "enum": ["tooling", "architecture", "testing", "security", "workflow"],
         },
         "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+        "outcome": {"type": "string", "enum": ["failure", "verified_fix", "verified_procedure"]},
         "symptom": {"type": "string"},
         "root_cause": {"type": "string"},
         "recommendation": {"type": "string"},
+        "verified_pattern": {"type": "string"},
+        "evidence_ref": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
         "project": {"type": "string"},
     },
@@ -201,6 +210,7 @@ DEFECT_SCHEMA = {
         "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"]},
         "file": {"type": "string"},
         "line": {"type": "integer"},
+        "evidence": {"type": "string"},
         "description": {"type": "string"},
         "fix_hint": {"type": "string"},
     },
@@ -214,6 +224,7 @@ VERDICT_SCHEMA = {
         "summary": {"type": "string"},
         "blocking_defects": {"type": "array", "items": DEFECT_SCHEMA},
         "advisory_notes": {"type": "array", "items": {"type": "string"}},
+        "open_questions": {"type": "array", "items": {"type": "string"}},
         "lessons": {"type": "array", "items": LESSON_SCHEMA},
     },
 }
@@ -270,6 +281,7 @@ def harvest_lessons(payload, default_role):
         lesson = dict(item)
         lesson.setdefault("id", f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}")
         lesson.setdefault("agent_role", default_role)
+        lesson.setdefault("outcome", "failure")
         lesson["run_id"] = run_id
         lesson["created_at"] = now_utc
         if lesson.get("scope") == "project" and not lesson.get("project"):
@@ -634,6 +646,7 @@ Stack Profile:
 {stack_json}
 
 Keep full memory of every defect you report across remediation turns.
+Epistemic Honesty: Every blocking defect must cite exact file, line, and observed evidence; put unverifiable questions in open_questions[]; returning 0 blocking defects is valid when code is sound.
 Set approved=true ONLY when zero critical or high blocking defects remain.
 Never edit product files. Emit structured lessons[] for recurring/systemic issues.{reviewer_nested_note}""",
         role="Reviewer (Stateful)",
@@ -666,18 +679,44 @@ Build summary:
 Run build, lint, typecheck, and full test commands from the stack profile. Add missing integration/regression tests if needed.
 Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything passes."""
 
-    verdicts = await parallel(
-        [
-            ("review", reviewer(initial_review_prompt, VERDICT_SCHEMA)),
-            ("qa", qa(initial_qa_prompt, VERDICT_SCHEMA)),
-        ],
-        lambda pair: pair[1],
-    )
+    async def run_fresh_visual_qa(round_label):
+        """Dispatch a fresh read-only subagent for visual inspection free of generator confirmation bias."""
+        return await agent(
+            f"""Perform Fresh-Eye Visual QA ({round_label}) for run {run_id} on '{target_project}' against '{spec_path}'.
+Read '.agents/plugins/software-factory/skills/factory-qa-gate/references/visual-qa-checklist.md' first.
+Instructions:
+1. Locate or render screenshots/previews for the modified UI screens or visual artifacts (never edit product source files).
+2. Inspect every rendered viewport/page fresh for blocking defects: text overflow/clipping, element overlap/collisions, broken responsive layout, or severe contrast/a11y regressions.
+3. Cite exact file/screen evidence for every blocking defect. Put unrendered/unverifiable screens in open_questions[].""",
+            schema=VERDICT_SCHEMA,
+            role=f"Fresh-Eye Visual QA ({round_label})",
+            type_name="factory_reviewer",
+            workspace="inherit",
+            model=visual_qa_model,
+        )
+
+    phase3_tasks = [
+        ("review", reviewer(initial_review_prompt, VERDICT_SCHEMA)),
+        ("qa", qa(initial_qa_prompt, VERDICT_SCHEMA)),
+    ]
+    if visual_qa:
+        phase3_tasks.append(("visual_qa", run_fresh_visual_qa("Initial")))
+
+    verdicts = await parallel(phase3_tasks, lambda pair: pair[1])
     review_verdict, qa_verdict = verdicts[0], verdicts[1]
+    visual_verdict = (
+        verdicts[2]
+        if visual_qa
+        else {"approved": True, "summary": "Visual QA disabled (visual_qa=False).", "blocking_defects": []}
+    )
     harvest_lessons(review_verdict, "factory_reviewer")
     harvest_lessons(qa_verdict, "factory_qa")
-    log(f"Initial Review approved={review_verdict['approved']} ({len(review_verdict['blocking_defects'])} blocking)")
-    log(f"Initial QA     approved={qa_verdict['approved']} ({len(qa_verdict['blocking_defects'])} blocking)")
+    if visual_qa:
+        harvest_lessons(visual_verdict, "factory_reviewer")
+    log(f"Initial Review    approved={review_verdict['approved']} ({len(review_verdict['blocking_defects'])} blocking)")
+    log(f"Initial QA        approved={qa_verdict['approved']} ({len(qa_verdict['blocking_defects'])} blocking)")
+    if visual_qa:
+        log(f"Initial Visual QA approved={visual_verdict['approved']} ({len(visual_verdict['blocking_defects'])} blocking)")
 
     # -----------------------------------------------------------------------
     # Phase 4: Bounded Autonomous Remediation Loop
@@ -685,10 +724,15 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
     phase("4. Bounded Autonomous Remediation Loop")
     fix_round = 0
 
-    while (not review_verdict["approved"] or not qa_verdict["approved"]) and fix_round < max_fix_rounds:
+    while (not review_verdict["approved"] or not qa_verdict["approved"] or not visual_verdict["approved"]) and fix_round < max_fix_rounds:
         fix_round += 1
         round_builder_model = escalation_model if fix_round >= 2 else builder_model
-        combined_defects = list(review_verdict.get("blocking_defects", [])) + list(qa_verdict.get("blocking_defects", []))
+        had_visual_defects = not visual_verdict["approved"]
+        combined_defects = (
+            list(review_verdict.get("blocking_defects", []))
+            + list(qa_verdict.get("blocking_defects", []))
+            + list(visual_verdict.get("blocking_defects", []))
+        )
         log(f"Remediation Round {fix_round}/{max_fix_rounds} (model={round_builder_model}): {len(combined_defects)} blocking defect(s)")
 
         by_file = {}
@@ -734,29 +778,36 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             harvest_lessons(fr, "factory_builder")
 
         recheck_payload = json.dumps(fix_results, indent=2)
-        verdicts = await parallel(
-            [
-                (
-                    "review",
-                    reviewer(
-                        f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-verify all previously reported defects and check for regressions.",
-                        VERDICT_SCHEMA,
-                    ),
+        recheck_tasks = [
+            (
+                "review",
+                reviewer(
+                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-verify all previously reported defects and check for regressions.",
+                    VERDICT_SCHEMA,
                 ),
-                (
-                    "qa",
-                    qa(
-                        f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-run the full verification suite and update 'factory/runs/{run_id}/verification-passed.json' if all checks pass.",
-                        VERDICT_SCHEMA,
-                    ),
+            ),
+            (
+                "qa",
+                qa(
+                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-run the full verification suite and update 'factory/runs/{run_id}/verification-passed.json' if all checks pass.",
+                    VERDICT_SCHEMA,
                 ),
-            ],
-            lambda pair: pair[1],
-        )
+            ),
+        ]
+        if visual_qa and had_visual_defects:
+            recheck_tasks.append(("visual_qa", run_fresh_visual_qa(f"Round {fix_round}")))
+
+        verdicts = await parallel(recheck_tasks, lambda pair: pair[1])
         review_verdict, qa_verdict = verdicts[0], verdicts[1]
+        if visual_qa and had_visual_defects:
+            visual_verdict = verdicts[2]
+            harvest_lessons(visual_verdict, "factory_reviewer")
         harvest_lessons(review_verdict, "factory_reviewer")
         harvest_lessons(qa_verdict, "factory_qa")
-        log(f"Round {fix_round} Review approved={review_verdict['approved']} | QA approved={qa_verdict['approved']}")
+        log(
+            f"Round {fix_round} Review approved={review_verdict['approved']} | "
+            f"QA approved={qa_verdict['approved']} | Visual QA approved={visual_verdict['approved']}"
+        )
 
     del reviewer
     del qa
@@ -768,7 +819,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
 
     # Pre-flush so factory_release_manager can link to the captured lessons file
     pre_flush_path = flush_lessons()
-    all_approved = bool(review_verdict["approved"] and qa_verdict["approved"])
+    all_approved = bool(review_verdict["approved"] and qa_verdict["approved"] and visual_verdict["approved"])
 
     release_vcs_note = ""
     if is_nested_git_repo:
@@ -787,6 +838,7 @@ All Approved: {all_approved}
 Remediation Rounds Used: {fix_round}/{max_fix_rounds}
 Review Verdict: {json.dumps(review_verdict, indent=2)}
 QA Verdict: {json.dumps(qa_verdict, indent=2)}
+Visual QA Verdict: {json.dumps(visual_verdict, indent=2)}
 Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_path else 'None'}
 
 Instructions:

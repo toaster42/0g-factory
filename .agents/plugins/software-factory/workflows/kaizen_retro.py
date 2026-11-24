@@ -146,12 +146,20 @@ else:
 
     PROPOSAL_SCHEMA = {
         "type": "object",
-        "required": ["proposal_path", "qualifying_count", "archive_count", "rules_budget_status", "summary"],
+        "required": [
+            "proposal_path",
+            "qualifying_count",
+            "archive_count",
+            "rules_budget_status",
+            "skill_lint_status",
+            "summary",
+        ],
         "properties": {
             "proposal_path": {"type": "string"},
             "qualifying_count": {"type": "integer"},
             "archive_count": {"type": "integer"},
             "rules_budget_status": {"type": "string", "enum": ["PASS", "FAIL", "DEMOTED_TO_SKILL"]},
+            "skill_lint_status": {"type": "string", "enum": ["PASS", "WARN", "FAIL"]},
             "summary": {"type": "string"},
         },
     }
@@ -171,6 +179,8 @@ else:
 Promotion Thresholds (STRICT):
 - Promote ONLY patterns seen >= {min_occurrences} times across lessons, OR seen 1x with severity == 'critical'.
 - Put all other single low/medium/high one-off lessons into archive_candidates.
+- Annotated Success/Failure Distillation: Preserve each lesson's 'outcome' ('failure' vs 'verified_fix' / 'verified_procedure'). Pair failures with verified winning commands/patterns (targeting ~3:2 success-to-failure evidence where available) and clearly flag any recommendation lacking verified evidence.
+- Procedural Anchoring & Anti-Blank-Page Rule: Distill skill changes into compact ordered commands, flags, pitfall warnings, and validation checks — never verbose factual essays or speculative ungrounded skills.
 
 Primitive Routing Rules:
 - Hard invariant / short 'never do X' -> export_target='rules_agents_md' (project AGENTS.md for project scope; .agents/plugins/software-factory/rules/AGENTS.md for process scope)
@@ -200,7 +210,9 @@ Lessons in this bucket:
 Strict Constraints:
 - Do NOT edit .agents/plugins/software-factory/ or any AGENTS.md file directly.
 - Run '.agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1' to get real current byte/token counts for every AGENTS.md.
+- Run '.agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.ps1' to verify current skill token budgets, routing metadata, links, and catalog size; record skill_lint_status.
 - If any proposed AGENTS.md edit would exceed 24,000 bytes or push aggregate rules tokens over 20,000, demote that change to a Skill and set rules_budget_status='DEMOTED_TO_SKILL'.
+- Enforce procedural anchoring (ordered steps, exact verified commands/flags, pitfall warnings, validation checks) and Anti-Blank-Page discipline (every skill diff must cite supporting lesson IDs from real runs).
 - Read the actual target files before drafting exact unified diffs so every diff applies cleanly.
 - Follow 'factory/templates/promotion-proposal.template.md' and set Status to 'pending_review'.
 

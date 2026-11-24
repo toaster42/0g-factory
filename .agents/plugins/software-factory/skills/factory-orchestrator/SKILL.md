@@ -1,25 +1,31 @@
 ---
 name: factory-orchestrator
 description: >-
-  Master execution skill for the Software Factory. Selects the right Antigravity
-  orchestration engine (run_workflow DAG, collaborative swarm, or direct subagent),
-  manages factory/runs/<run-id>/ state, and delivers a verified Gate 2 Release Packet.
-  Use after Gate 1 spec approval or when triaging a bug or codebase audit.
+  Use when executing an approved SPEC-NNN, building a feature, triaging and
+  fixing a bug or crash, or running a codebase audit via run_workflow, swarm,
+  or a fast-path subagent. Manages factory/runs/<run-id>/ state through
+  verification. Don't use for drafting unapproved specs (use factory-intake),
+  pushing/opening PRs (use factory-release), or mining lessons (use retro-synthesizer).
 ---
 
 # Factory Orchestrator
 
 Drive an approved specification or maintenance request through the autonomous production floor safely and deterministically.
 
-## 1. Choose the Orchestration Engine
+## 1. Choose the Orchestration Engine (Right-Sizing Gate)
+
+Avoid paying multi-agent orchestration overhead when a focused single-agent pass suffices (~50% lower token/latency cost on small linear tasks).
 
 | Work Shape | Engine | Entry Point |
 | :--- | :--- | :--- |
-| Approved feature/product spec (`SPEC-NNN`) | **`run_workflow`** | `.agents/plugins/software-factory/workflows/ship_feature.py` |
-| Bug report needing repro → regression test → fix | **`run_workflow`** | `.agents/plugins/software-factory/workflows/bug_triage_and_fix.py` |
-| Read-only multi-module codebase audit | **`run_workflow`** | `.agents/plugins/software-factory/workflows/quality_audit.py` |
+| Small, single-module approved spec (`≤3` files, 1 wave, no parallel split) | **SAS Fast Path** | Single `factory_builder` + `factory_qa` / `factory_reviewer` pass (still enforcing Gate 1, `verification-passed.json`, and Gate 2) |
+| Multi-module / multi-wave approved spec (`SPEC-NNN`, `≥2` waves) | **`run_workflow` (MAS)** | `.agents/plugins/software-factory/workflows/ship_feature.py` (pass `visual_qa: true` for UI/visual specs) |
+| Bug report needing repro → failing test → minimal fix | **`run_workflow`** | `.agents/plugins/software-factory/workflows/bug_triage_and_fix.py` |
+| Read-only multi-module codebase audit | **`run_workflow`** | `.agents/plugins/software-factory/workflows/quality_audit.py` (`build_context_dossier="auto"` skips dossier overhead on small/known repos `<3` modules) |
 | Exploratory, cross-cutting, or visual UI co-design | **`swarm`** | Follow [references/swarm-playbook.md](./references/swarm-playbook.md) and load `swarm_pane` |
 | Single focused task or research lookup | **`invoke_subagent`** | Invoke one specialized agent (`factory_architect`, `factory_reviewer`, etc.) |
+
+> **Override Escape Hatch**: Explicit user or Gate-1 spec directives (file paths, stack commands, architectural choices) always override default templates or heuristics.
 
 ## 2. Pre-Flight Checklist (Mandatory Before Coding)
 

@@ -22,6 +22,11 @@ Criteria: pattern seen **>= 2 times** across lessons, OR **1x with `severity == 
 
 - **Estimated Aggregate Rules Tokens (Proposed)**: `<X> / 20,000` (`PASS` / `DEMOTE TO SKILL`)
 
+### Skill Lint & Eval Verification (`validate_skills.ps1` / `eval_skills.py`)
+- **Skill Packaging Linter**: `<PASS / WARN / FAIL>` (`<N>` skills, `<W>` warnings, `<V>` violations)
+- **Trigger / Paired Eval Evidence** *(required when modifying skill triggers or procedures)*: `<Trigger precision/recall & paired delta summary, or N/A if no skill modified>`
+- **Prune / Rollback Criteria**: `<Condition under which this promotion should be reverted or pruned if 0%-load or zero-lift>`
+
 ## 3. Proposed Diffs
 
 ### Change 1 — `<Target File Path>` (`P-01`)

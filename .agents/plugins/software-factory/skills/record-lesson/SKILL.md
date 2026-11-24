@@ -1,10 +1,11 @@
 ---
 name: record-lesson
 description: >-
-  Records a conflict-free, schema-validated lesson learned into factory/lessons/raw/
-  whenever a worker or interactive agent hits a non-obvious failure, retry loop,
-  OS/tooling constraint, or architectural pitfall. Use in Swarm or interactive runs
-  (run_workflow workers emit lessons via their structured finish.lessons[] field).
+  Use when a Swarm worker or interactive session hits a non-obvious failure,
+  retry loop, OS/tooling quirk, or discovers a verified working fix or procedure
+  worth capturing in factory/lessons/raw/. Don't use inside run_workflow workers
+  (emit via finish.lessons[]), for trivial typos, or for mining/promoting
+  proposals (use retro-synthesizer).
 ---
 
 # Record Kaizen Lesson (Conflict-Free Capture)
@@ -13,7 +14,8 @@ Capture high-signal lessons into `factory/lessons/raw/` as individual timestampe
 
 ## When to Record (and When Not To)
 
-- **Record**: Non-obvious tool/OS constraints, multi-attempt retry loops, flaky test root causes, missing spec contracts, security/review findings that could recur, or workflow friction.
+- **Record (`-Outcome failure`)**: Non-obvious tool/OS constraints, multi-attempt retry loops, flaky test root causes, missing spec contracts, or recurring security/review defects.
+- **Record (`-Outcome verified_fix` or `verified_procedure`)**: Winning command sequences, flags, or fixes *proven* to resolve a tricky failure — pairing annotated successes with failures (~3:2 mix) dramatically improves Kaizen skill distillation. Include `-VerifiedPattern` and `-EvidenceRef`.
 - **Skip**: Typos, trivial syntax mistakes, or transient network hiccups with no preventive action.
 - **Ad-hoc personal preferences**: For quick one-off user style preferences in a single session, Antigravity's built-in `/learn` slash command also complements this ledger.
 
@@ -24,16 +26,19 @@ Capture high-signal lessons into `factory/lessons/raw/` as individual timestampe
 
 ## Steps
 
-1. Run [scripts/append_lesson.ps1](./scripts/append_lesson.ps1) with all required fields:
+1. Run [scripts/append_lesson.ps1](./scripts/append_lesson.ps1) with all required fields (plus `-Outcome`, `-VerifiedPattern`, and `-EvidenceRef` whenever recording a proven fix/procedure):
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/plugins/software-factory/skills/record-lesson/scripts/append_lesson.ps1" `
      -AgentRole "factory_builder" `
      -Scope "process" `
      -Category "tooling" `
      -Severity "high" `
+     -Outcome "verified_fix" `
      -Symptom "Hook script failed when invoked by cmd /c on Windows" `
      -RootCause "Windows Store python3 alias returned Access is denied in sandbox" `
      -Recommendation "Use PowerShell (.ps1) handlers for Windows hooks.json commands" `
+     -VerifiedPattern "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/pre_tool_safety.ps1" `
+     -EvidenceRef "Pester hook harness exit 0" `
      -Tags "windows,hooks,powershell" `
      -RunId "RUN-20261123-001"
    ```

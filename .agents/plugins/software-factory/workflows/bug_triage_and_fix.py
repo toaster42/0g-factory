@@ -72,9 +72,12 @@ LESSON_SCHEMA = {
         "scope": {"type": "string", "enum": ["project", "process"]},
         "category": {"type": "string", "enum": ["tooling", "architecture", "testing", "security", "workflow"]},
         "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+        "outcome": {"type": "string", "enum": ["failure", "verified_fix", "verified_procedure"]},
         "symptom": {"type": "string"},
         "root_cause": {"type": "string"},
         "recommendation": {"type": "string"},
+        "verified_pattern": {"type": "string"},
+        "evidence_ref": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
         "project": {"type": "string"},
     },
@@ -86,6 +89,7 @@ DIAGNOSIS_SCHEMA = {
     "properties": {
         "reproduced": {"type": "boolean"},
         "repro_command": {"type": "string"},
+        "observed_failure_output": {"type": "string"},
         "root_cause": {"type": "string"},
         "affected_files": {"type": "array", "items": {"type": "string"}},
         "stack_profile": {"type": "object"},
@@ -96,10 +100,18 @@ DIAGNOSIS_SCHEMA = {
 
 FIX_SCHEMA = {
     "type": "object",
-    "required": ["changed_files", "regression_test_added", "verification_summary"],
+    "required": [
+        "changed_files",
+        "regression_test_added",
+        "pre_fix_test_failed",
+        "post_fix_test_passed",
+        "verification_summary",
+    ],
     "properties": {
         "changed_files": {"type": "array", "items": {"type": "string"}},
         "regression_test_added": {"type": "string"},
+        "pre_fix_test_failed": {"type": "boolean"},
+        "post_fix_test_passed": {"type": "boolean"},
         "verification_summary": {"type": "string"},
         "lessons": {"type": "array", "items": LESSON_SCHEMA},
     },
@@ -112,6 +124,7 @@ VERDICT_SCHEMA = {
         "approved": {"type": "boolean"},
         "summary": {"type": "string"},
         "blocking_defects": {"type": "array", "items": {"type": "object"}},
+        "open_questions": {"type": "array", "items": {"type": "string"}},
         "lessons": {"type": "array", "items": LESSON_SCHEMA},
     },
 }
@@ -146,6 +159,7 @@ def harvest_lessons(payload, default_role):
         lesson = dict(item)
         lesson.setdefault("id", f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}")
         lesson.setdefault("agent_role", default_role)
+        lesson.setdefault("outcome", "failure")
         lesson["run_id"] = run_id
         lesson["created_at"] = now_utc
         if lesson.get("scope") == "project" and not lesson.get("project"):
@@ -200,12 +214,13 @@ try:
     log(f"Model routing: {json.dumps(models_config)}")
     diagnosis = await agent(
         f"""Investigate and reproduce the reported bug in '{target_project}'.
+IRON LAW: NO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST. Do not edit production code in Phase 1.
 Bug report:
 {bug_description}
 
 Steps:
 1. Run stack detection via '.agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1 -TargetPath "{target_project}"'.
-2. Reproduce the bug deterministically, isolate the root cause, and identify the exact affected files.
+2. Reproduce the bug deterministically, quote the exact observed_failure_output, isolate the root cause, and identify the exact affected files.
 3. Propose a minimal, safe fix plan and regression test strategy.
 4. Emit lessons[] if the bug stems from a systemic or non-obvious pitfall.""",
         schema=DIAGNOSIS_SCHEMA,
@@ -221,14 +236,15 @@ Steps:
     phase("2. Regression Test & Minimal Fix")
     fix_result = await agent(
         f"""Fix the diagnosed bug in '{target_project}' for run '{run_id}'.
+IRON LAW: NO PRODUCTION CODE FIX WITHOUT AN OBSERVED FAILING REGRESSION TEST FIRST.
 Diagnosis:
 {json.dumps(diagnosis, indent=2)}
 
 Requirements:
-1. Add a regression test that fails before the fix and passes after.
+1. Add the regression test FIRST, execute it, and observe it FAIL before editing production code (set pre_fix_test_failed=true only if observed).
 2. Apply the minimal clean fix within affected files.
-3. Run the stack build/lint/test commands and report verification results.
-4. Emit structured lessons[] describing the root cause and how to prevent recurrence.""",
+3. Re-run the regression test (set post_fix_test_passed=true only if observed) and run the stack build/lint/test commands.
+4. Emit structured lessons[] describing the root cause and verified fix pattern.""",
         schema=FIX_SCHEMA,
         role="Builder: Bug Fix",
         type_name="factory_builder",
@@ -236,6 +252,8 @@ Requirements:
         model=builder_model,
     )
     harvest_lessons(fix_result, "factory_builder")
+    if not fix_result.get("pre_fix_test_failed"):
+        log("[WARN] Builder reported pre_fix_test_failed=false; QA should verify the regression test genuinely catches the bug.")
 
     # Phase 3: Parallel Review & Full Suite QA (+ Bounded Fix Loop)
     phase("3. Review & Full Suite QA")
