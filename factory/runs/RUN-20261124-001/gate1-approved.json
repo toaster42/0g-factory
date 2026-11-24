@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261124-001",
+  "specPath": "factory/specs/SPEC-001-md-link-doctor.md",
+  "targetProject": "projects/md-link-doctor",
+  "approvedAtUtc": "2026-11-24T01:03:07Z",
+  "approvedBy": "user",
+  "specSha256": "be0aa47c7aea759473d003baa87dd9164f921ef5e2465c24cad6ca56372622ba"
+}

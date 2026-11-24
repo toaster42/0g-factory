@@ -61,10 +61,18 @@ try {
     $targetPath = if ($payload.toolCall) { Get-TargetFilePath -ArgsObj $payload.toolCall.args } else { "" }
     $editedProject = $false
     if (($fileEditTools -contains $toolName) -and (-not [string]::IsNullOrWhiteSpace($targetPath))) {
-        $editedLower = $targetPath.ToLowerInvariant()
-        $projectsPrefix = (Join-Path $ws "projects").ToLowerInvariant()
-        if ($editedLower.StartsWith($projectsPrefix + "\") -or ($editedLower -eq $projectsPrefix) -or ($editedLower -match '(^|\\)projects\\')) {
-            $editedProject = $true
+        $normalizedTarget = $targetPath.Replace('/', '\').Trim()
+        $editedLower = $normalizedTarget.ToLowerInvariant()
+        $projectsPrefix = (Join-Path $ws "projects").Replace('/', '\').TrimEnd('\').ToLowerInvariant()
+        if ([System.IO.Path]::IsPathRooted($normalizedTarget)) {
+            if ($editedLower.StartsWith($projectsPrefix + "\") -or ($editedLower -eq $projectsPrefix)) {
+                $editedProject = $true
+            }
+        } else {
+            $relLower = $editedLower.TrimStart('.', '\')
+            if ($relLower.StartsWith("projects\") -or ($relLower -eq "projects")) {
+                $editedProject = $true
+            }
         }
     }
 

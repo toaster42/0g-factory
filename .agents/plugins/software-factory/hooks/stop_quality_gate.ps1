@@ -88,7 +88,32 @@ try {
         $lastEditFile = Join-Path $runFolder ".last_edit_utc"
         $receiptFile = Join-Path $runFolder "verification-passed.json"
 
-        if (Test-Path -LiteralPath $lastEditFile) {
+        # Allow a coordinator conversation to yield cleanly while a background run_workflow it launched is executing
+        $waitingOnWorkflow = $false
+        $auditFile = Join-Path $runsDir "audit.jsonl"
+        if (Test-Path -LiteralPath $auditFile) {
+            $convEntries = @(Get-Content -LiteralPath $auditFile -ErrorAction SilentlyContinue | Where-Object {
+                $_ -match ([regex]::Escape("`"conversationId`":`"$convId`""))
+            })
+            $lastWorkflowIdx = -1
+            $lastProjectEditIdx = -1
+            for ($i = 0; $i -lt $convEntries.Count; $i++) {
+                if ($convEntries[$i] -match '"tool"\s*:\s*"run_workflow"') {
+                    $lastWorkflowIdx = $i
+                }
+                if ($convEntries[$i] -match '"editedProject"\s*:\s*true') {
+                    $lastProjectEditIdx = $i
+                }
+            }
+            if ($lastWorkflowIdx -ge 0 -and $lastWorkflowIdx -gt $lastProjectEditIdx) {
+                $waitingOnWorkflow = $true
+            }
+        }
+        if ((-not $waitingOnWorkflow) -and (Test-Path -LiteralPath (Join-Path $runFolder "task-graph.json")) -and ($active -and $active.updatedAtUtc)) {
+            $waitingOnWorkflow = $true
+        }
+
+        if ((-not $waitingOnWorkflow) -and (Test-Path -LiteralPath $lastEditFile)) {
             if (-not (Test-Path -LiteralPath $receiptFile)) {
                 Emit-StopDecision -Decision "continue" -Reason "Factory Stop Gate: Code under projects/ was modified during active run '$activeRunId', but factory/runs/$activeRunId/verification-passed.json does not exist. Run stack verification commands and record verification-passed.json before concluding."
             }
