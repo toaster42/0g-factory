@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FactoryLesson",
+  "type": "object",
+  "required": [
+    "id",
+    "agent_role",
+    "scope",
+    "category",
+    "severity",
+    "symptom",
+    "root_cause",
+    "recommendation",
+    "tags"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique identifier, e.g. L-20261123-001"
+    },
+    "agent_role": {
+      "type": "string",
+      "description": "Agent role that observed the issue, e.g. factory_builder"
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["project", "process"],
+      "description": "project = specific target repo under projects/; process = factory-wide plugin/workflow"
+    },
+    "category": {
+      "type": "string",
+      "enum": ["tooling", "architecture", "testing", "security", "workflow"]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "critical"]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": ["failure", "verified_fix", "verified_procedure"],
+      "default": "failure",
+      "description": "Explicit outcome label for annotated success/failure distillation (failure, verified_fix, or verified_procedure)"
+    },
+    "symptom": {
+      "type": "string",
+      "description": "What failed, caused rework, or what problem the verified procedure solves"
+    },
+    "root_cause": {
+      "type": "string",
+      "description": "Why the failure happened or why the procedure works"
+    },
+    "recommendation": {
+      "type": "string",
+      "description": "Concrete preventive rule, skill step, hook check, or agent/workflow update"
+    },
+    "verified_pattern": {
+      "type": "string",
+      "description": "Exact verified command, flag sequence, or working recipe observed to succeed (for verified_fix / verified_procedure)"
+    },
+    "evidence_ref": {
+      "type": "string",
+      "description": "Command, test name, or run artifact proving the failure or verified success"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "project": {
+      "type": "string",
+      "description": "Target project path when scope == project"
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Originating factory run ID"
+    },
+    "created_at": {
+      "type": "string",
+      "description": "ISO-8601 UTC timestamp"
+    }
+  }
+}

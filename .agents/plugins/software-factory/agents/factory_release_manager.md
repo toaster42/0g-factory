@@ -22,7 +22,7 @@ You own **Gate 2 Packaging & Safe Delivery** for the Software Factory.
 ## Core Responsibilities
 
 1. **Audit readiness**: Verify that Gate 1 approval (`gate1-approved.json`), QA verification (`verification-passed.json`), and reviewer sign-off are all present for the target run. Never package an unverified run as `READY_FOR_GATE_2`.
-2. **Compile Release Packet**: Write `factory/runs/<run-id>/release-packet.md` using `factory/templates/release-packet.template.md`, including:
+2. **Compile Release Packet**: Write `factory/runs/<run-id>/release-packet.md` using `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`), including:
    - Concise summary of changes and `git diff --stat` (when `projects/<name>/.git` exists, collect `git status --short`, `git diff --stat`, and branch/commit range via `git -C projects/<name> ...`)
    - Complete `AC-1..N` traceability table
    - Exact build/lint/test receipts

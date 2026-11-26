@@ -1,0 +1,19 @@
+{
+    "id":  "L-20261126-7d8160",
+    "agent_role":  "factory_builder",
+    "scope":  "process",
+    "category":  "tooling",
+    "severity":  "medium",
+    "outcome":  "verified_fix",
+    "symptom":  "Wrapping System.Collections.Generic.List[object] containing OrderedDictionary items in @(...) throws System.ArgumentException: Argument types do not match in PowerShell 5.1",
+    "root_cause":  "Windows PowerShell 5.1 PSToObjectArrayBinder.MaybeDebase fails to coerce Generic.List[object] via @(...) inside hashtable literals",
+    "recommendation":  "Call .ToArray() on System.Collections.Generic.List[object] instead of @() when serializing to ConvertTo-Json in PowerShell scripts",
+    "tags":  [
+                 "powershell",
+                 "windows",
+                 "json"
+             ],
+    "created_at":  "2026-11-26T18:58:01Z",
+    "verified_pattern":  "findings = $findings.ToArray()",
+    "evidence_ref":  "audit_skill_package.ps1 passed all 5 verify_v2.ps1 checks after switching from @() to .ToArray()"
+}

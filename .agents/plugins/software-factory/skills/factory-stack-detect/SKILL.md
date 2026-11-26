@@ -14,9 +14,9 @@ Detect the exact toolchain and verification commands for a target directory with
 
 ## Steps
 
-1. Run the stack detector script:
+1. Run the stack detector script ([scripts/detect_stack.ps1](./scripts/detect_stack.ps1)) against `<target_project>` (`"."` for a standalone repo, or `"projects/<name>"`):
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "projects/<name>"
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "."
    ```
 2. Inspect the JSON output (`detected`, `languages`, `packageManager`, `commands`, `detectedManifests`).
 3. If `detected` is `false` (greenfield project), record the planned stack profile in the Technical Spec before Wave 1 scaffolding.

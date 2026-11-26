@@ -12,4 +12,17 @@ Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software
   - `Stop`: Prevents premature stopping before verification receipts are current, and triggers a one-shot Kaizen capture reminder after repeated failures.
 - **Custom Agents** (`agents/*.md`): `factory_pm`, `factory_architect`, `factory_builder`, `factory_reviewer`, `factory_qa`, `factory_release_manager`, `factory_process_improver`.
 - **Skills** (`skills/*/SKILL.md`): `factory-intake`, `factory-stack-detect`, `factory-orchestrator`, `factory-qa-gate`, `factory-release`, `record-lesson`, `retro-synthesizer` (plus deterministic helpers `detect_stack.ps1`, `append_lesson.ps1`, `check_rules_budget.ps1`, `validate_skills.ps1`, `audit_skill_package.ps1`).
-- **Dynamic Workflows** (`workflows/*.py`): `ship_feature.py`, `bug_triage_and_fix.py`, `quality_audit.py`, `kaizen_retro.py`, `eval_skills.py`.
+- **Templates & Evals** (`templates/`, `evals/`): Bundled PRD/tech-spec/release/proposal templates, JSON schemas, and the 140-query `trigger-suite.json` so the plugin works standalone when installed globally in any workspace.
+- **Dynamic Workflows** (`workflows/*.py`): `ship_feature.py`, `bug_triage_and_fix.py`, `quality_audit.py`, `kaizen_retro.py`, `eval_skills.py` (auto-resolve `<plugin-root>` and support both single-repo `"."` and monorepo `projects/<name>` workspaces).
+
+## Global Installation
+
+```powershell
+# Windows (PowerShell) — installs standalone into ~/.gemini/config/plugins/software-factory/
+.\scripts\install-plugin.ps1
+```
+
+```bash
+# macOS / Linux
+./scripts/install-plugin.sh
+```

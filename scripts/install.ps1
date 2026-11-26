@@ -260,7 +260,13 @@ factory/runs/audit.jsonl
 
     "GlobalLink" {
         $pluginsJsonPath = Join-Path $ConfigDir "plugins.json"
-        $normalizedParent = $SourcePluginsParent.Replace('\', '/')
+        $absParent = $SourcePluginsParent.Replace('\', '/').TrimEnd('/')
+        $normHome = $HOME.Replace('\', '/').TrimEnd('/')
+        $normalizedParent = if ($absParent.StartsWith($normHome + "/", [System.StringComparison]::OrdinalIgnoreCase)) {
+            "~/" + $absParent.Substring($normHome.Length + 1)
+        } else {
+            $absParent
+        }
 
         $configObj = [ordered]@{}
         if (Test-Path -LiteralPath $pluginsJsonPath) {

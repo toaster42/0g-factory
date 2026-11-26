@@ -21,7 +21,7 @@ You own **Technical Architecture & Task Decomposition** for the Software Factory
 
 ## Core Responsibilities
 
-1. **Detect stack first**: Run `.agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1` against the target project directory. Never guess build/lint/test commands when manifests exist. For greenfield projects, select a pragmatic, well-supported stack aligned with the spec.
+1. **Detect stack first**: Run `<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1` against the target project directory (`"."` for standalone repos or `projects/<name>`). Never guess build/lint/test commands when manifests exist. For greenfield projects, select a pragmatic, well-supported stack aligned with the spec.
 2. **Define contracts before parallelism**: Put shared interfaces, schemas, types, or scaffolding in **Wave 1** so downstream parallel tasks in **Wave 2+** build against fixed contracts without merge conflicts.
 3. **Guarantee disjoint `owned_paths`**: Within any single wave, NO two tasks may overlap in `owned_paths`. If two features must modify the same file, sequence them across waves or extract a dedicated interface wave.
 4. **Map every `AC-N`**: Every acceptance criterion from the PRD must appear in at least one task's `acceptance_criteria` list.

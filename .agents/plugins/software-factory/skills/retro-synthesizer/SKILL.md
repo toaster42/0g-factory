@@ -14,15 +14,15 @@ Synthesize raw worker lessons into safe, budget-checked, human-gated upgrades to
 
 ## Hard Guardrail: No Silent Self-Modification
 
-- Never edit `.agents/plugins/software-factory/` or any `AGENTS.md` file during synthesis.
+- Never edit `<plugin-root>/` or any `AGENTS.md` file during synthesis.
 - Always write proposed changes to `factory/proposals/retro-<id>.md` first and wait for explicit human approval before applying them.
 
 ## Steps
 
 ### Stage 2: Mine & Propose
 
-1. **Run the workflow (preferred)** or inspect `factory/lessons/raw/` directly with `factory_process_improver`:
-   - Invoke `run_workflow` with `ScriptPath` = `.agents/plugins/software-factory/workflows/kaizen_retro.py`.
+1. **Run the workflow (preferred)** or inspect `factory/lessons/raw/` (plus `~/.gemini/config/plugin-data/software-factory/lessons/raw/` if present) directly with `factory_process_improver`:
+   - Invoke `run_workflow` with `ScriptPath` = `<plugin-root>/workflows/kaizen_retro.py`.
    - Default model routing uses `cluster_model="flash"` for parallel scope clustering and `proposal_model="pro"` for final diff authoring and rules-budget verification (both overridable via `Args`).
 2. **Cluster & apply thresholds (annotated success + failure distillation)**:
    - Keep `scope: "project"` isolated per project and separate from `scope: "process"`.
@@ -32,13 +32,13 @@ Synthesize raw worker lessons into safe, budget-checked, human-gated upgrades to
    - Mark single low/medium one-offs for archival (`factory/lessons/archive/`).
 3. **Route each pattern using [references/routing-matrix.md](./references/routing-matrix.md)**:
    - Avoid stuffing multi-step playbooks into `AGENTS.md`; use Skills for procedures and Hooks for deterministic checks.
-4. **Verify rules & skill budgets**:
+4. **Verify rules & skill budgets** ([scripts/check_rules_budget.ps1](./scripts/check_rules_budget.ps1) and [scripts/validate_skills.ps1](./scripts/validate_skills.ps1)):
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1"
-   powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.ps1"
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/retro-synthesizer/scripts/check_rules_budget.ps1"
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/retro-synthesizer/scripts/validate_skills.ps1"
    ```
-   Include both reports in the proposal. If any proposed rule edit pushes a file over 24,000 bytes or crowds the 20,000-token rules budget, demote that change to a Skill. If a skill edit changes routing triggers or procedures, plan/run `workflows/eval_skills.py` to verify positive lift and zero sibling collision.
-5. **Write Proposal**: Save `factory/proposals/retro-<YYYYMMDD-HHMMSS>.md` using `factory/templates/promotion-proposal.template.md` and present a clickable link to the user for **Retro Gate approval**.
+   Include both reports in the proposal. If any proposed rule edit pushes a file over 24,000 bytes or crowds the 20,000-token rules budget, demote that change to a Skill. If a skill edit changes routing triggers or procedures, plan/run `<plugin-root>/workflows/eval_skills.py` to verify positive lift and zero sibling collision.
+5. **Write Proposal**: Save `factory/proposals/retro-<YYYYMMDD-HHMMSS>.md` using `factory/templates/promotion-proposal.template.md` (or `<plugin-root>/templates/promotion-proposal.template.md`) and present a clickable link to the user for **Retro Gate approval**.
 
 ### Stage 3: Apply & Archive (Only After Explicit Human Approval)
 

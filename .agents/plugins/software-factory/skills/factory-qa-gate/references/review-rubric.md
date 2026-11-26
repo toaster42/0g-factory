@@ -18,7 +18,7 @@
 ## Skill & Plugin Cross-Modal Supply-Chain Check
 
 Whenever reviewing or adopting a `SKILL.md`, plugin, or bundled helper script:
-1. Run `powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.ps1" -TargetPath "<dir>"` (add `-RequireLicense` for third-party skills).
+1. Run `powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-qa-gate/scripts/audit_skill_package.ps1" -TargetPath "<dir>"` (add `-RequireLicense` for third-party skills).
 2. Inspect prose (`SKILL.md` / `references/`) AND executable code (`scripts/`) **jointly** — cross-modal instructions that coax secret reads or registry overrides often look benign when scanned in isolation.
 3. Reject packages containing `.pyc`/`.pyo` bytecode, opaque binaries, hidden scripts inside archives (`.zip`/`.docx`), or excessive blank-line padding.
 4. Verify explicit open-source `LICENSE` and pin third-party skill sources to immutable commit SHAs rather than floating `main` branches.
