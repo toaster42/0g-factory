@@ -104,6 +104,13 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($targetPath)) {
             $normalizedTarget = $targetPath.ToLowerInvariant()
             $normalizedWs = $ws.Replace('/', '\').TrimEnd('\').ToLowerInvariant()
+            $resolvedPluginRoot = if ($env:PLUGIN_ROOT -and (Test-Path -LiteralPath $env:PLUGIN_ROOT)) {
+                (Resolve-Path -LiteralPath $env:PLUGIN_ROOT).Path
+            } else {
+                (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+            }
+            $globalPluginRoot = $resolvedPluginRoot.Replace('/', '\').TrimEnd('\').ToLowerInvariant()
+            $wsPluginRoot = (Join-Path $ws ".agents\plugins\software-factory").ToLowerInvariant()
             $activeRunFile = Join-Path $ws "factory\runs\.active_run"
 
             if (Test-Path -LiteralPath $activeRunFile) {
@@ -116,10 +123,14 @@ try {
                 }
 
                 if ($activeStatus -eq "implementing" -or $activeStatus -eq "verifying") {
-                    $pluginRoot = (Join-Path $ws ".agents\plugins\software-factory").ToLowerInvariant()
                     $rootAgents = (Join-Path $ws "AGENTS.md").ToLowerInvariant()
 
-                    $isPluginEdit = $normalizedTarget.StartsWith($pluginRoot) -or ($normalizedTarget -match '\\\.agents\\plugins\\software-factory(\\|$)')
+                    $isPluginEdit = (
+                        $normalizedTarget.StartsWith($wsPluginRoot + "\") -or ($normalizedTarget -eq $wsPluginRoot) -or
+                        $normalizedTarget.StartsWith($globalPluginRoot + "\") -or ($normalizedTarget -eq $globalPluginRoot) -or
+                        ($normalizedTarget -match '\\\.agents\\plugins\\software-factory(\\|$)') -or
+                        ($normalizedTarget -match '\\\.gemini\\config\\plugins\\software-factory(\\|$)')
+                    )
                     $isRootRuleEdit = ($normalizedTarget -eq $rootAgents) -or ($normalizedTarget -eq "agents.md")
 
                     if ($isPluginEdit -or $isRootRuleEdit) {
@@ -128,9 +139,13 @@ try {
                 }
             }
 
-            # Supply-chain guard: require explicit approval before writing binary/bytecode artifacts into .agents/
-            if (($normalizedTarget -match '(^|\\)\.agents\\') -and ($normalizedTarget -match '\.(pyc|pyo|exe|dll|so|dylib|wasm)$')) {
-                Emit-Decision -Decision "force_ask" -Reason "Factory Supply-Chain Gate: Writing binary or compiled bytecode artifacts into .agents/ requires explicit human confirmation."
+            # Supply-chain guard: require explicit approval before writing binary/bytecode artifacts into .agents/ or plugin dir
+            $targetsPluginOrAgents = (
+                ($normalizedTarget -match '(^|\\)\.agents\\') -or
+                $normalizedTarget.StartsWith($globalPluginRoot + "\")
+            )
+            if ($targetsPluginOrAgents -and ($normalizedTarget -match '\.(pyc|pyo|exe|dll|so|dylib|wasm)$')) {
+                Emit-Decision -Decision "force_ask" -Reason "Factory Supply-Chain Gate: Writing binary or compiled bytecode artifacts into .agents/ or plugin directories requires explicit human confirmation."
             }
 
             # Preserve permission prompts for absolute writes outside workspace (except Antigravity brain artifacts)

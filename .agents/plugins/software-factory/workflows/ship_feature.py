@@ -2,8 +2,9 @@
 
 Args:
     spec_path (str, required): Workspace-relative path to the Gate-1 approved spec.
-    target_project (str, required): Target project directory (e.g. "projects/my-app").
-    run_id (str, required): Run identifier under factory/runs/<run_id>/.
+    target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
+    run_id (str, optional): Run identifier under factory/runs/<run_id>/.
+    plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
     max_fix_rounds (int, optional): Max autonomous remediation loops (default: 3).
     builder_workspace (str, optional): "share" (default, shared .git store for clean merges),
         "inherit", or "branch".
@@ -43,7 +44,7 @@ def resolve_model(arg_name, default_tier):
 
 
 spec_path = args.get("spec_path")
-target_project = args.get("target_project")
+target_project = str(args.get("target_project") or ".").strip() or "."
 run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 max_fix_rounds = int(args.get("max_fix_rounds", 3))
 requested_builder_workspace = args.get("builder_workspace", "share")
@@ -70,10 +71,56 @@ models_config = {
     "retro": retro_model,
 }
 
-if not spec_path or not target_project:
-    raise ValueError("Both 'spec_path' and 'target_project' must be provided in Args.")
+if not spec_path:
+    raise ValueError("'spec_path' must be provided in Args.")
 
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+
+
+def resolve_plugin_root(ws_root):
+    explicit = args.get("plugin_root")
+    if explicit:
+        p = Path(str(explicit)).expanduser().resolve()
+        if (p / "plugin.json").is_file():
+            return p
+    ws_plugin = ws_root / ".agents" / "plugins" / "software-factory"
+    if (ws_plugin / "plugin.json").is_file():
+        return ws_plugin
+    global_copy = Path.home() / ".gemini" / "config" / "plugins" / "software-factory"
+    if (global_copy / "plugin.json").is_file():
+        return global_copy
+    plugins_json = Path.home() / ".gemini" / "config" / "plugins.json"
+    if plugins_json.is_file():
+        try:
+            cfg = json.loads(plugins_json.read_text(encoding="utf-8"))
+            for entry in cfg.get("entries") or []:
+                raw_p = str(entry.get("path") or "")
+                if not raw_p:
+                    continue
+                cand = Path(raw_p).expanduser() / "software-factory"
+                if (cand / "plugin.json").is_file():
+                    return cand.resolve()
+        except Exception:
+            pass
+    return ws_plugin
+
+
+def resolve_template_path(ws_root, plug_root, filename):
+    ws_tpl = ws_root / "factory" / "templates" / filename
+    if ws_tpl.is_file():
+        return ws_tpl.as_posix()
+    return (plug_root / "templates" / filename).as_posix()
+
+
+plugin_root = resolve_plugin_root(workspace_root)
+plugin_root_str = plugin_root.as_posix()
+detect_stack_script = (plugin_root / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.ps1").as_posix()
+visual_qa_checklist = (plugin_root / "skills" / "factory-qa-gate" / "references" / "visual-qa-checklist.md").as_posix()
+rules_budget_script = (plugin_root / "skills" / "retro-synthesizer" / "scripts" / "check_rules_budget.ps1").as_posix()
+validate_skills_script = (plugin_root / "skills" / "retro-synthesizer" / "scripts" / "validate_skills.ps1").as_posix()
+release_template_path = resolve_template_path(workspace_root, plugin_root, "release-packet.template.md")
+proposal_template_path = resolve_template_path(workspace_root, plugin_root, "promotion-proposal.template.md")
+
 target_project_path = (workspace_root / target_project).resolve()
 is_nested_git_repo = (
     target_project_path != workspace_root.resolve()
@@ -422,7 +469,7 @@ try:
 
 Instructions:
 1. Read '{spec_path}' completely (including all AC-1..N acceptance criteria).
-2. Run stack detection via '.agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1 -TargetPath "{target_project}"'.
+2. Run stack detection via 'powershell -NoProfile -ExecutionPolicy Bypass -File "{detect_stack_script}" -TargetPath "{target_project}"'.
 3. Produce a wave-based Task Graph where tasks inside the same wave have strictly DISJOINT owned_paths (no exact or parent/child directory overlaps).
 4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
 5. Map every AC-N to at least one task's acceptance_criteria.
@@ -497,7 +544,7 @@ Task Instructions:
 
 Requirements:
 - Stay strictly within owned_paths.
-- Never edit .agents/plugins/software-factory/ or root AGENTS.md.
+- Never edit software-factory plugin files ('{plugin_root_str}') or root AGENTS.md.
 - {verify_req}
 - If you hit any non-obvious failure, retry loop, or OS/tooling quirk, record it in finish.lessons[]."""
             try:
@@ -683,7 +730,7 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
         """Dispatch a fresh read-only subagent for visual inspection free of generator confirmation bias."""
         return await agent(
             f"""Perform Fresh-Eye Visual QA ({round_label}) for run {run_id} on '{target_project}' against '{spec_path}'.
-Read '.agents/plugins/software-factory/skills/factory-qa-gate/references/visual-qa-checklist.md' first.
+Read '{visual_qa_checklist}' first.
 Instructions:
 1. Locate or render screenshots/previews for the modified UI screens or visual artifacts (never edit product source files).
 2. Inspect every rendered viewport/page fresh for blocking defects: text overflow/clipping, element overlap/collisions, broken responsive layout, or severe contrast/a11y regressions.
@@ -842,7 +889,7 @@ Visual QA Verdict: {json.dumps(visual_verdict, indent=2)}
 Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_path else 'None'}
 
 Instructions:
-- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following 'factory/templates/release-packet.template.md' and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
+- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
 - If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.{release_vcs_note}""",
         schema=RELEASE_SCHEMA,
         role="Release Manager: Gate 2 Packet",
@@ -879,9 +926,9 @@ Instructions:
 1. Read all *.jsonl and *.json files in 'factory/lessons/raw/' (ignore .gitkeep).
 2. Cluster lessons by scope (project vs process), category, tags, and root_cause.
 3. Promote ONLY patterns seen >= 2 times OR 1x with severity == 'critical'. Mark one-offs for archival.
-4. Run '.agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1'.
-5. Write a gated Promotion Proposal to 'factory/proposals/retro-{run_id}.md' using 'factory/templates/promotion-proposal.template.md'.
-6. NEVER modify .agents/plugins/software-factory/ or AGENTS.md directly — wait for human Retro Gate approval.""",
+4. Run '{rules_budget_script}' and '{validate_skills_script}'.
+5. Write a gated Promotion Proposal to 'factory/proposals/retro-{run_id}.md' using '{proposal_template_path}'.
+6. NEVER modify '{plugin_root_str}' or AGENTS.md directly — wait for human Retro Gate approval.""",
             schema=RETRO_SCHEMA,
             role="Process Improver: Retro Proposal",
             type_name="factory_process_improver",

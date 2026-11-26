@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FactoryTaskGraph",
+  "type": "object",
+  "required": ["spec_id", "target_project", "stack_profile", "waves"],
+  "properties": {
+    "spec_id": { "type": "string" },
+    "target_project": { "type": "string" },
+    "stack_profile": {
+      "type": "object",
+      "properties": {
+        "languages": { "type": "array", "items": { "type": "string" } },
+        "package_manager": { "type": "string" },
+        "build_cmd": { "type": "string" },
+        "lint_cmd": { "type": "string" },
+        "test_cmd": { "type": "string" },
+        "typecheck_cmd": { "type": "string" }
+      }
+    },
+    "waves": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["wave_index", "tasks"],
+        "properties": {
+          "wave_index": { "type": "integer", "minimum": 1 },
+          "tasks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "owned_paths", "acceptance_criteria", "instructions"],
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "owned_paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": { "type": "string" }
+                },
+                "acceptance_criteria": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "instructions": { "type": "string" },
+                "depends_on": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "lessons": {
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  }
+}

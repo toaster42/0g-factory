@@ -9,7 +9,8 @@ Validates skills as versioned, tested software artifacts across three empirical 
 Args:
     mode (str, optional): "static" (default), "triggers", "audit", "paired", or "full".
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
-    suite_path (str, optional): Path to trigger-suite.json (default: "factory/evals/skills/trigger-suite.json").
+    plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
+    suite_path (str, optional): Path to trigger-suite.json (checks workspace path first, then plugin evals/trigger-suite.json).
     split (str, optional): Query split for trigger eval: "val" (default), "train", or "all".
     trials (int, optional): Trials per trigger query to account for nondeterminism (default: 3).
     target_skills (list[str], optional): Subset of skill names to evaluate (default: all in suite).
@@ -54,7 +55,37 @@ router_model = resolve_model("router_model", "flash")
 eval_model = resolve_model("eval_model", "flash")
 
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
-plugin_root = workspace_root / ".agents" / "plugins" / "software-factory"
+
+
+def resolve_plugin_root(ws_root):
+    explicit = args.get("plugin_root")
+    if explicit:
+        p = Path(str(explicit)).expanduser().resolve()
+        if (p / "plugin.json").is_file():
+            return p
+    ws_plugin = ws_root / ".agents" / "plugins" / "software-factory"
+    if (ws_plugin / "plugin.json").is_file():
+        return ws_plugin
+    global_copy = Path.home() / ".gemini" / "config" / "plugins" / "software-factory"
+    if (global_copy / "plugin.json").is_file():
+        return global_copy
+    plugins_json = Path.home() / ".gemini" / "config" / "plugins.json"
+    if plugins_json.is_file():
+        try:
+            cfg = json.loads(plugins_json.read_text(encoding="utf-8"))
+            for entry in cfg.get("entries") or []:
+                raw_p = str(entry.get("path") or "")
+                if not raw_p:
+                    continue
+                cand = Path(raw_p).expanduser() / "software-factory"
+                if (cand / "plugin.json").is_file():
+                    return cand.resolve()
+        except Exception:
+            pass
+    return ws_plugin
+
+
+plugin_root = resolve_plugin_root(workspace_root)
 skills_root = plugin_root / "skills"
 run_dir = workspace_root / "factory" / "runs" / run_id
 run_dir.mkdir(parents=True, exist_ok=True)
@@ -148,7 +179,11 @@ if mode in ("triggers", "full"):
     phase("1. Q1 Trigger Precision & Recall")
     suite_file = workspace_root / suite_rel
     if not suite_file.is_file():
-        raise FileNotFoundError(f"Trigger suite not found: {suite_file}")
+        bundled_suite = plugin_root / "evals" / "trigger-suite.json"
+        if bundled_suite.is_file():
+            suite_file = bundled_suite
+    if not suite_file.is_file():
+        raise FileNotFoundError(f"Trigger suite not found at '{workspace_root / suite_rel}' or '{plugin_root / 'evals' / 'trigger-suite.json'}'")
     suite_data = json.loads(suite_file.read_text(encoding="utf-8"))
     skills_to_eval = target_skills or sorted(suite_data.get("skills", {}).keys())
 
@@ -295,7 +330,7 @@ if mode == "paired":
         sname = task["skill"]
         tprompt = task["prompt"]
         assert_cmd = task.get("assertion_command", "")
-        skill_path = f".agents/plugins/software-factory/skills/{sname}/SKILL.md"
+        skill_path = (skills_root / sname / "SKILL.md").as_posix()
 
         async def run_arm(with_skill):
             prefix = (

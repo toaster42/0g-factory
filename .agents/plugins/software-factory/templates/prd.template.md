@@ -1,0 +1,48 @@
+# SPEC-NNN: <Title>
+
+- **Status**: `draft` | `gate1_approved` | `in_progress` | `gate2_pending` | `shipped`
+- **Target Project**: `projects/<project-name>`
+- **Owner / Requester**: `<name>`
+- **Created**: `<YYYY-MM-DD>`
+
+## 1. Problem Statement
+
+Describe the user problem, business goal, or defect to solve.
+
+## 2. Target Users & Context
+
+Who uses this, on which platforms/environments, and what constraints apply?
+
+## 3. Scope
+
+### In Scope
+- Bullet 1
+- Bullet 2
+
+### Non-Goals (Explicitly Out of Scope)
+- Non-goal 1
+
+## 4. Functional Requirements & User Stories
+
+1. As a `<role>`, I want `<capability>` so that `<outcome>`.
+
+## 5. Acceptance Criteria (Testable)
+
+Every criterion must map to at least one automated test or deterministic verification check during QA:
+
+- **AC-1**: `<Observable, verifiable condition>`
+- **AC-2**: `<Observable, verifiable condition>`
+
+## 6. Security, Privacy & Operational Requirements
+
+- Input validation, auth/authz, secret handling, performance targets, or compatibility constraints.
+
+## 7. Open Questions & Decisions
+
+- [ ] Question 1 (Resolved: ...)
+
+## 8. Gate 1 Approval
+
+- **Approved By**: `<Pending>`
+- **Approved At**: `<Pending>`
+- **Run ID**: `<RUN-YYYYMMDD-NNN>`

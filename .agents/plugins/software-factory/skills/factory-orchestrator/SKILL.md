@@ -19,9 +19,9 @@ Avoid paying multi-agent orchestration overhead when a focused single-agent pass
 | Work Shape | Engine | Entry Point |
 | :--- | :--- | :--- |
 | Small, single-module approved spec (`≤3` files, 1 wave, no parallel split) | **SAS Fast Path** | Single `factory_builder` + `factory_qa` / `factory_reviewer` pass (still enforcing Gate 1, `verification-passed.json`, and Gate 2) |
-| Multi-module / multi-wave approved spec (`SPEC-NNN`, `≥2` waves) | **`run_workflow` (MAS)** | `.agents/plugins/software-factory/workflows/ship_feature.py` (pass `visual_qa: true` for UI/visual specs) |
-| Bug report needing repro → failing test → minimal fix | **`run_workflow`** | `.agents/plugins/software-factory/workflows/bug_triage_and_fix.py` |
-| Read-only multi-module codebase audit | **`run_workflow`** | `.agents/plugins/software-factory/workflows/quality_audit.py` (`build_context_dossier="auto"` skips dossier overhead on small/known repos `<3` modules) |
+| Multi-module / multi-wave approved spec (`SPEC-NNN`, `≥2` waves) | **`run_workflow` (MAS)** | `<plugin-root>/workflows/ship_feature.py` (pass `visual_qa: true` for UI/visual specs) |
+| Bug report needing repro → failing test → minimal fix | **`run_workflow`** | `<plugin-root>/workflows/bug_triage_and_fix.py` |
+| Read-only multi-module codebase audit | **`run_workflow`** | `<plugin-root>/workflows/quality_audit.py` (`build_context_dossier="auto"` skips dossier overhead on small/known repos `<3` modules) |
 | Exploratory, cross-cutting, or visual UI co-design | **`swarm`** | Follow [references/swarm-playbook.md](./references/swarm-playbook.md) and load `swarm_pane` |
 | Single focused task or research lookup | **`invoke_subagent`** | Invoke one specialized agent (`factory_architect`, `factory_reviewer`, etc.) |
 
@@ -64,7 +64,7 @@ When delegating directly with `invoke_subagent`, apply the same tier guidance (`
 
 ## 4. Execute & Monitor
 
-- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `.agents/plugins/software-factory/workflows/` and pass structured `Args` (`spec_path`, `target_project`, `run_id`, plus any model tier overrides).
+- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."` for single-repo workspaces, `run_id`, plus any model tier overrides).
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
 - If `Output:` reports `ESCALATED` (remediation rounds exhausted), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance.
 

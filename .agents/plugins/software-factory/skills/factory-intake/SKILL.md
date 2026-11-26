@@ -14,14 +14,14 @@ Turn a user request into an approved, testable specification in `factory/specs/`
 
 ## Steps
 
-1. **Determine the next Spec ID**: Inspect `factory/specs/` to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
-2. **Inspect target project**: If the target exists under `projects/<name>`, run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) to capture its build/lint/test profile.
+1. **Determine the next Spec ID**: Inspect `factory/specs/` (creating it if absent) to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
+2. **Inspect target project**: Determine `<target_project>` (`"."` for standalone single-repo workspaces, or `projects/<name>` in multi-project monorepos). If the target exists, run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against it to capture its build/lint/test profile.
 3. **Clarify high-impact ambiguities (`grill-me` steering)**:
    - **Explore codebase first**: Never ask a question that reading files or running `detect_stack.ps1` can answer.
    - **Walk design branches systematically**: Resolve high-impact product or architecture decisions one branch at a time (or tight independent choices via `ask_question`), rather than dumping a wall of 10+ questions.
    - **Always recommend an answer**: Propose a concrete `(Recommended)` default for every question so the user can ratify or revise rapidly. Skip trivial implementation details.
 4. **Draft the PRD & Technical Spec**:
-   - Follow `factory/templates/prd.template.md` and `factory/templates/tech-spec.template.md`.
+   - Follow `factory/templates/prd.template.md` and `factory/templates/tech-spec.template.md` (falling back to `<plugin-root>/templates/` when not overridden in the workspace).
    - Write concrete, testable acceptance criteria numbered `AC-1`, `AC-2`, ..., `AC-N`.
    - **Honor explicit user overrides**: Preserve user-specified file paths, directory layouts, frameworks, and constraints verbatim over template defaults.
    - Set **Status** to `draft`.
@@ -33,7 +33,7 @@ Turn a user request into an approved, testable specification in `factory/specs/`
      {
        "runId": "RUN-YYYYMMDD-NNN",
        "specPath": "factory/specs/SPEC-NNN-<slug>.md",
-       "targetProject": "projects/<name>",
+       "targetProject": ". or projects/<name>",
        "approvedAtUtc": "<ISO-8601 UTC>",
        "approvedBy": "user"
      }

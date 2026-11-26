@@ -2,8 +2,9 @@
 
 Args:
     bug_description (str, required): Description, error output, or issue link.
-    target_project (str, required): Target project directory (e.g. "projects/my-app").
+    target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
+    plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
     max_fix_rounds (int, optional): Max verification/fix iterations (default: 2).
     architect_model (str, optional): Model tier for root-cause diagnosis (default: "pro").
     builder_model (str, optional): Model tier for initial bug fix (default: "flash").
@@ -29,7 +30,7 @@ def resolve_model(arg_name, default_tier):
 
 
 bug_description = args.get("bug_description")
-target_project = args.get("target_project")
+target_project = str(args.get("target_project") or ".").strip() or "."
 run_id = args.get("run_id") or f"BUG-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 max_fix_rounds = int(args.get("max_fix_rounds", 2))
 
@@ -49,10 +50,42 @@ models_config = {
     "release": release_model,
 }
 
-if not bug_description or not target_project:
-    raise ValueError("Both 'bug_description' and 'target_project' must be provided in Args.")
+if not bug_description:
+    raise ValueError("'bug_description' must be provided in Args.")
 
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+
+
+def resolve_plugin_root(ws_root):
+    explicit = args.get("plugin_root")
+    if explicit:
+        p = Path(str(explicit)).expanduser().resolve()
+        if (p / "plugin.json").is_file():
+            return p
+    ws_plugin = ws_root / ".agents" / "plugins" / "software-factory"
+    if (ws_plugin / "plugin.json").is_file():
+        return ws_plugin
+    global_copy = Path.home() / ".gemini" / "config" / "plugins" / "software-factory"
+    if (global_copy / "plugin.json").is_file():
+        return global_copy
+    plugins_json = Path.home() / ".gemini" / "config" / "plugins.json"
+    if plugins_json.is_file():
+        try:
+            cfg = json.loads(plugins_json.read_text(encoding="utf-8"))
+            for entry in cfg.get("entries") or []:
+                raw_p = str(entry.get("path") or "")
+                if not raw_p:
+                    continue
+                cand = Path(raw_p).expanduser() / "software-factory"
+                if (cand / "plugin.json").is_file():
+                    return cand.resolve()
+        except Exception:
+            pass
+    return ws_plugin
+
+
+plugin_root = resolve_plugin_root(workspace_root)
+detect_stack_script = (plugin_root / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.ps1").as_posix()
 target_project_path = (workspace_root / target_project).resolve()
 is_nested_git_repo = (
     target_project_path != workspace_root.resolve()
@@ -219,7 +252,7 @@ Bug report:
 {bug_description}
 
 Steps:
-1. Run stack detection via '.agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1 -TargetPath "{target_project}"'.
+1. Run stack detection via 'powershell -NoProfile -ExecutionPolicy Bypass -File "{detect_stack_script}" -TargetPath "{target_project}"'.
 2. Reproduce the bug deterministically, quote the exact observed_failure_output, isolate the root cause, and identify the exact affected files.
 3. Propose a minimal, safe fix plan and regression test strategy.
 4. Emit lessons[] if the bug stems from a systemic or non-obvious pitfall.""",

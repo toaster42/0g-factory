@@ -2,6 +2,26 @@
 
 An automated, stack-agnostic, self-improving software production house built natively on Antigravity customizations (`plugins`, `skills`, `agents`, `rules`, `hooks`) and orchestrations (`run_workflow`, `swarm`).
 
+## Install Globally as an Antigravity Plugin
+
+Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templates, and evals across every Antigravity workspace:
+
+```powershell
+# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/software-factory/
+.\scripts\install-plugin.ps1
+
+# Or link directly to this repo (git pulls update globally)
+.\scripts\install-plugin.ps1 -Mode Link
+
+# Uninstall globally
+.\scripts\install-plugin.ps1 -Uninstall
+```
+
+```bash
+# macOS / Linux
+./scripts/install-plugin.sh
+```
+
 ## Quick-Start Prompts
 
 - **Start a new product or feature (Gate 1 Intake)**:

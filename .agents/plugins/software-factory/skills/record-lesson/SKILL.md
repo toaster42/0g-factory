@@ -26,9 +26,9 @@ Capture high-signal lessons into `factory/lessons/raw/` as individual timestampe
 
 ## Steps
 
-1. Run [scripts/append_lesson.ps1](./scripts/append_lesson.ps1) with all required fields (plus `-Outcome`, `-VerifiedPattern`, and `-EvidenceRef` whenever recording a proven fix/procedure):
+1. Run [scripts/append_lesson.ps1](./scripts/append_lesson.ps1) with all required fields (plus `-Outcome`, `-VerifiedPattern`, `-EvidenceRef`, and optional `-GlobalLedger` for global process lessons outside a factory workspace):
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File ".agents/plugins/software-factory/skills/record-lesson/scripts/append_lesson.ps1" `
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/record-lesson/scripts/append_lesson.ps1" `
      -AgentRole "factory_builder" `
      -Scope "process" `
      -Category "tooling" `

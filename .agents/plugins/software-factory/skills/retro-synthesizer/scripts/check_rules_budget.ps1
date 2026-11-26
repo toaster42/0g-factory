@@ -8,16 +8,13 @@ param(
 $ErrorActionPreference = "Stop"
 
 if (-not $WorkspaceRoot) {
-    $cwd = (Get-Location).Path
-    if ((Test-Path -LiteralPath (Join-Path $cwd "factory")) -or (Test-Path -LiteralPath (Join-Path $cwd ".git")) -or (Test-Path -LiteralPath (Join-Path $cwd "AGENTS.md"))) {
-        $WorkspaceRoot = $cwd
-    } else {
-        $WorkspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..\..\..")).Path
-    }
+    $WorkspaceRoot = (Get-Location).Path
+} elseif (Test-Path -LiteralPath $WorkspaceRoot) {
+    $WorkspaceRoot = (Resolve-Path -LiteralPath $WorkspaceRoot).Path
 }
 
 $ruleFiles = New-Object System.Collections.Generic.List[string]
-$pluginRulesPath = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path "rules\AGENTS.md"
+$pluginRulesPath = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path "rules\AGENTS.md"
 
 $candidates = @(
     (Join-Path $WorkspaceRoot "AGENTS.md"),

@@ -115,7 +115,7 @@ try {
 
         if ((-not $waitingOnWorkflow) -and (Test-Path -LiteralPath $lastEditFile)) {
             if (-not (Test-Path -LiteralPath $receiptFile)) {
-                Emit-StopDecision -Decision "continue" -Reason "Factory Stop Gate: Code under projects/ was modified during active run '$activeRunId', but factory/runs/$activeRunId/verification-passed.json does not exist. Run stack verification commands and record verification-passed.json before concluding."
+                Emit-StopDecision -Decision "continue" -Reason "Factory Stop Gate: Product source code was modified during active run '$activeRunId', but factory/runs/$activeRunId/verification-passed.json does not exist. Run stack verification commands and record verification-passed.json before concluding."
             }
 
             $editTimeStr = (Get-Content -LiteralPath $lastEditFile -Raw).Trim()
@@ -123,7 +123,7 @@ try {
             $receiptWriteTime = (Get-Item -LiteralPath $receiptFile).LastWriteTimeUtc
 
             if ($receiptWriteTime -lt $editTime) {
-                Emit-StopDecision -Decision "continue" -Reason "Factory Stop Gate: Files under projects/ were edited after verification-passed.json was written for run '$activeRunId'. Re-run verification and update factory/runs/$activeRunId/verification-passed.json before concluding."
+                Emit-StopDecision -Decision "continue" -Reason "Factory Stop Gate: Product source files were edited after verification-passed.json was written for run '$activeRunId'. Re-run verification and update factory/runs/$activeRunId/verification-passed.json before concluding."
             }
         }
     }

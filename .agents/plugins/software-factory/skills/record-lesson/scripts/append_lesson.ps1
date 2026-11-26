@@ -34,22 +34,20 @@ param(
     [string]$Project = "",
     [string]$RunId = "",
     [string]$Slug = "",
-    [string]$WorkspaceRoot = ""
+    [string]$WorkspaceRoot = "",
+    [switch]$GlobalLedger
 )
 
 $ErrorActionPreference = "Stop"
 
 if (-not $WorkspaceRoot) {
-    $cwd = (Get-Location).Path
-    if ((Test-Path -LiteralPath (Join-Path $cwd "factory")) -or (Test-Path -LiteralPath (Join-Path $cwd ".git"))) {
-        $WorkspaceRoot = $cwd
-    } else {
-        $WorkspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..\..\..")).Path
-    }
+    $WorkspaceRoot = (Get-Location).Path
+} elseif (Test-Path -LiteralPath $WorkspaceRoot) {
+    $WorkspaceRoot = (Resolve-Path -LiteralPath $WorkspaceRoot).Path
 }
 
 if ($Scope -eq "project" -and [string]::IsNullOrWhiteSpace($Project)) {
-    throw "When -Scope is 'project', -Project (e.g. 'projects/my-app') is required."
+    $Project = "."
 }
 
 $tagList = @($Tags -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne "" } | Select-Object -Unique)
@@ -90,7 +88,13 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceRef)) { $lessonObj.evidence_ref =
 if (-not [string]::IsNullOrWhiteSpace($Project)) { $lessonObj.project = $Project.Trim() }
 if (-not [string]::IsNullOrWhiteSpace($RunId)) { $lessonObj.run_id = $RunId.Trim() }
 
-$outDir = Join-Path $WorkspaceRoot "factory\lessons\raw"
+$hasWorkspaceFactory = Test-Path -LiteralPath (Join-Path $WorkspaceRoot "factory")
+if ($GlobalLedger -or ($Scope -eq "process" -and (-not $hasWorkspaceFactory))) {
+    $globalBase = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $HOME ".gemini\config\plugin-data\software-factory" }
+    $outDir = Join-Path $globalBase "lessons\raw"
+} else {
+    $outDir = Join-Path $WorkspaceRoot "factory\lessons\raw"
+}
 if (-not (Test-Path -LiteralPath $outDir)) {
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 }

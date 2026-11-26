@@ -1,8 +1,9 @@
 """Software Factory — Read-Only Parallel Codebase Quality & Security Audit (run_workflow).
 
 Args:
-    target_project (str, required): Target project directory (e.g. "projects/my-app").
+    target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
+    plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
     max_modules (int, optional): Maximum module partitions to fan out (default: 8).
     build_context_dossier (str, optional): "auto" (default: build DOSSIER.md when >= 3 modules),
         "always", or "never".
@@ -27,7 +28,7 @@ def resolve_model(arg_name, default_tier):
     return val
 
 
-target_project = args.get("target_project")
+target_project = str(args.get("target_project") or ".").strip() or "."
 run_id = args.get("run_id") or f"AUDIT-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 max_modules = int(args.get("max_modules", 8))
 build_context_dossier = str(args.get("build_context_dossier", "auto")).lower()
@@ -40,10 +41,39 @@ audit_model = resolve_model("audit_model", "flash")
 report_model = resolve_model("report_model", "pro")
 models_config = {"discovery": discovery_model, "dossier": dossier_model, "audit": audit_model, "report": report_model}
 
-if not target_project:
-    raise ValueError("'target_project' must be provided in Args.")
-
 workspace_root = Path(WORKSPACES[0]) if WORKSPACES else Path.cwd()
+
+
+def resolve_plugin_root(ws_root):
+    explicit = args.get("plugin_root")
+    if explicit:
+        p = Path(str(explicit)).expanduser().resolve()
+        if (p / "plugin.json").is_file():
+            return p
+    ws_plugin = ws_root / ".agents" / "plugins" / "software-factory"
+    if (ws_plugin / "plugin.json").is_file():
+        return ws_plugin
+    global_copy = Path.home() / ".gemini" / "config" / "plugins" / "software-factory"
+    if (global_copy / "plugin.json").is_file():
+        return global_copy
+    plugins_json = Path.home() / ".gemini" / "config" / "plugins.json"
+    if plugins_json.is_file():
+        try:
+            cfg = json.loads(plugins_json.read_text(encoding="utf-8"))
+            for entry in cfg.get("entries") or []:
+                raw_p = str(entry.get("path") or "")
+                if not raw_p:
+                    continue
+                cand = Path(raw_p).expanduser() / "software-factory"
+                if (cand / "plugin.json").is_file():
+                    return cand.resolve()
+        except Exception:
+            pass
+    return ws_plugin
+
+
+plugin_root = resolve_plugin_root(workspace_root)
+detect_stack_script = (plugin_root / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.ps1").as_posix()
 run_dir = workspace_root / "factory" / "runs" / run_id
 run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -117,7 +147,7 @@ phase("1. Stack & Module Discovery")
 log(f"Model routing: {json.dumps(models_config)}")
 discovery = await agent(
     f"""Inspect '{target_project}' (read-only):
-1. Run '.agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1 -TargetPath "{target_project}"'.
+1. Run 'powershell -NoProfile -ExecutionPolicy Bypass -File "{detect_stack_script}" -TargetPath "{target_project}"'.
 2. Partition the codebase into at most {max_modules} logical modules/directories for parallel auditing.""",
     schema=DISCOVERY_SCHEMA,
     role="Discover Modules",

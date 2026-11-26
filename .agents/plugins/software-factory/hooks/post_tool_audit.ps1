@@ -46,10 +46,7 @@ try {
     $ws = Resolve-WorkspaceRoot -Payload $payload
 
     $runsDir = Join-Path $ws "factory\runs"
-    if (-not (Test-Path -LiteralPath $runsDir)) {
-        Write-Output "{}"
-        exit 0
-    }
+    $hasFactoryRuns = Test-Path -LiteralPath $runsDir
 
     $utcNow = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     $toolName = if ($payload.toolCall -and $payload.toolCall.name) { [string]$payload.toolCall.name } else { "unknown" }
@@ -76,19 +73,69 @@ try {
         }
     }
 
+    # Global skill telemetry mirror when running in non-factory workspaces (if PLUGIN_DATA is provided)
+    if ((-not $hasFactoryRuns) -and (-not [string]::IsNullOrWhiteSpace($skillLoaded)) -and $env:PLUGIN_DATA) {
+        $globalRec = [ordered]@{
+            timestampUtc   = $utcNow
+            conversationId = $convId
+            workspace      = $ws
+            tool           = $toolName
+            skillLoaded    = $skillLoaded
+        }
+        Append-Utf8Line -FilePath (Join-Path $env:PLUGIN_DATA "skill-telemetry.jsonl") -Line ($globalRec | ConvertTo-Json -Depth 4 -Compress)
+    }
+
+    if (-not $hasFactoryRuns) {
+        Write-Output "{}"
+        exit 0
+    }
+
+    # Check active run marker first so product-edit detection works for both monorepos (projects/<name>) and single-repo workspaces (".")
+    $activeRunId = $null
+    $activeTargetProject = ""
+    $activeRunFile = Join-Path $runsDir ".active_run"
+    if (Test-Path -LiteralPath $activeRunFile) {
+        try {
+            $active = Get-Content -LiteralPath $activeRunFile -Raw | ConvertFrom-Json
+            if ($active.runId) { $activeRunId = [string]$active.runId }
+            if ($active.targetProject) { $activeTargetProject = ([string]$active.targetProject).Replace('/', '\').Trim() }
+        } catch {}
+    }
+
     $editedProject = $false
     if (($fileEditTools -contains $toolName) -and (-not [string]::IsNullOrWhiteSpace($targetPath))) {
         $normalizedTarget = $targetPath.Replace('/', '\').Trim()
         $editedLower = $normalizedTarget.ToLowerInvariant()
-        $projectsPrefix = (Join-Path $ws "projects").Replace('/', '\').TrimEnd('\').ToLowerInvariant()
+        $wsLower = $ws.Replace('/', '\').TrimEnd('\').ToLowerInvariant()
+
+        # Resolve workspace-relative path if target lies inside workspace
+        $relPath = ""
         if ([System.IO.Path]::IsPathRooted($normalizedTarget)) {
-            if ($editedLower.StartsWith($projectsPrefix + "\") -or ($editedLower -eq $projectsPrefix)) {
-                $editedProject = $true
+            if ($editedLower.StartsWith($wsLower + "\")) {
+                $relPath = $editedLower.Substring($wsLower.Length + 1)
             }
         } else {
-            $relLower = $editedLower.TrimStart('.', '\')
-            if ($relLower.StartsWith("projects\") -or ($relLower -eq "projects")) {
-                $editedProject = $true
+            $relPath = $editedLower.TrimStart('.', '\')
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($relPath)) {
+            $isFactoryMeta = (
+                $relPath.StartsWith("factory\") -or ($relPath -eq "factory") -or
+                $relPath.StartsWith(".agents\") -or ($relPath -eq ".agents") -or
+                $relPath.StartsWith(".git\") -or ($relPath -eq ".git")
+            )
+            if (-not $isFactoryMeta) {
+                $normActiveTarget = $activeTargetProject.TrimStart('.', '\').TrimEnd('\').ToLowerInvariant()
+                if ($activeRunId -and ([string]::IsNullOrWhiteSpace($normActiveTarget))) {
+                    # Single-repo workspace (targetProject = "."): any non-factory/non-.agents workspace file edit marks dirty
+                    $editedProject = $true
+                } elseif (-not [string]::IsNullOrWhiteSpace($normActiveTarget)) {
+                    if ($relPath.StartsWith($normActiveTarget + "\") -or ($relPath -eq $normActiveTarget)) {
+                        $editedProject = $true
+                    }
+                } elseif ($relPath.StartsWith("projects\") -or ($relPath -eq "projects")) {
+                    $editedProject = $true
+                }
             }
         }
     }
@@ -110,19 +157,7 @@ try {
     }
     Append-Utf8Line -FilePath (Join-Path $runsDir "audit.jsonl") -Line ($auditRecord | ConvertTo-Json -Depth 4 -Compress)
 
-    # Check active run marker
-    $activeRunId = $null
-    $activeRunFile = Join-Path $runsDir ".active_run"
-    if (Test-Path -LiteralPath $activeRunFile) {
-        try {
-            $active = Get-Content -LiteralPath $activeRunFile -Raw | ConvertFrom-Json
-            if ($active.runId) {
-                $activeRunId = [string]$active.runId
-            }
-        } catch {}
-    }
-
-    # 2. Mark dirty timestamp when product source under projects/ is edited during an active run
+    # 2. Mark dirty timestamp when product source is edited during an active run
     if ($activeRunId -and $editedProject) {
         $runFolder = Join-Path $runsDir $activeRunId
         if (-not (Test-Path -LiteralPath $runFolder)) {

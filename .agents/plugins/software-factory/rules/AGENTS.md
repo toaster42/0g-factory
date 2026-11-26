@@ -1,12 +1,12 @@
 # Software Factory Plugin Rules
 
-These invariants are always active when the `software-factory` plugin is enabled. Detailed procedures live in progressively disclosed skills — load the relevant skill rather than guessing.
+These invariants are always active when the `software-factory` plugin is enabled (workspace or global). Detailed procedures live in progressively disclosed skills — load the relevant skill rather than guessing. `<plugin-root>` resolves to `.agents/plugins/software-factory` when bundled in the workspace or `~/.gemini/config/plugins/software-factory` (or the directory two levels above any loaded factory `SKILL.md`) when installed globally. `<target_project>` is `"."` for standalone single-repo workspaces or `projects/<name>` in multi-project monorepos.
 
 ## 1. Human Gate Enforcement
 
-- **Gate 1 (Spec & Plan)**: Never launch `ship_feature.py` or implement a new feature spec under `projects/` until the human has explicitly approved the spec (recorded in `factory/runs/<run-id>/gate1-approved.json` or explicit chat approval).
+- **Gate 1 (Spec & Plan)**: Never launch `ship_feature.py` or implement a new feature spec until the human has explicitly approved the spec (recorded in `factory/runs/<run-id>/gate1-approved.json` or explicit chat approval).
 - **Gate 2 (Release & Merge)**: Never push to `main`/`master`, merge PRs, or publish packages autonomously. Compile `factory/runs/<run-id>/release-packet.md` and wait for explicit Gate 2 approval.
-- **Retro Gate (No Silent Self-Modification)**: Never directly edit `.agents/plugins/software-factory/` or root `AGENTS.md` while executing a product delivery run. Record lessons into `factory/lessons/raw/` and propose process changes only via `factory/proposals/retro-<id>.md`.
+- **Retro Gate (No Silent Self-Modification)**: Never directly edit `<plugin-root>/` or root `AGENTS.md` while executing a product delivery run. Record lessons into `factory/lessons/raw/` (or global plugin data via `append_lesson.ps1 -GlobalLedger`) and propose process changes only via `factory/proposals/retro-<id>.md`.
 
 ## 2. Parallel Execution & Quality Invariants
 

@@ -16,7 +16,7 @@ Package verified work for human review and execute delivery only after explicit 
 
 1. **Verify prerequisites**: Confirm `factory/runs/<run-id>/gate1-approved.json` and `factory/runs/<run-id>/verification-passed.json` exist and show `reviewerApproved: true` and `qaApproved: true`.
 2. **Inspect VCS state**: Run `git status --short` and `git diff --stat` to confirm no stray scratch files, secrets (`.env`), or unintended edits exist. If `projects/<name>/.git` exists, inspect product changes inside the nested repo (`git -C projects/<name> status --short` and `git -C projects/<name> diff --stat`) and inspect root `git status --short` separately for `factory/` artifacts (`specs/`, `runs/`, `lessons/`).
-3. **Compile Release Packet**: Write `factory/runs/<run-id>/release-packet.md` following `factory/templates/release-packet.template.md`. Include a link to `factory/lessons/raw/<run-id>.jsonl` and any triggered Kaizen Promotion Proposal under `factory/proposals/`.
+3. **Compile Release Packet**: Write `factory/runs/<run-id>/release-packet.md` following `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`). Include a link to `factory/lessons/raw/<run-id>.jsonl` and any triggered Kaizen Promotion Proposal under `factory/proposals/`.
 4. **Release active run lock**: Update `factory/runs/.active_run` `status` to `"gate2_pending"` (or remove it).
 5. **Request Gate 2 Approval**: Present clickable links to `release-packet.md` and highlight any rollback notes or open Kaizen proposals. **Stop and wait** for explicit user approval.
 6. **Execute approved delivery**: Once the user approves:
