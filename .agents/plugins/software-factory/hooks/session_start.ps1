@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 function Resolve-WorkspaceRoot {
     param($Payload)
@@ -90,6 +90,28 @@ try {
             $pNames = ($pendingProposals | Select-Object -ExpandProperty Name) -join ", "
             $lines.Add("- Kaizen Promotion Proposals awaiting Retro Gate ($($pendingProposals.Count)): $pNames")
         }
+    }
+
+    # 6. Global-vs-Repo Plugin Version Sync Check
+    $wsManifestPath = Join-Path $ws ".agents\plugins\software-factory\plugin.json"
+    $globalPluginDir = if ($env:FACTORY_GLOBAL_PLUGIN_DIR) {
+        $env:FACTORY_GLOBAL_PLUGIN_DIR
+    } else {
+        Join-Path $HOME ".gemini\config\plugins\software-factory"
+    }
+    $globalManifestPath = Join-Path $globalPluginDir "plugin.json"
+    if ((Test-Path -LiteralPath $wsManifestPath) -and (Test-Path -LiteralPath $globalManifestPath)) {
+        try {
+            $resWs = (Resolve-Path -LiteralPath $wsManifestPath).Path
+            $resGlobal = (Resolve-Path -LiteralPath $globalManifestPath).Path
+            if (-not $resWs.Equals($resGlobal, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $wsVer = [string](Get-Content -LiteralPath $resWs -Raw | ConvertFrom-Json).version
+                $globalVer = [string](Get-Content -LiteralPath $resGlobal -Raw | ConvertFrom-Json).version
+                if ($wsVer -and $globalVer -and ($wsVer -ne $globalVer)) {
+                    $lines.Add("- Global plugin copy is out of sync (global v$globalVer vs repo v$wsVer) — run .\scripts\install-plugin.ps1 to update")
+                }
+            }
+        } catch {}
     }
 
     if ($lines.Count -eq 0) {

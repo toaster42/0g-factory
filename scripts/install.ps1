@@ -194,6 +194,7 @@ switch ($Mode) {
 $ignoreMarker
 factory/runs/.active_run
 factory/runs/.session-failures-*.jsonl
+factory/runs/.kaizen-reminded-*.json
 factory/runs/*/tool-failures.jsonl
 factory/runs/**/.last_edit_utc
 factory/runs/audit.jsonl

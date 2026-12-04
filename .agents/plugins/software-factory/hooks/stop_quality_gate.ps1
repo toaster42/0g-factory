@@ -129,16 +129,29 @@ try {
     }
 
     # Check 2: One-shot Kaizen capture reminder if >= 2 tool failures occurred without a recorded lesson
+    $safeConv = ($convId -replace '[^a-zA-Z0-9\-_]', '_')
     $failPath = if ($activeRunId -and $isRunOwner) {
         Join-Path (Join-Path $runsDir $activeRunId) "tool-failures.jsonl"
     } else {
-        $safeConv = ($convId -replace '[^a-zA-Z0-9\-_]', '_')
         Join-Path $runsDir ".session-failures-$safeConv.jsonl"
     }
 
     if (Test-Path -LiteralPath $failPath) {
         $failLines = @(Get-Content -LiteralPath $failPath -ErrorAction SilentlyContinue | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        if ($failLines.Count -ge 2) {
+        $ackPath = Join-Path $runsDir ".kaizen-reminded-$safeConv.json"
+        $acknowledgedCount = 0
+        if (Test-Path -LiteralPath $ackPath) {
+            try {
+                $ackObj = Get-Content -LiteralPath $ackPath -Raw | ConvertFrom-Json
+                if ($null -ne $ackObj.acknowledgedCount) {
+                    $acknowledgedCount = [int]$ackObj.acknowledgedCount
+                }
+            } catch {
+                $acknowledgedCount = 0
+            }
+        }
+
+        if ($failLines.Count -ge 2 -and $failLines.Count -gt $acknowledgedCount) {
             $failTime = (Get-Item -LiteralPath $failPath).LastWriteTimeUtc
             $rawLessonsDir = Join-Path $ws "factory\lessons\raw"
             $hasRecentLesson = $false
@@ -153,6 +166,14 @@ try {
             }
 
             if (-not $hasRecentLesson) {
+                try {
+                    $ackPayload = [ordered]@{
+                        acknowledgedCount = $failLines.Count
+                        updatedAtUtc      = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+                    }
+                    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                    [System.IO.File]::WriteAllText($ackPath, (($ackPayload | ConvertTo-Json -Depth 4 -Compress) + "`n"), $utf8NoBom)
+                } catch {}
                 Emit-StopDecision -Decision "continue" -Reason "Kaizen Capture Reminder: $($failLines.Count) tool failures were logged during this run/turn. If you hit a non-obvious constraint, OS quirk, or retry loop, record a concise structured lesson via the record-lesson skill (append_lesson.ps1) — or briefly note if the errors were purely transient."
             }
         }

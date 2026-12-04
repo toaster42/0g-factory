@@ -1,7 +1,8 @@
 {
   "name": "software-factory",
   "displayName": "Software Factory",
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "logo": "assets/logo.svg",
   "description": "Gated-autonomy software production house with a Kaizen continuous improvement loop: spec intake, stack-agnostic task decomposition, parallel multi-agent builds, adversarial QA/review fix loops, release gating, and retrospective pattern promotion.",
   "author": "Michael Troester",
   "repository": "https://github.com/toaster42/software-factory",

@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261204-001",
+  "specPath": "factory/specs/SPEC-003-factory-v04-hardening-and-telemetry.md",
+  "branch": "factory/spec-003-v04-hardening",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-04T17:00:40Z",
+  "releasePacket": "factory/runs/RUN-20261204-001/release-packet.md"
+}

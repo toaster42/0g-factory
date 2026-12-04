@@ -1,0 +1,41 @@
+{
+  "runId": "RUN-20261204-001",
+  "specPath": "factory/specs/SPEC-003-factory-v04-hardening-and-telemetry.md",
+  "specSha256": "d7d2bfff49f92fa54d46243aa38b4013e062d6a4ab4270bcce3c67c1fffc014d",
+  "branch": "factory/spec-003-v04-hardening",
+  "verifiedAtUtc": "2026-12-04T16:57:30Z",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "remediationRounds": 0,
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0,
+      "summary": "All PowerShell plugin/hook/script tests (26 assertions) and Python workflow/schema/checkpoint tests passed."
+    },
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .agents/plugins/software-factory/skills/factory-intake/scripts/approve_gate1.ps1 -SpecPath factory/specs/SPEC-003-factory-v04-hardening-and-telemetry.md -ValidateOnly",
+      "exitCode": 0,
+      "summary": "SPEC-003 validated PASS (AC-1..AC-7, 0 open questions, SHA-256 matched)."
+    },
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/factory_stats.ps1 -Json",
+      "exitCode": 0,
+      "summary": "Aggregated 3 runs, 10 tool failures, and 998 audit/telemetry events with zero-load skill detection."
+    },
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/install-plugin.ps1",
+      "exitCode": 0,
+      "summary": "Synced software-factory v0.4.0 (including assets/logo.svg and approve_gate1.ps1) to ~/.gemini/config/plugins/software-factory."
+    }
+  ],
+  "acceptanceCriteria": {
+    "AC-1": "PASS - tests/run_all_tests.ps1 exited 0; .github/workflows/ci.yml targets windows-latest and invokes tests/run_all_tests.ps1.",
+    "AC-2": "PASS - stop_quality_gate.ps1 deduplicates via .kaizen-reminded-<safeConv>.json, suppresses repeats, and re-arms on new failures; ignored in .gitignore and scripts/install.ps1.",
+    "AC-3": "PASS - session_start.ps1 warns on global-vs-repo version mismatch and stays silent when synced; assets/logo.svg (viewBox 0 0 128 128) wired in plugin.json v0.4.0.",
+    "AC-4": "PASS - approve_gate1.ps1 rejects duplicate ACs / open questions, validates SPEC-003 cleanly, and stamps gate1-approved.json with exact specSha256.",
+    "AC-5": "PASS - scripts/factory_stats.ps1 outputs console summary and structured -Json aggregating runs, remediation rounds, tool failures, and local+global skillLoaded telemetry.",
+    "AC-6": "PASS - validate_skills.ps1 PASS (7 skills, 0 warnings, 0 violations), check_rules_budget.ps1 PASS (15.35%, 0 violations), audit_skill_package.ps1 PASS (46 files, 0 blocking findings).",
+    "AC-7": "PASS - scripts/install-plugin.ps1 synced v0.4.0 cleanly to ~/.gemini/config/plugins/software-factory."
+  }
+}
