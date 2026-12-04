@@ -45,6 +45,10 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
   > "Run `retro-synthesizer` over `factory/lessons/raw/` and draft a Promotion Proposal."
 - **Prepare & ship a Release Packet (Gate 2)**:
   > "Use `factory-release` to prepare the Gate 2 release packet for run `<run-id>`."
+- **Inspect cross-run telemetry & dead-skill stats**:
+  ```powershell
+  .\scripts\factory_stats.ps1
+  ```
 
 ## Gate Lifecycle
 

@@ -26,21 +26,12 @@ Turn a user request into an approved, testable specification in `factory/specs/`
    - **Honor explicit user overrides**: Preserve user-specified file paths, directory layouts, frameworks, and constraints verbatim over template defaults.
    - Set **Status** to `draft`.
 5. **Present Gate 1 for approval**: Share a clickable link to `factory/specs/SPEC-NNN-<slug>.md` and highlight scope, stack, and key acceptance criteria. **Stop and wait** for explicit user approval.
-6. **Record Gate 1 approval**: Once the user approves:
-   - Update spec status to `gate1_approved`.
-   - Create `factory/runs/<RUN-YYYYMMDD-NNN>/gate1-approved.json`:
-     ```json
-     {
-       "runId": "RUN-YYYYMMDD-NNN",
-       "specPath": "factory/specs/SPEC-NNN-<slug>.md",
-       "targetProject": ". or projects/<name>",
-       "approvedAtUtc": "<ISO-8601 UTC>",
-       "approvedBy": "user"
-     }
-     ```
-   - Hand off to `factory-orchestrator`.
+6. **Record Gate 1 approval**: Once the user explicitly approves, run [scripts/approve_gate1.ps1](./scripts/approve_gate1.ps1) (use `-ValidateOnly` before Gate 1 to lint `AC-1..N` and open questions deterministically):
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-intake/scripts/approve_gate1.ps1" -SpecPath "factory/specs/SPEC-NNN-<slug>.md"
+   ```
+   This transitions spec status to `gate1_approved`, computes `specSha256`, and writes `factory/runs/<RUN-YYYYMMDD-NNN>/gate1-approved.json`. Hand off to `factory-orchestrator`.
 
 ## Validation
 
-- Confirm `factory/specs/SPEC-NNN-<slug>.md` contains numbered `AC-1..N` criteria and no unresolved blocking questions.
-- Confirm `gate1-approved.json` parses cleanly as JSON before launching any build workflow.
+Confirm `approve_gate1.ps1` exits `0` with `status: "PASS"` (sequential `AC-1..N`, zero unresolved `- [ ]` open questions, valid `gate1-approved.json` with `specSha256`) before launching any build workflow.
