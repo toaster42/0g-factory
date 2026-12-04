@@ -1,0 +1,35 @@
+{
+  "runId": "RUN-20261204-002",
+  "specPath": "factory/specs/SPEC-004-cross-platform-python-parity.md",
+  "specSha256": "5ec5f788f4a7a30474866e4260ffca6c75033fdd7d4823cfe2aa4eab27275f3a",
+  "branch": "factory/spec-004-cross-platform",
+  "verifiedAtUtc": "2026-12-04T21:28:00Z",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "remediationRounds": 0,
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0,
+      "summary": "All PowerShell plugin/hook tests (26 assertions), Python workflow/schema/checkpoint tests, and cross-platform Python hook/helper/stats tests passed."
+    },
+    {
+      "command": "python -B scripts/factory_stats.py --json",
+      "exitCode": 0,
+      "summary": "Cross-platform Python telemetry aggregator ran cleanly on live workspace."
+    },
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/install-plugin.ps1",
+      "exitCode": 0,
+      "summary": "Synced software-factory v0.5.0 globally to ~/.gemini/config/plugins/software-factory."
+    }
+  ],
+  "acceptanceCriteria": {
+    "AC-1": "PASS - session_start.py, pre_tool_safety.py, post_tool_audit.py, and stop_quality_gate.py pass parity assertions.",
+    "AC-2": "PASS - hooks.json invokes Python cross-platform without powershell or creating stray nul files.",
+    "AC-3": "PASS - approve_gate1.py, audit_skill_package.py, detect_stack.py, append_lesson.py, check_rules_budget.py, validate_skills.py, and scripts/factory_stats.py pass parity assertions.",
+    "AC-4": "PASS - tests/test_cross_platform.py and tests/run_all_tests.ps1 exit 0; .github/workflows/ci.yml expands CI to windows-latest, ubuntu-latest, and macos-latest.",
+    "AC-5": "PASS - validate_skills (7 skills, 0 warnings), check_rules_budget (15.35%, 0 violations), audit_skill_package (56 files, 0 blocking findings) all exit 0.",
+    "AC-6": "PASS - scripts/install-plugin.ps1 synced v0.5.0 globally; install-plugin.sh lifecycle test wired for ubuntu-latest & macos-latest."
+  }
+}

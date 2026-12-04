@@ -20,6 +20,13 @@ try {
         throw "test_workflows.py failed with exit code $exitCode"
     }
 
+    Write-Host ""
+    python -B (Join-Path $PSScriptRoot "test_cross_platform.py")
+    if ($LASTEXITCODE -ne 0) {
+        $exitCode = $LASTEXITCODE
+        throw "test_cross_platform.py failed with exit code $exitCode"
+    }
+
     Write-Host "`nALL SOFTWARE FACTORY VERIFICATION SUITES PASSED!" -ForegroundColor Green
 } catch {
     Write-Error $_

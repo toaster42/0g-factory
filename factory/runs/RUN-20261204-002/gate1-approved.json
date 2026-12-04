@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261204-002",
+    "specPath":  "factory/specs/SPEC-004-cross-platform-python-parity.md",
+    "specSha256":  "5ec5f788f4a7a30474866e4260ffca6c75033fdd7d4823cfe2aa4eab27275f3a",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-04T17:44:35Z",
+    "approvedBy":  "user"
+}
