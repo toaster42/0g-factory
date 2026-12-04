@@ -65,6 +65,7 @@ When delegating directly with `invoke_subagent`, apply the same tier guidance (`
 ## 4. Execute & Monitor
 
 - Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."` for single-repo workspaces, `run_id`, plus any model tier overrides).
+- **Resuming interrupted runs**: `ship_feature.py` checkpoints progress to `factory/runs/<run-id>/checkpoint.json` after Phase 1, each completed task/wave, and Phases 3–6. If a run fails or times out mid-flight, re-run with the same `run_id` and `"resume": true` to skip already-completed phases/waves cleanly.
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
 - If `Output:` reports `ESCALATED` (remediation rounds exhausted), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance.
 

@@ -18,6 +18,7 @@ $result = [ordered]@{
         typecheck = ""
         test      = ""
     }
+    ciHints           = @()
 }
 
 if (-not (Test-Path -LiteralPath $TargetPath)) {
@@ -86,7 +87,7 @@ if (Test-Path -LiteralPath $pkgJsonPath) {
     } catch {}
 }
 
-# 2. Python
+# 2. Python (Manifest-based)
 $pyprojectPath = Join-Path $TargetPath "pyproject.toml"
 $reqPath = Join-Path $TargetPath "requirements.txt"
 if ((Test-Path -LiteralPath $pyprojectPath) -or (Test-Path -LiteralPath $reqPath)) {
@@ -198,7 +199,13 @@ if ($csproj.Count -gt 0 -or $sln.Count -gt 0) {
     Add-Command $result.commands "test" "dotnet test"
 }
 
-# 7. Java / Gradle / Maven
+# 7. Java / Kotlin / Android (Gradle / Maven)
+$gradleRootKts = Join-Path $TargetPath "build.gradle.kts"
+$gradleRootGroovy = Join-Path $TargetPath "build.gradle"
+$appGradleKts = Join-Path $TargetPath "app\build.gradle.kts"
+$appGradleGroovy = Join-Path $TargetPath "app\build.gradle"
+$libsTomlPath = Join-Path $TargetPath "gradle\libs.versions.toml"
+
 if (Test-Path -LiteralPath (Join-Path $TargetPath "pom.xml")) {
     $result.detected = $true
     Add-Unique $langs "java"
@@ -206,17 +213,154 @@ if (Test-Path -LiteralPath (Join-Path $TargetPath "pom.xml")) {
     if (-not $result.packageManager) { $result.packageManager = "maven" }
     Add-Command $result.commands "build" "mvn compile"
     Add-Command $result.commands "test" "mvn test"
-} elseif ((Test-Path -LiteralPath (Join-Path $TargetPath "build.gradle")) -or (Test-Path -LiteralPath (Join-Path $TargetPath "build.gradle.kts"))) {
+} elseif ((Test-Path -LiteralPath $gradleRootGroovy) -or (Test-Path -LiteralPath $gradleRootKts)) {
     $result.detected = $true
-    Add-Unique $langs "java"
-    Add-Unique $manifests "build.gradle"
+    $gradleText = ""
+    if (Test-Path -LiteralPath $gradleRootKts) {
+        Add-Unique $manifests "build.gradle.kts"
+        $gradleText += "`n" + (Get-Content -LiteralPath $gradleRootKts -Raw -ErrorAction SilentlyContinue)
+    }
+    if (Test-Path -LiteralPath $gradleRootGroovy) {
+        Add-Unique $manifests "build.gradle"
+        $gradleText += "`n" + (Get-Content -LiteralPath $gradleRootGroovy -Raw -ErrorAction SilentlyContinue)
+    }
+    if (Test-Path -LiteralPath $appGradleKts) {
+        Add-Unique $manifests "app/build.gradle.kts"
+        $gradleText += "`n" + (Get-Content -LiteralPath $appGradleKts -Raw -ErrorAction SilentlyContinue)
+    }
+    if (Test-Path -LiteralPath $appGradleGroovy) {
+        Add-Unique $manifests "app/build.gradle"
+        $gradleText += "`n" + (Get-Content -LiteralPath $appGradleGroovy -Raw -ErrorAction SilentlyContinue)
+    }
+    if (Test-Path -LiteralPath $libsTomlPath) {
+        Add-Unique $manifests "gradle/libs.versions.toml"
+        $gradleText += "`n" + (Get-Content -LiteralPath $libsTomlPath -Raw -ErrorAction SilentlyContinue)
+    }
+
+    $hasAppManifest = (Test-Path -LiteralPath (Join-Path $TargetPath "app\src\main\AndroidManifest.xml"))
+    $isAndroid = $hasAppManifest -or ($gradleText -match '(?i)(com\.android\.(application|library)|android\.application|android\.library|android\s*\{)')
+    $hasKotlinSources = @(Get-ChildItem -LiteralPath $TargetPath -Filter "*.kt" -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '(\\|/)(build|\.gradle)(\\|/)' } | Select-Object -First 1).Count -gt 0
+    $isKotlin = (Test-Path -LiteralPath $gradleRootKts) -or $hasKotlinSources -or ($gradleText -match '(?i)(kotlin|jetbrains\.kotlin)')
+    $hasJavaSources = @(Get-ChildItem -LiteralPath $TargetPath -Filter "*.java" -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '(\\|/)(build|\.gradle)(\\|/)' } | Select-Object -First 1).Count -gt 0
+
+    if ($isAndroid) { Add-Unique $langs "android" }
+    if ($isKotlin) { Add-Unique $langs "kotlin" }
+    if ($hasJavaSources -or (-not $isAndroid -and -not $isKotlin)) { Add-Unique $langs "java" }
+
     if (-not $result.packageManager) { $result.packageManager = "gradle" }
-    $gradleBin = if ($isWindowsHost -or (Test-Path -LiteralPath (Join-Path $TargetPath "gradlew.bat"))) { ".\gradlew.bat" } else { "./gradlew" }
-    Add-Command $result.commands "build" "$gradleBin build -x test"
-    Add-Command $result.commands "test" "$gradleBin test"
+    $hasGradBat = Test-Path -LiteralPath (Join-Path $TargetPath "gradlew.bat")
+    $hasGradSh = Test-Path -LiteralPath (Join-Path $TargetPath "gradlew")
+    $gradleBin = if ($isWindowsHost -and $hasGradBat) {
+        ".\gradlew.bat"
+    } elseif ($hasGradSh) {
+        "./gradlew"
+    } elseif ($hasGradBat) {
+        ".\gradlew.bat"
+    } else {
+        "gradle"
+    }
+
+    if ($isAndroid -and ((Test-Path -LiteralPath $appGradleKts) -or (Test-Path -LiteralPath $appGradleGroovy) -or $hasAppManifest)) {
+        Add-Command $result.commands "build" "$gradleBin :app:assembleDebug"
+        Add-Command $result.commands "test" "$gradleBin :app:testDebugUnitTest"
+    } else {
+        Add-Command $result.commands "build" "$gradleBin build -x test"
+        Add-Command $result.commands "test" "$gradleBin test"
+    }
 }
 
-# 8. PowerShell / Script project fallback
+# 8. Standalone Root *.py Scripts (when no pyproject.toml / requirements.txt exists)
+if (-not ((Test-Path -LiteralPath $pyprojectPath) -or (Test-Path -LiteralPath $reqPath))) {
+    $rootPyFiles = @(Get-ChildItem -LiteralPath $TargetPath -Filter "*.py" -File -ErrorAction SilentlyContinue)
+    if ($rootPyFiles.Count -gt 0) {
+        $result.detected = $true
+        Add-Unique $langs "python"
+        Add-Unique $manifests "*.py"
+        if (-not $result.packageManager) { $result.packageManager = "python" }
+        Add-Command $result.commands "lint" "python -c `"import ast, pathlib; [ast.parse(p.read_text(encoding='utf-8'), filename=str(p)) for p in sorted(pathlib.Path('.').glob('*.py'))]`""
+        $rootPyTests = @($rootPyFiles | Where-Object { $_.Name -match '^(test_.*|.*_test)\.py$' })
+        if ($rootPyTests.Count -gt 0) {
+            $usesUnittest = $false
+            $usesPytest = $false
+            foreach ($pt in $rootPyTests) {
+                $ptText = Get-Content -LiteralPath $pt.FullName -Raw -ErrorAction SilentlyContinue
+                if ($ptText -match '(?m)^\s*(import\s+unittest|from\s+unittest)\b') { $usesUnittest = $true }
+                if ($ptText -match '(?m)^\s*(import\s+pytest|from\s+pytest)\b') { $usesPytest = $true }
+            }
+            if ($usesPytest) {
+                Add-Command $result.commands "test" "pytest"
+            } elseif ($usesUnittest) {
+                Add-Command $result.commands "test" "python -m unittest discover"
+            }
+        }
+    }
+}
+
+# 9. Makefile / justfile Task Runner Detection (fills empty command slots or acts as fallback)
+$makefilePath = Join-Path $TargetPath "Makefile"
+if (Test-Path -LiteralPath $makefilePath) {
+    Add-Unique $manifests "Makefile"
+    $mkLines = Get-Content -LiteralPath $makefilePath -ErrorAction SilentlyContinue
+    $mkTargets = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($ln in $mkLines) {
+        if ($ln -match '^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:') {
+            [void]$mkTargets.Add($matches[1])
+        }
+    }
+    $mkAdded = $false
+    foreach ($pair in @(
+        @{ target = "install"; key = "install" },
+        @{ target = "build"; key = "build" },
+        @{ target = "lint"; key = "lint" },
+        @{ target = "typecheck"; key = "typecheck" },
+        @{ target = "check"; key = "typecheck" },
+        @{ target = "test"; key = "test" }
+    )) {
+        if ($mkTargets.Contains($pair.target) -and [string]::IsNullOrWhiteSpace($result.commands[$pair.key])) {
+            Add-Command $result.commands $pair.key "make $($pair.target)"
+            $mkAdded = $true
+        }
+    }
+    if ($mkAdded) {
+        $result.detected = $true
+        if (-not $result.packageManager) { $result.packageManager = "make" }
+    }
+}
+
+$justfilePath = $null
+foreach ($jfName in @("justfile", "Justfile")) {
+    $candJf = Join-Path $TargetPath $jfName
+    if (Test-Path -LiteralPath $candJf) { $justfilePath = $candJf; Add-Unique $manifests $jfName; break }
+}
+if ($justfilePath) {
+    $jfLines = Get-Content -LiteralPath $justfilePath -ErrorAction SilentlyContinue
+    $jfRecipes = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($ln in $jfLines) {
+        if ($ln -match '^([A-Za-z0-9][A-Za-z0-9_-]*)\b[^:=]*:') {
+            [void]$jfRecipes.Add($matches[1])
+        }
+    }
+    $jfAdded = $false
+    foreach ($pair in @(
+        @{ target = "install"; key = "install" },
+        @{ target = "build"; key = "build" },
+        @{ target = "lint"; key = "lint" },
+        @{ target = "typecheck"; key = "typecheck" },
+        @{ target = "check"; key = "typecheck" },
+        @{ target = "test"; key = "test" }
+    )) {
+        if ($jfRecipes.Contains($pair.target) -and [string]::IsNullOrWhiteSpace($result.commands[$pair.key])) {
+            Add-Command $result.commands $pair.key "just $($pair.target)"
+            $jfAdded = $true
+        }
+    }
+    if ($jfAdded) {
+        $result.detected = $true
+        if (-not $result.packageManager) { $result.packageManager = "just" }
+    }
+}
+
+# 9. PowerShell / Script project fallback
 if (-not $result.detected) {
     $psTests = @(Get-ChildItem -LiteralPath $TargetPath -Filter "*.Tests.ps1" -Recurse -File -ErrorAction SilentlyContinue)
     if ($psTests.Count -gt 0) {
@@ -231,8 +375,58 @@ if (-not $result.detected) {
     }
 }
 
+# 10. CI-Aware Hints (.github/workflows/*.yml|yaml)
+$ciHints = New-Object System.Collections.Generic.List[object]
+$ghWfDir = Join-Path $TargetPath ".github\workflows"
+if (Test-Path -LiteralPath $ghWfDir) {
+    $wfFiles = @(Get-ChildItem -LiteralPath $ghWfDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @(".yml", ".yaml") } | Sort-Object Name)
+    foreach ($wf in $wfFiles) {
+        $wfLines = Get-Content -LiteralPath $wf.FullName -ErrorAction SilentlyContinue
+        $runs = New-Object System.Collections.Generic.List[string]
+        $i = 0
+        while ($i -lt $wfLines.Count) {
+            $line = $wfLines[$i]
+            if ($line -match '^(\s*)(?:-\s+)?run\s*:\s*(.*)$') {
+                $baseIndent = $matches[1].Length
+                $rhs = $matches[2].Trim()
+                if ($rhs -in @('|', '|-', '>', '>-')) {
+                    $i++
+                    while ($i -lt $wfLines.Count) {
+                        $sub = $wfLines[$i]
+                        if ([string]::IsNullOrWhiteSpace($sub)) { $i++; continue }
+                        $subIndent = ($sub -replace '^(\s*).*$', '$1').Length
+                        if ($subIndent -le $baseIndent) { break }
+                        $trimmedSub = $sub.Trim()
+                        if ($trimmedSub -and (-not $trimmedSub.StartsWith("#")) -and ($trimmedSub -notmatch '^(if|elif|fi|else|then|do|done|for|while|case|esac|chmod|echo|export|set)\b')) {
+                            Add-Unique $runs $trimmedSub
+                        }
+                        $i++
+                    }
+                    continue
+                } elseif (-not [string]::IsNullOrWhiteSpace($rhs)) {
+                    $cleanRhs = $rhs.Trim('"').Trim("'")
+                    if ($cleanRhs -and ($cleanRhs -notmatch '^(chmod|echo)\b')) {
+                        Add-Unique $runs $cleanRhs
+                    }
+                }
+            }
+            $i++
+        }
+        if ($runs.Count -gt 0) {
+            $relWf = ".github/workflows/$($wf.Name)"
+            Add-Unique $manifests $relWf
+            $cappedRuns = @($runs | Select-Object -First 12)
+            $ciHints.Add([ordered]@{
+                workflow = $relWf
+                runs     = $cappedRuns
+            })
+        }
+    }
+}
+
 $result.languages = @($langs)
 $result.detectedManifests = @($manifests)
+$result.ciHints = $ciHints.ToArray()
 
 Write-Output ($result | ConvertTo-Json -Depth 6)
 exit 0

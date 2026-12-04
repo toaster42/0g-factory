@@ -4,6 +4,7 @@ Args:
     spec_path (str, required): Workspace-relative path to the Gate-1 approved spec.
     target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
+    resume (bool, optional): Resume an interrupted run from factory/runs/<run-id>/checkpoint.json (default: False).
     plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
     max_fix_rounds (int, optional): Max autonomous remediation loops (default: 3).
     builder_workspace (str, optional): "share" (default, shared .git store for clean merges),
@@ -43,13 +44,22 @@ def resolve_model(arg_name, default_tier):
     return val
 
 
+def _parse_bool(val, default=False):
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in ("true", "1", "yes", "y")
+
+
 spec_path = args.get("spec_path")
 target_project = str(args.get("target_project") or ".").strip() or "."
 run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+resume_run = _parse_bool(args.get("resume"), False)
 max_fix_rounds = int(args.get("max_fix_rounds", 3))
 requested_builder_workspace = args.get("builder_workspace", "share")
 auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
-visual_qa = bool(args.get("visual_qa", False))
+visual_qa = _parse_bool(args.get("visual_qa"), False)
 
 architect_model = resolve_model("architect_model", "pro")
 builder_model = resolve_model("builder_model", "flash")
@@ -147,13 +157,13 @@ if not gate1_file.is_file():
         "Human Gate 1 approval must be recorded before running ship_feature.py."
     )
 
-gate1_data = json.loads(gate1_file.read_text(encoding="utf-8"))
+gate1_data = json.loads(gate1_file.read_bytes().decode("utf-8-sig"))
+actual_spec_sha = hashlib.sha256(spec_file.read_bytes()).hexdigest()
 recorded_sha = gate1_data.get("specSha256") or gate1_data.get("spec_sha256")
 if recorded_sha:
-    actual_sha = hashlib.sha256(spec_file.read_bytes()).hexdigest()
-    if actual_sha.lower() != str(recorded_sha).lower():
+    if actual_spec_sha.lower() != str(recorded_sha).lower():
         raise RuntimeError(
-            f"Gate 1 Spec Drift: '{spec_path}' SHA-256 ({actual_sha[:12]}) does not match "
+            f"Gate 1 Spec Drift: '{spec_path}' SHA-256 ({actual_spec_sha[:12]}) does not match "
             f"approved Gate 1 hash ({str(recorded_sha)[:12]}). Re-approve Gate 1 before building."
         )
 
@@ -441,6 +451,105 @@ def count_raw_lessons():
 
 
 # ---------------------------------------------------------------------------
+# Wave & Phase Checkpointing (Resumability)
+# ---------------------------------------------------------------------------
+checkpoint_file = run_dir / "checkpoint.json"
+PHASE_ORDER = {
+    "init": 0,
+    "phase1_architect": 1,
+    "phase2_waves": 2,
+    "phase3_verify": 3,
+    "phase4_remediation": 4,
+    "phase5_release": 5,
+    "phase6_retro": 6,
+}
+
+
+def _new_checkpoint():
+    return {
+        "run_id": run_id,
+        "spec_path": spec_path,
+        "spec_sha256": actual_spec_sha,
+        "target_project": target_project,
+        "builder_workspace": builder_workspace,
+        "last_completed_phase": "init",
+        "completed_waves": [],
+        "task_results": {},
+        "review_verdict": None,
+        "qa_verdict": None,
+        "visual_verdict": None,
+        "fix_round": 0,
+        "release_result": None,
+        "updated_at_utc": _utc_now(),
+    }
+
+
+def load_or_init_checkpoint():
+    """Load and validate checkpoint.json when resume=True, or start fresh."""
+    if not resume_run:
+        return _new_checkpoint()
+    if not checkpoint_file.is_file():
+        log(f"[RESUME] No checkpoint.json found for '{run_id}'; starting from Phase 1.")
+        return _new_checkpoint()
+    data = json.loads(checkpoint_file.read_text(encoding="utf-8"))
+    cp_sha = str(data.get("spec_sha256") or "")
+    if cp_sha and cp_sha.lower() != actual_spec_sha.lower():
+        raise RuntimeError(
+            f"Checkpoint Spec Drift: '{spec_path}' SHA-256 ({actual_spec_sha[:12]}) differs from "
+            f"checkpoint ({cp_sha[:12]}). Re-run with resume=False after Gate 1 re-approval."
+        )
+    cp_target = str(data.get("target_project") or "")
+    if cp_target and cp_target != target_project:
+        raise RuntimeError(
+            f"Checkpoint Target Mismatch: checkpoint target_project='{cp_target}' != '{target_project}'."
+        )
+    # Reload existing raw lessons for this run so flush_lessons() preserves prior turns
+    existing_lessons_file = raw_lessons_dir / f"{run_id}.jsonl"
+    if existing_lessons_file.is_file():
+        seen_ids = {item.get("id") for item in collected_lessons if item.get("id")}
+        for ln in existing_lessons_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if not ln.strip():
+                continue
+            try:
+                obj = json.loads(ln)
+                lid = obj.get("id")
+                if not lid or lid not in seen_ids:
+                    if lid:
+                        seen_ids.add(lid)
+                    collected_lessons.append(obj)
+            except Exception:
+                pass
+    log(
+        f"[RESUME] Loaded checkpoint for '{run_id}' "
+        f"(last_completed_phase={data.get('last_completed_phase')}, "
+        f"completed_waves={data.get('completed_waves', [])}, "
+        f"completed_tasks={len(data.get('task_results', {}))})."
+    )
+    return data
+
+
+def save_checkpoint(cp, completed_phase=None):
+    """Atomically persist checkpoint.json after each completed phase, wave, or task."""
+    if completed_phase:
+        cur_rank = PHASE_ORDER.get(cp.get("last_completed_phase", "init"), 0)
+        new_rank = PHASE_ORDER.get(completed_phase, 0)
+        if new_rank >= cur_rank:
+            cp["last_completed_phase"] = completed_phase
+    cp["updated_at_utc"] = _utc_now()
+    tmp_cp = checkpoint_file.with_suffix(".json.tmp")
+    tmp_cp.write_text(json.dumps(cp, indent=2) + "\n", encoding="utf-8")
+    tmp_cp.replace(checkpoint_file)
+
+
+def _phase_done(cp, phase_name):
+    return PHASE_ORDER.get(cp.get("last_completed_phase", "init"), 0) >= PHASE_ORDER.get(phase_name, 0)
+
+
+checkpoint = load_or_init_checkpoint()
+save_checkpoint(checkpoint)
+
+
+# ---------------------------------------------------------------------------
 # Main Pipeline (wrapped in try/finally for guaranteed lesson flush & state)
 # ---------------------------------------------------------------------------
 update_active_run("implementing")
@@ -450,22 +559,28 @@ try:
     # Phase 1: Architecture & Task Decomposition
     # -----------------------------------------------------------------------
     phase("1. Architecture & Task Decomposition")
-    log(f"Starting Software Factory run {run_id} for {spec_path} -> {target_project}")
+    log(f"Starting Software Factory run {run_id} (resume={resume_run}) for {spec_path} -> {target_project}")
     log(f"Model routing: {json.dumps(models_config)}")
-    if is_nested_git_repo:
-        log(
-            f"Detected standalone nested Git repo at '{target_project}'; "
-            f"enforcing builder_workspace='inherit' (requested='{requested_builder_workspace}')."
-        )
-    architect_nested_note = ""
-    if is_nested_git_repo:
-        architect_nested_note = (
-            f"\n7. Note: '{target_project}' is a standalone nested Git repository (gitignored by the root workspace), "
-            f"so parallel builders run with workspace='inherit' — strictly disjoint owned_paths are mandatory."
-        )
+    task_graph_path = run_dir / "task-graph.json"
 
-    task_graph = await agent(
-        f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
+    if resume_run and _phase_done(checkpoint, "phase1_architect") and task_graph_path.is_file():
+        task_graph = json.loads(task_graph_path.read_text(encoding="utf-8"))
+        log(f"[RESUME] Skipping Phase 1; loaded existing task-graph.json ({len(task_graph.get('waves', []))} wave(s)).")
+    else:
+        if is_nested_git_repo:
+            log(
+                f"Detected standalone nested Git repo at '{target_project}'; "
+                f"enforcing builder_workspace='inherit' (requested='{requested_builder_workspace}')."
+            )
+        architect_nested_note = ""
+        if is_nested_git_repo:
+            architect_nested_note = (
+                f"\n7. Note: '{target_project}' is a standalone nested Git repository (gitignored by the root workspace), "
+                f"so parallel builders run with workspace='inherit' — strictly disjoint owned_paths are mandatory."
+            )
+
+        task_graph = await agent(
+            f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
 
 Instructions:
 1. Read '{spec_path}' completely (including all AC-1..N acceptance criteria).
@@ -474,16 +589,17 @@ Instructions:
 4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
 5. Map every AC-N to at least one task's acceptance_criteria.
 6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].{architect_nested_note}""",
-        schema=TASK_GRAPH_SCHEMA,
-        role="Architect: Decompose Spec",
-        type_name="factory_architect",
-        workspace="inherit",
-        model=architect_model,
-    )
-    harvest_lessons(task_graph, "factory_architect")
+            schema=TASK_GRAPH_SCHEMA,
+            role="Architect: Decompose Spec",
+            type_name="factory_architect",
+            workspace="inherit",
+            model=architect_model,
+        )
+        harvest_lessons(task_graph, "factory_architect")
 
-    (run_dir / "task-graph.json").write_text(json.dumps(task_graph, indent=2) + "\n", encoding="utf-8")
-    log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json.")
+        task_graph_path.write_text(json.dumps(task_graph, indent=2) + "\n", encoding="utf-8")
+        save_checkpoint(checkpoint, "phase1_architect")
+        log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json & checkpoint.")
 
     # -----------------------------------------------------------------------
     # Phase 2: Wave-Based Parallel Implementation
@@ -491,44 +607,75 @@ Instructions:
     phase("2. Wave-Based Parallel Implementation")
     stack_json = json.dumps(task_graph.get("stack_profile", {}), indent=2)
     all_build_results = []
+    completed_waves = set(checkpoint.get("completed_waves") or [])
+    task_results_cp = checkpoint.setdefault("task_results", {})
 
-    for wave in sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0)):
-        w_idx = wave["wave_index"]
-        tasks = wave.get("tasks", [])
-        overlaps = has_overlapping_paths(tasks)
-        if overlaps:
-            log(f"Wave {w_idx} had overlapping owned_paths ({overlaps}); running sequentially for safety.")
-            wave_runner = pipeline
-            ws_mode = "inherit"
-        else:
-            ws_mode = builder_workspace if len(tasks) > 1 else "inherit"
-            log(f"Wave {w_idx}: launching {len(tasks)} builder(s) (mode={ws_mode}).")
-            wave_runner = parallel if len(tasks) > 1 else pipeline
-        shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel)
+    if resume_run and _phase_done(checkpoint, "phase2_waves"):
+        for wave in sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0)):
+            for t in wave.get("tasks", []):
+                if t["id"] in task_results_cp:
+                    all_build_results.append(task_results_cp[t["id"]])
+        log(f"[RESUME] Skipping Phase 2; all waves already completed ({len(all_build_results)} task result(s) restored).")
+    else:
+        for wave in sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0)):
+            w_idx = wave["wave_index"]
+            tasks = wave.get("tasks", [])
 
-        async def run_builder_safe(task, ws, defer_full_checks=False):
-            branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
-            git_instructions = ""
-            if ws in ("share", "branch"):
-                git_instructions = (
-                    f"\nGit Isolation Requirement (MANDATORY):\n"
-                    f"- Create and switch to branch '{branch_name}' (`git checkout -B {branch_name}`).\n"
-                    f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
-                    f"- Set branch_or_commit to '{branch_name}' in your finish output."
+            if resume_run and w_idx in completed_waves:
+                restored = [task_results_cp[t["id"]] for t in tasks if t["id"] in task_results_cp]
+                all_build_results.extend(restored)
+                log(f"[RESUME] Skipping completed Wave {w_idx} ({len(restored)} task(s) restored).")
+                continue
+
+            overlaps = has_overlapping_paths(tasks)
+            if overlaps:
+                log(f"Wave {w_idx} had overlapping owned_paths ({overlaps}); running sequentially for safety.")
+                wave_runner = pipeline
+                ws_mode = "inherit"
+            else:
+                ws_mode = builder_workspace if len(tasks) > 1 else "inherit"
+                wave_runner = parallel if len(tasks) > 1 else pipeline
+
+            pending_tasks = []
+            restored_entries = []
+            for t in tasks:
+                prior = task_results_cp.get(t["id"]) if resume_run else None
+                if prior and prior.get("status") == "completed":
+                    exp_branch = prior.get("branch_or_commit") or f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(t['id'])}"
+                    restored_entries.append({"task": t, "result": prior, "expected_branch": exp_branch, "from_checkpoint": True})
+                else:
+                    pending_tasks.append(t)
+
+            if restored_entries:
+                log(f"[RESUME] Wave {w_idx}: restoring {len(restored_entries)} completed task(s); running {len(pending_tasks)} remaining task(s) (mode={ws_mode}).")
+            else:
+                log(f"Wave {w_idx}: launching {len(pending_tasks)} builder(s) (mode={ws_mode}).")
+
+            shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel and len(pending_tasks) > 1)
+
+            async def run_builder_safe(task, ws, defer_full_checks=False):
+                branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
+                git_instructions = ""
+                if ws in ("share", "branch"):
+                    git_instructions = (
+                        f"\nGit Isolation Requirement (MANDATORY):\n"
+                        f"- Create and switch to branch '{branch_name}' (`git checkout -B {branch_name}`).\n"
+                        f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
+                        f"- Set branch_or_commit to '{branch_name}' in your finish output."
+                    )
+                elif is_nested_git_repo:
+                    git_instructions = (
+                        f"\nNested Git Repo Requirement (MANDATORY):\n"
+                        f"- '{target_project}' is a standalone nested Git repository; use `git -C \"{target_project}\"` for read-only status/diff inspection.\n"
+                        f"- Do NOT run `git checkout`, `git switch`, `git commit`, or `git push` during parallel waves (leave feature-branch commits and PRs for Gate 2)."
+                    )
+
+                verify_req = (
+                    "Write unit tests for your implementation, but do NOT run shared full-module build/test suites concurrently while sibling tasks run in workspace='inherit' (a serialized post-wave smoke check will verify the combined wave)."
+                    if defer_full_checks
+                    else "Write unit tests for your implementation and run relevant stack build/lint/test checks."
                 )
-            elif is_nested_git_repo:
-                git_instructions = (
-                    f"\nNested Git Repo Requirement (MANDATORY):\n"
-                    f"- '{target_project}' is a standalone nested Git repository; use `git -C \"{target_project}\"` for read-only status/diff inspection.\n"
-                    f"- Do NOT run `git checkout`, `git switch`, `git commit`, or `git push` during parallel waves (leave feature-branch commits and PRs for Gate 2)."
-                )
-
-            verify_req = (
-                "Write unit tests for your implementation, but do NOT run shared full-module build/test suites concurrently while sibling tasks run in workspace='inherit' (a serialized post-wave smoke check will verify the combined wave)."
-                if defer_full_checks
-                else "Write unit tests for your implementation and run relevant stack build/lint/test checks."
-            )
-            prompt = f"""Implement Task {task['id']}: {task['title']}
+                prompt = f"""Implement Task {task['id']}: {task['title']}
 
 Run ID: {run_id}
 Spec: {spec_path}
@@ -547,90 +694,102 @@ Requirements:
 - Never edit software-factory plugin files ('{plugin_root_str}') or root AGENTS.md.
 - {verify_req}
 - If you hit any non-obvious failure, retry loop, or OS/tooling quirk, record it in finish.lessons[]."""
-            try:
-                res = await agent(
-                    prompt,
-                    schema=BUILD_RESULT_SCHEMA,
-                    role=f"Wave {w_idx} Build: {task['id']}",
-                    type_name="factory_builder",
-                    workspace=ws,
-                    model=builder_model,
-                )
-                return {"task": task, "result": res, "expected_branch": branch_name}
-            except Exception as exc:
-                err_msg = str(exc)
-                log(f"  [ERROR] Task {task['id']} failed: {err_msg}")
-                return {
-                    "task": task,
-                    "expected_branch": branch_name,
-                    "result": {
-                        "task_id": task["id"],
-                        "status": "blocked",
-                        "changed_files": [],
-                        "branch_or_commit": "",
-                        "verification_summary": f"Builder execution failed: {err_msg}",
-                        "notes": err_msg,
-                        "lessons": [
-                            {
-                                "id": f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}",
-                                "agent_role": "factory_builder",
-                                "scope": "process",
-                                "category": "workflow",
-                                "severity": "high",
-                                "symptom": f"Parallel builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
-                                "root_cause": "Builder agent exited with error before calling finish.",
-                                "recommendation": "Inspect builder transcript and tighten task instructions or owned_paths scope.",
-                                "tags": ["workflow", "parallel-builder"],
-                            }
-                        ],
-                    },
-                }
-
-        wave_outputs = await wave_runner(tasks, lambda t, _ws=ws_mode, _defer=shared_parallel_inherit: run_builder_safe(t, _ws, _defer))
-        branches_to_merge = []
-        wave_results = []
-        for entry in wave_outputs:
-            res = entry["result"]
-            task = entry["task"]
-            harvest_lessons(res, "factory_builder")
-            wave_results.append(res)
-            all_build_results.append(res)
-            log(f"  Task {res['task_id']}: {res['status']} ({len(res.get('changed_files', []))} files)")
-
-            if ws_mode == "share" and res.get("status") == "completed":
-                branch = res.get("branch_or_commit") or entry["expected_branch"]
-                violations, audit_err = audit_branch_ownership(branch, task.get("owned_paths", []))
-                if audit_err:
-                    log(f"  [WARN] {audit_err}")
-                if violations:
-                    log(f"  [OWNERSHIP VIOLATION] Task {task['id']} modified out-of-bounds files: {violations}")
-                    res["status"] = "blocked"
-                    res["notes"] = f"Ownership violation on branch {branch}: {violations}"
-                    harvest_lessons(
-                        {
+                try:
+                    res = await agent(
+                        prompt,
+                        schema=BUILD_RESULT_SCHEMA,
+                        role=f"Wave {w_idx} Build: {task['id']}",
+                        type_name="factory_builder",
+                        workspace=ws,
+                        model=builder_model,
+                    )
+                    if res.get("status") == "completed":
+                        task_results_cp[task["id"]] = res
+                        save_checkpoint(checkpoint)
+                    return {"task": task, "result": res, "expected_branch": branch_name, "from_checkpoint": False}
+                except Exception as exc:
+                    err_msg = str(exc)
+                    log(f"  [ERROR] Task {task['id']} failed: {err_msg}")
+                    return {
+                        "task": task,
+                        "expected_branch": branch_name,
+                        "from_checkpoint": False,
+                        "result": {
+                            "task_id": task["id"],
+                            "status": "blocked",
+                            "changed_files": [],
+                            "branch_or_commit": "",
+                            "verification_summary": f"Builder execution failed: {err_msg}",
+                            "notes": err_msg,
                             "lessons": [
                                 {
+                                    "id": f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}",
                                     "agent_role": "factory_builder",
                                     "scope": "process",
                                     "category": "workflow",
                                     "severity": "high",
-                                    "symptom": f"Task {task['id']} edited files outside owned_paths: {violations}",
-                                    "root_cause": "Builder modified unowned shared files during parallel wave.",
-                                    "recommendation": "Move shared contracts/files to Wave 1 or tighten task owned_paths.",
-                                    "tags": ["owned-paths", "parallel-wave"],
+                                    "symptom": f"Parallel builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
+                                    "root_cause": "Builder agent exited with error before calling finish.",
+                                    "recommendation": "Inspect builder transcript and tighten task instructions or owned_paths scope.",
+                                    "tags": ["workflow", "parallel-builder"],
                                 }
-                            ]
+                            ],
                         },
-                        "factory_builder",
-                    )
-                else:
-                    branches_to_merge.append({"task_id": task["id"], "branch": branch})
+                    }
 
-        # Deterministic Git branch wave integration for workspace="share"
-        if ws_mode == "share" and branches_to_merge:
-            log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
-            integration = await agent(
-                f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
+            new_outputs = (
+                await wave_runner(pending_tasks, lambda t, _ws=ws_mode, _defer=shared_parallel_inherit: run_builder_safe(t, _ws, _defer))
+                if pending_tasks
+                else []
+            )
+            wave_outputs = restored_entries + list(new_outputs)
+            branches_to_merge = []
+            wave_results = []
+            for entry in wave_outputs:
+                res = entry["result"]
+                task = entry["task"]
+                if not entry.get("from_checkpoint"):
+                    harvest_lessons(res, "factory_builder")
+                wave_results.append(res)
+                all_build_results.append(res)
+                log(f"  Task {res['task_id']}: {res['status']} ({len(res.get('changed_files', []))} files)")
+
+                if ws_mode == "share" and res.get("status") == "completed":
+                    branch = res.get("branch_or_commit") or entry["expected_branch"]
+                    violations, audit_err = audit_branch_ownership(branch, task.get("owned_paths", []))
+                    if audit_err:
+                        log(f"  [WARN] {audit_err}")
+                    if violations:
+                        log(f"  [OWNERSHIP VIOLATION] Task {task['id']} modified out-of-bounds files: {violations}")
+                        res["status"] = "blocked"
+                        res["notes"] = f"Ownership violation on branch {branch}: {violations}"
+                        task_results_cp.pop(task["id"], None)
+                        save_checkpoint(checkpoint)
+                        harvest_lessons(
+                            {
+                                "lessons": [
+                                    {
+                                        "agent_role": "factory_builder",
+                                        "scope": "process",
+                                        "category": "workflow",
+                                        "severity": "high",
+                                        "symptom": f"Task {task['id']} edited files outside owned_paths: {violations}",
+                                        "root_cause": "Builder modified unowned shared files during parallel wave.",
+                                        "recommendation": "Move shared contracts/files to Wave 1 or tighten task owned_paths.",
+                                        "tags": ["owned-paths", "parallel-wave"],
+                                    }
+                                ]
+                            },
+                            "factory_builder",
+                        )
+                    else:
+                        branches_to_merge.append({"task_id": task["id"], "branch": branch})
+
+            # Deterministic Git branch wave integration for workspace="share"
+            if ws_mode == "share" and branches_to_merge:
+                log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
+                integration = await agent(
+                    f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
 
 Branches to merge (in order):
 {json.dumps(branches_to_merge, indent=2)}
@@ -639,23 +798,23 @@ Stack Profile:
 {stack_json}
 
 Instructions:
-1. Run `git merge --no-ff <branch> -m "Merge Wave {w_idx} task <task_id>"` for each branch listed above.
+1. Run `git merge --no-ff <branch> -m "Merge Wave {w_idx} task <task_id>"` for each branch listed above (skip if already merged).
 2. If any merge conflict occurs, resolve it cleanly preserving all tasks' contracts.
 3. Run the stack profile build/lint/test smoke check on '{target_project}' to confirm the integrated wave compiles cleanly.
 4. Report any merge conflicts or integration issues in finish.lessons[].""",
-                schema=BUILD_RESULT_SCHEMA,
-                role=f"Wave {w_idx} Integrator",
-                type_name="factory_builder",
-                workspace="inherit",
-                model=builder_model,
-            )
-            harvest_lessons(integration, "factory_builder")
-        elif ws_mode == "branch" and len(tasks) > 1:
-            log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
-        elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
-            log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
-            wave_check = await agent(
-                f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
+                    schema=BUILD_RESULT_SCHEMA,
+                    role=f"Wave {w_idx} Integrator",
+                    type_name="factory_builder",
+                    workspace="inherit",
+                    model=builder_model,
+                )
+                harvest_lessons(integration, "factory_builder")
+            elif ws_mode == "branch" and len(tasks) > 1:
+                log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
+            elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
+                log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
+                wave_check = await agent(
+                    f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
 
 Stack Profile:
 {stack_json}
@@ -664,13 +823,25 @@ Instructions:
 1. Run the stack profile build/lint/test smoke check on '{target_project}' once in isolation to verify the combined Wave {w_idx} changes compile and pass cleanly.
 2. Do NOT modify product files unless resolving a trivial cross-task syntax/import glitch left by the wave.
 3. Report any integration issues in finish.lessons[].""",
-                schema=BUILD_RESULT_SCHEMA,
-                role=f"Wave {w_idx} Verify",
-                type_name="factory_builder",
-                workspace="inherit",
-                model=builder_model,
-            )
-            harvest_lessons(wave_check, "factory_builder")
+                    schema=BUILD_RESULT_SCHEMA,
+                    role=f"Wave {w_idx} Verify",
+                    type_name="factory_builder",
+                    workspace="inherit",
+                    model=builder_model,
+                )
+                harvest_lessons(wave_check, "factory_builder")
+
+            if all(r.get("status") == "completed" for r in wave_results):
+                completed_waves.add(w_idx)
+                checkpoint["completed_waves"] = sorted(completed_waves)
+                save_checkpoint(checkpoint)
+                log(f"Wave {w_idx} checkpointed.")
+
+        all_waves_ok = all(w["wave_index"] in completed_waves for w in task_graph.get("waves", []))
+        if all_waves_ok:
+            save_checkpoint(checkpoint, "phase2_waves")
+        else:
+            log("[WARN] Not all waves completed cleanly; Phase 2 remains resumable for blocked tasks.")
 
     # -----------------------------------------------------------------------
     # Phase 3: Parallel Adversarial Review & QA Verification (Stateful Agents)
@@ -685,8 +856,9 @@ Instructions:
             f"`git -C \"{target_project}\" diff` (not the parent workspace root)."
         )
 
-    reviewer = agent(
-        f"""You are the adversarial read-only Security & Code Reviewer for run {run_id}.
+    def make_reviewer():
+        return agent(
+            f"""You are the adversarial read-only Security & Code Reviewer for run {run_id}.
 Spec: {spec_path}
 Target Project: {target_project}
 Stack Profile:
@@ -696,14 +868,15 @@ Keep full memory of every defect you report across remediation turns.
 Epistemic Honesty: Every blocking defect must cite exact file, line, and observed evidence; put unverifiable questions in open_questions[]; returning 0 blocking defects is valid when code is sound.
 Set approved=true ONLY when zero critical or high blocking defects remain.
 Never edit product files. Emit structured lessons[] for recurring/systemic issues.{reviewer_nested_note}""",
-        role="Reviewer (Stateful)",
-        type_name="factory_reviewer",
-        workspace="inherit",
-        model=reviewer_model,
-    )
+            role="Reviewer (Stateful)",
+            type_name="factory_reviewer",
+            workspace="inherit",
+            model=reviewer_model,
+        )
 
-    qa = agent(
-        f"""You are the QA & Verification Engineer for run {run_id}.
+    def make_qa():
+        return agent(
+            f"""You are the QA & Verification Engineer for run {run_id}.
 Spec: {spec_path}
 Target Project: {target_project}
 Stack Profile:
@@ -712,19 +885,11 @@ Stack Profile:
 Verify every AC-1..N with real executed tests/commands. Never fabricate pass results.
 When all checks pass and all AC-N are verified, write 'factory/runs/{run_id}/verification-passed.json' and return approved=true.
 Emit structured lessons[] for test flakiness, environment quirks, or untestable designs.""",
-        role="QA Engineer (Stateful)",
-        type_name="factory_qa",
-        workspace="inherit",
-        model=qa_model,
-    )
-
-    initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
-Build summary:
-{json.dumps(all_build_results, indent=2)}"""
-
-    initial_qa_prompt = f"""Perform full QA verification on '{target_project}' against all AC-1..N in '{spec_path}'.
-Run build, lint, typecheck, and full test commands from the stack profile. Add missing integration/regression tests if needed.
-Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything passes."""
+            role="QA Engineer (Stateful)",
+            type_name="factory_qa",
+            workspace="inherit",
+            model=qa_model,
+        )
 
     async def run_fresh_visual_qa(round_label):
         """Dispatch a fresh read-only subagent for visual inspection free of generator confirmation bias."""
@@ -742,34 +907,79 @@ Instructions:
             model=visual_qa_model,
         )
 
-    phase3_tasks = [
-        ("review", reviewer(initial_review_prompt, VERDICT_SCHEMA)),
-        ("qa", qa(initial_qa_prompt, VERDICT_SCHEMA)),
-    ]
-    if visual_qa:
-        phase3_tasks.append(("visual_qa", run_fresh_visual_qa("Initial")))
+    reviewer = None
+    qa = None
+    resumed_verdicts = False
 
-    verdicts = await parallel(phase3_tasks, lambda pair: pair[1])
-    review_verdict, qa_verdict = verdicts[0], verdicts[1]
-    visual_verdict = (
-        verdicts[2]
-        if visual_qa
-        else {"approved": True, "summary": "Visual QA disabled (visual_qa=False).", "blocking_defects": []}
-    )
-    harvest_lessons(review_verdict, "factory_reviewer")
-    harvest_lessons(qa_verdict, "factory_qa")
-    if visual_qa:
-        harvest_lessons(visual_verdict, "factory_reviewer")
-    log(f"Initial Review    approved={review_verdict['approved']} ({len(review_verdict['blocking_defects'])} blocking)")
-    log(f"Initial QA        approved={qa_verdict['approved']} ({len(qa_verdict['blocking_defects'])} blocking)")
-    if visual_qa:
-        log(f"Initial Visual QA approved={visual_verdict['approved']} ({len(visual_verdict['blocking_defects'])} blocking)")
+    if (
+        resume_run
+        and _phase_done(checkpoint, "phase3_verify")
+        and checkpoint.get("review_verdict")
+        and checkpoint.get("qa_verdict")
+    ):
+        review_verdict = checkpoint["review_verdict"]
+        qa_verdict = checkpoint["qa_verdict"]
+        visual_verdict = checkpoint.get("visual_verdict") or {
+            "approved": True,
+            "summary": "Visual QA disabled (visual_qa=False).",
+            "blocking_defects": [],
+        }
+        fix_round = int(checkpoint.get("fix_round") or 0)
+        resumed_verdicts = True
+        log(
+            f"[RESUME] Restored Phase 3/4 verdicts (fix_round={fix_round}): "
+            f"Review={review_verdict['approved']} | QA={qa_verdict['approved']} | Visual={visual_verdict['approved']}"
+        )
+    else:
+        reviewer = make_reviewer()
+        qa = make_qa()
+        initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
+Build summary:
+{json.dumps(all_build_results, indent=2)}"""
+
+        initial_qa_prompt = f"""Perform full QA verification on '{target_project}' against all AC-1..N in '{spec_path}'.
+Run build, lint, typecheck, and full test commands from the stack profile. Add missing integration/regression tests if needed.
+Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything passes."""
+
+        phase3_tasks = [
+            ("review", reviewer(initial_review_prompt, VERDICT_SCHEMA)),
+            ("qa", qa(initial_qa_prompt, VERDICT_SCHEMA)),
+        ]
+        if visual_qa:
+            phase3_tasks.append(("visual_qa", run_fresh_visual_qa("Initial")))
+
+        verdicts = await parallel(phase3_tasks, lambda pair: pair[1])
+        review_verdict, qa_verdict = verdicts[0], verdicts[1]
+        visual_verdict = (
+            verdicts[2]
+            if visual_qa
+            else {"approved": True, "summary": "Visual QA disabled (visual_qa=False).", "blocking_defects": []}
+        )
+        harvest_lessons(review_verdict, "factory_reviewer")
+        harvest_lessons(qa_verdict, "factory_qa")
+        if visual_qa:
+            harvest_lessons(visual_verdict, "factory_reviewer")
+        fix_round = 0
+        checkpoint["review_verdict"] = review_verdict
+        checkpoint["qa_verdict"] = qa_verdict
+        checkpoint["visual_verdict"] = visual_verdict
+        checkpoint["fix_round"] = fix_round
+        save_checkpoint(checkpoint, "phase3_verify")
+        log(f"Initial Review    approved={review_verdict['approved']} ({len(review_verdict['blocking_defects'])} blocking)")
+        log(f"Initial QA        approved={qa_verdict['approved']} ({len(qa_verdict['blocking_defects'])} blocking)")
+        if visual_qa:
+            log(f"Initial Visual QA approved={visual_verdict['approved']} ({len(visual_verdict['blocking_defects'])} blocking)")
 
     # -----------------------------------------------------------------------
     # Phase 4: Bounded Autonomous Remediation Loop
     # -----------------------------------------------------------------------
     phase("4. Bounded Autonomous Remediation Loop")
-    fix_round = 0
+
+    if (not review_verdict["approved"] or not qa_verdict["approved"] or not visual_verdict["approved"]) and fix_round < max_fix_rounds:
+        if reviewer is None:
+            reviewer = make_reviewer()
+        if qa is None:
+            qa = make_qa()
 
     while (not review_verdict["approved"] or not qa_verdict["approved"] or not visual_verdict["approved"]) and fix_round < max_fix_rounds:
         fix_round += 1
@@ -825,11 +1035,16 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             harvest_lessons(fr, "factory_builder")
 
         recheck_payload = json.dumps(fix_results, indent=2)
+        prior_review_ctx = (
+            f"\nPreviously open review defects:\n{json.dumps(review_verdict.get('blocking_defects', []), indent=2)}\n"
+            if resumed_verdicts
+            else ""
+        )
         recheck_tasks = [
             (
                 "review",
                 reviewer(
-                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-verify all previously reported defects and check for regressions.",
+                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}{prior_review_ctx}\nRe-verify all previously reported defects and check for regressions.",
                     VERDICT_SCHEMA,
                 ),
             ),
@@ -851,13 +1066,21 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             harvest_lessons(visual_verdict, "factory_reviewer")
         harvest_lessons(review_verdict, "factory_reviewer")
         harvest_lessons(qa_verdict, "factory_qa")
+        resumed_verdicts = False
+        checkpoint["review_verdict"] = review_verdict
+        checkpoint["qa_verdict"] = qa_verdict
+        checkpoint["visual_verdict"] = visual_verdict
+        checkpoint["fix_round"] = fix_round
+        save_checkpoint(checkpoint, "phase4_remediation")
         log(
             f"Round {fix_round} Review approved={review_verdict['approved']} | "
             f"QA approved={qa_verdict['approved']} | Visual QA approved={visual_verdict['approved']}"
         )
 
-    del reviewer
-    del qa
+    if reviewer is not None:
+        del reviewer
+    if qa is not None:
+        del qa
 
     # -----------------------------------------------------------------------
     # Phase 5: Gate 2 Release Packet & Complete Lesson Flush
@@ -868,17 +1091,21 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
     pre_flush_path = flush_lessons()
     all_approved = bool(review_verdict["approved"] and qa_verdict["approved"] and visual_verdict["approved"])
 
-    release_vcs_note = ""
-    if is_nested_git_repo:
-        release_vcs_note = (
-            f"\n- Nested Git Repo VCS Note: '{target_project}' is a standalone nested repository. "
-            f"Gather `git status --short`, `git diff --stat`, branch, and commit range via `git -C \"{target_project}\" ...` "
-            f"and document in release-packet.md that Gate 2 branch creation (`factory/{run_id}`), commit, push, and PR creation "
-            f"run inside '{target_project}' against its own remote while `factory/` artifacts remain in the parent workspace."
-        )
+    if resume_run and _phase_done(checkpoint, "phase5_release") and checkpoint.get("release_result"):
+        release_result = checkpoint["release_result"]
+        log(f"[RESUME] Skipping Phase 5; restored release packet '{release_result.get('packet_path')}'.")
+    else:
+        release_vcs_note = ""
+        if is_nested_git_repo:
+            release_vcs_note = (
+                f"\n- Nested Git Repo VCS Note: '{target_project}' is a standalone nested repository. "
+                f"Gather `git status --short`, `git diff --stat`, branch, and commit range via `git -C \"{target_project}\" ...` "
+                f"and document in release-packet.md that Gate 2 branch creation (`factory/{run_id}`), commit, push, and PR creation "
+                f"run inside '{target_project}' against its own remote while `factory/` artifacts remain in the parent workspace."
+            )
 
-    release_result = await agent(
-        f"""Assemble the final handoff artifact for run '{run_id}'.
+        release_result = await agent(
+            f"""Assemble the final handoff artifact for run '{run_id}'.
 Spec: {spec_path}
 Target Project: {target_project}
 All Approved: {all_approved}
@@ -891,13 +1118,15 @@ Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_
 Instructions:
 - If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
 - If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.{release_vcs_note}""",
-        schema=RELEASE_SCHEMA,
-        role="Release Manager: Gate 2 Packet",
-        type_name="factory_release_manager",
-        workspace="inherit",
-        model=release_model,
-    )
-    harvest_lessons(release_result, "factory_release_manager")
+            schema=RELEASE_SCHEMA,
+            role="Release Manager: Gate 2 Packet",
+            type_name="factory_release_manager",
+            workspace="inherit",
+            model=release_model,
+        )
+        harvest_lessons(release_result, "factory_release_manager")
+        checkpoint["release_result"] = release_result
+        save_checkpoint(checkpoint, "phase5_release")
 
     # Re-flush AFTER release_manager so its lessons are never dropped
     flushed_path = flush_lessons()
@@ -939,8 +1168,11 @@ Instructions:
     else:
         log(f"Kaizen threshold not reached ({total_raw}/{auto_retro_threshold} raw lessons, critical={has_critical_lesson}).")
 
+    save_checkpoint(checkpoint, "phase6_retro")
+
     summary = {
         "run_id": run_id,
+        "resumed": resume_run,
         "spec_path": spec_path,
         "target_project": target_project,
         "nested_git_repo": is_nested_git_repo,
