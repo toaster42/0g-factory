@@ -117,7 +117,7 @@ try {
     try {
         $ssPayload = @{ cwd = $ws } | ConvertTo-Json -Depth 4 -Compress
         $ssOut = (($ssPayload | powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $sessHook) -join "`n")
-        Assert-True ($ssOut -match 'Global plugin copy is out of sync \(global v0\.3\.0 vs repo v0\.4\.0\)') "SessionStart warns when global plugin version differs from repo (#6)"
+        Assert-True ($ssOut -match ('Global plugin copy is out of sync \(global v0\.3\.0 vs repo v' + [regex]::Escape($manifest.version) + '\)')) "SessionStart warns when global plugin version differs from repo (#6)"
         Set-Content (Join-Path $fakeGlobal "plugin.json") ('{"name":"software-factory","version":"' + $manifest.version + '"}')
         $ssOutMatch = (($ssPayload | powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $sessHook) -join "`n")
         Assert-True ($ssOutMatch -notmatch 'Global plugin copy is out of sync') "SessionStart stays silent on sync when versions match (#6)"

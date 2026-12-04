@@ -49,6 +49,9 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
   ```powershell
   .\scripts\factory_stats.ps1
   ```
+  ```bash
+  python3 ./scripts/factory_stats.py
+  ```
 
 ## Gate Lifecycle
 

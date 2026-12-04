@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261204-002",
+  "specPath": "factory/specs/SPEC-004-cross-platform-python-parity.md",
+  "branch": "factory/spec-004-cross-platform",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-04T21:28:45Z",
+  "releasePacket": "factory/runs/RUN-20261204-002/release-packet.md"
+}
