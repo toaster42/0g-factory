@@ -1,0 +1,192 @@
+# Software Factory
+
+An automated, stack-agnostic, human-gated **Software Production House** with a built-in **Capture → Synthesize → Promote (Kaizen)** continuous-improvement loop.
+
+Software Factory pairs structured specifications and multi-stage verification with strict human checkpoints so AI agents can plan, build, review, and test autonomously—without ever shipping unreviewed code, pushing to protected branches, or silently rewriting their own rules.
+
+---
+
+## How It Works (Gated Autonomy)
+
+Every feature or fix follows four explicit checkpoints:
+
+1. **Gate 1 — Spec & Plan Approval (Human)**
+   `factory-intake` explores the target codebase, detects its build/test stack, resolves ambiguities, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Coding does not start until you approve the spec (`gate1-approved.json`).
+2. **Autonomous Production Floor**
+   - **Architect** decomposes `AC-1..N` into waves with disjoint file ownership (`task-graph.json`).
+   - **Builders** implement tasks and write tests (parallel waves in Antigravity, or sequential waves in Android Studio Agent Mode).
+   - **Adversarial Reviewer & QA** inspect diffs, execute the full stack build/lint/test suite, verify every `AC-N`, and run up to 3 remediation rounds before writing `verification-passed.json` (or `escalation-report.md` if blocked).
+   - **Lesson Capture** records non-obvious pitfalls and verified fixes into `factory/lessons/raw/`.
+3. **Gate 2 — Release Approval (Human)**
+   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md`. Nothing is pushed or turned into a PR until you explicitly approve Gate 2 (`gate2-approved.json`).
+4. **Kaizen Retro Gate (Human)**
+   `retro-synthesizer` mines `factory/lessons/raw/`, checks rules-budget caps, and drafts `factory/proposals/retro-<id>.md` with exact diffs. Rules, skills, and hooks are updated only after you approve a proposal.
+
+---
+
+## Quick Start
+
+Choose the environment you want to run in:
+
+### Option A: Android Studio (Built-in Gemini Agent Mode)
+
+Use this mode if you want to use **Android Studio’s built-in Gemini Agent Mode** and its separate token allotment (no `agy` CLI required).
+
+#### 1. Link Factory Skills for Android Studio
+Android Studio discovers Agent Skills from `~/.agents/skills/` (or `<project>/.agents/skills/`) rather than `.agents/plugins/*/skills/`. Run the installer from the repository root in PowerShell:
+
+```powershell
+# Link all 7 Software Factory skills into ~/.agents/skills/ (keeps project git trees clean)
+.\scripts\install-android-studio.ps1
+```
+
+Optional flags:
+- `-Mode Copy` — copy skill folders instead of creating NTFS directory junctions.
+- `-Scope Project -TargetProject .\projects\GlidePad` — install into a specific project’s `.agents/skills/` instead of `~/.agents/skills/`.
+- `-WhatIf` — preview changes without modifying files.
+- `-Uninstall` — remove the linked/copied skills.
+
+#### 2. Open Your Android Project & Configure Permissions
+1. Open the Android project directly in Android Studio (for example, `projects/GlidePad/`), so Gradle sync, Kotlin/Compose indexing, Logcat, Compose Previews, and Emulator tools work natively.
+   - Note: `projects/GlidePad/AGENTS.md` is already configured with GlidePad’s project invariants (`P-04`) and the Software Factory Android Studio contract.
+   - For any *other* Android repo, copy the Software Factory section into that repo’s root `AGENTS.md` (and preserve its existing rules).
+2. Switch Gemini in Android Studio to **Agent Mode**.
+3. Keep `git push`, `gh pr`, and destructive shell commands set to **manual confirmation** in Android Studio’s Agent permissions (Android Studio does not execute Antigravity’s `hooks.json`).
+
+#### 3. Run the Factory in Android Studio Chat
+Invoke skills in Android Studio chat using `@`:
+- `@factory-intake` — explore the codebase and draft `SPEC-NNN` + Gate 1 approval.
+- `@factory-orchestrator` — execute an approved spec using **Single-Agent Sequential Mode** ([single-agent-mode.md](.agents/plugins/software-factory/skills/factory-orchestrator/references/single-agent-mode.md)), running Gradle checks (`.\gradlew.bat :app:assembleDebug`, `.\gradlew.bat :app:testDebugUnitTest`) and writing `verification-passed.json`.
+- `@factory-qa-gate` — verify acceptance criteria and build/test evidence.
+- `@factory-release` — prepare `release-packet.md` and stop for Gate 2 approval.
+- `@record-lesson` / `@retro-synthesizer` — capture lessons and draft Kaizen promotion proposals.
+
+When opened inside `projects/<name>/`, the single-agent playbook automatically resolves `../../factory/` as the shared factory ledger (or `./factory/` for standalone repos).
+
+---
+
+### Option B: Antigravity (Full Multi-Agent & Hooks Mode)
+
+Use Antigravity App, Antigravity IDE, or `agy` CLI for parallel multi-agent workflows (`run_workflow`, `/swarm`), isolated custom subagents (`invoke_subagent`), and deterministic lifecycle hooks (`hooks.json`).
+
+#### Use Directly in This Repo
+Open the `Software Factory` folder in Antigravity—the bundled plugin under `.agents/plugins/software-factory/` and root `AGENTS.md` are discovered automatically.
+
+#### Install Globally Across All Antigravity Workspaces
+```powershell
+# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/software-factory/
+.\scripts\install-plugin.ps1
+
+# Or link directly to this repo so git pulls update globally
+.\scripts\install-plugin.ps1 -Mode Link
+
+# Uninstall globally
+.\scripts\install-plugin.ps1 -Uninstall
+```
+
+```bash
+# macOS / Linux
+./scripts/install-plugin.sh            # Copy
+./scripts/install-plugin.sh --mode link
+./scripts/install-plugin.sh --uninstall
+```
+
+#### Bootstrap a Standalone Repo Workspace
+```powershell
+.\scripts\install.ps1 -Mode Workspace -TargetWorkspace "C:\Projects\MyApp" -InitGit
+```
+
+*(Alternative for Android Studio: if you want Antigravity’s full plugin/hooks runtime inside Android Studio using your Antigravity quota, install the `agy` CLI, sign in via `agy acp --login`, and add Antigravity via Android Studio’s **ACP Registry / Bring Your Own Agent** under **Settings > Tools > AI > Agents**.)*
+
+---
+
+## Feature Comparison: Antigravity vs. Android Studio Agent Mode
+
+| Capability | Antigravity | Android Studio Built-in Agent Mode |
+| :--- | :--- | :--- |
+| `AGENTS.md` rules | Yes | Yes |
+| Agent Skills (`SKILL.md` + scripts) | Yes (`.agents/plugins/*/skills/`) | Yes (via `~/.agents/skills/` linked by `install-android-studio.ps1`) |
+| Stack auto-detection (`detect_stack.ps1`) | Yes | Yes |
+| Gate 1 / Gate 2 / Retro workflows | Enforced by rules + `hooks.json` | Enforced by `AGENTS.md` + skill checklists + IDE permissions |
+| Parallel workflows (`run_workflow`, `/swarm`) | Yes (`ship_feature.py`, worktrees) | No — uses Single-Agent Sequential Mode |
+| Custom subagents (`invoke_subagent`) | Yes (`agents/*.md`) | No — main agent follows role checklists sequentially |
+
+---
+
+## Repository Structure
+
+```text
+Software Factory/
+├── AGENTS.md                         # Workspace operating contract & human gates
+├── README.md                         # This guide
+├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.3.0)
+│   ├── plugin.json                   # Plugin manifest
+│   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
+│   ├── rules/AGENTS.md               # Always-on plugin invariants
+│   ├── agents/                       # 7 specialized role prompts (PM, Architect, Builder, Reviewer, QA, Release, Process Improver)
+│   ├── skills/                       # 7 progressive skills + PowerShell helper scripts
+│   ├── workflows/                    # 5 Python run_workflow orchestrators
+│   ├── templates/                    # PRD, tech-spec, release-packet, proposal, and JSON schemas
+│   └── evals/trigger-suite.json      # Skill routing evaluation suite
+├── factory/                          # Shared backlog, run state, and Kaizen ledger
+│   ├── specs/                        # SPEC-NNN-<slug>.md specifications
+│   ├── runs/                         # Per-run receipts (gate1-approved, task-graph, verification-passed, release-packet)
+│   ├── lessons/                      # raw/ (append-only), promoted/, archive/
+│   ├── proposals/                    # Human-gated Kaizen Promotion Proposals (retro-*.md)
+│   ├── knowledge/                    # Architecture Decision Records (ADRs) and notes
+│   └── templates/                    # Workspace copies of spec/run/lesson templates
+├── projects/                         # Target products (e.g., projects/GlidePad/, projects/md-link-doctor/)
+└── scripts/                          # Installers for Antigravity and Android Studio
+```
+
+> **Note on Standalone Nested Repos (`projects/<name>/.git`):** Subprojects like `projects/GlidePad/` are independent Git repositories (gitignored by the root `Software Factory` repo). Product branches, commits, pushes, and PRs run inside `projects/<name>/` against its own remote, while `factory/specs/` and `factory/runs/` stay tracked in `Software Factory`.
+
+---
+
+## Included Skills, Agents & Workflows
+
+### Skills (`.agents/plugins/software-factory/skills/`)
+- **`factory-intake`** — Explore target repo, clarify design branches, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
+- **`factory-stack-detect`** — Detect languages, package managers, CI hints, and build/lint/test commands via `detect_stack.ps1` (supports Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Java/Kotlin/Android Gradle, Maven, Makefile/justfile, PowerShell).
+- **`factory-orchestrator`** — Route work to `run_workflow`, `/swarm`, `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`) and drive runs to verification.
+- **`factory-qa-gate`** — Run verification suites, adversarial review, `AC-1..N` traceability, optional visual QA, and write `verification-passed.json`.
+- **`factory-release`** — Audit VCS status/diffs, build `release-packet.md`, and handle feature-branch push / PR creation after Gate 2 approval.
+- **`record-lesson`** — Append structured, conflict-free Kaizen lessons via `append_lesson.ps1`.
+- **`retro-synthesizer`** — Mine `factory/lessons/raw/`, verify rules budgets (`check_rules_budget.ps1`) and skill packaging (`validate_skills.ps1`), and author gated Promotion Proposals.
+
+### Workflows (`.agents/plugins/software-factory/workflows/`)
+- `ship_feature.py` — End-to-end feature delivery with checkpointing, wave execution, and up to 3 QA/review remediation rounds.
+- `bug_triage_and_fix.py` — Repro → failing regression test → minimal fix → verification.
+- `quality_audit.py` — Read-only multi-module codebase audit.
+- `kaizen_retro.py` — Automated retrospective mining and proposal drafting.
+- `eval_skills.py` — Evaluates skill routing against `evals/trigger-suite.json`.
+
+---
+
+## Example Prompts
+
+- **Start a new feature (Gate 1):**
+  > "Use `factory-intake` to draft a PRD and tech spec for `<feature idea>` targeting `projects/GlidePad`."
+- **Build an approved spec:**
+  > "Run `factory-orchestrator` for `factory/specs/SPEC-002-<slug>.md` targeting `projects/GlidePad`."
+- **Verify and prepare release (Gate 2):**
+  > "Use `factory-qa-gate` and `factory-release` to verify and prepare the Gate 2 release packet for `<run-id>`."
+- **Record a lesson & run Kaizen retro:**
+  > "Use `record-lesson` to capture `<issue>`, then run `retro-synthesizer` over `factory/lessons/raw/`."
+
+---
+
+## Validation & Maintenance Checks
+
+Run these PowerShell checks anytime you edit skills, rules, or installer scripts:
+
+```powershell
+# Validate skill frontmatter, names, descriptions, and sizes
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\software-factory\skills\retro-synthesizer\scripts\validate_skills.ps1
+
+# Check AGENTS.md / GEMINI.md rules stay within the 24 KB / 20k-token budget
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\software-factory\skills\retro-synthesizer\scripts\check_rules_budget.ps1 -WorkspaceRoot .
+
+# Audit skill packages for banned binaries or unsafe patterns
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\software-factory\skills\factory-qa-gate\scripts\audit_skill_package.ps1 -TargetPath .\.agents\plugins\software-factory\skills
+```

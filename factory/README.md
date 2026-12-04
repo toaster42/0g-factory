@@ -22,6 +22,13 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
 ./scripts/install-plugin.sh
 ```
 
+## Install Skills for Android Studio (Built-in Gemini Agent Mode)
+
+```powershell
+# Link all factory skills into ~/.agents/skills/ for Android Studio Agent Mode
+.\scripts\install-android-studio.ps1
+```
+
 ## Quick-Start Prompts
 
 - **Start a new product or feature (Gate 1 Intake)**:
