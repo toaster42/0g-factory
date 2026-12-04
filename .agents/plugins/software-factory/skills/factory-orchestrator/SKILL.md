@@ -24,6 +24,7 @@ Avoid paying multi-agent orchestration overhead when a focused single-agent pass
 | Read-only multi-module codebase audit | **`run_workflow`** | `<plugin-root>/workflows/quality_audit.py` (`build_context_dossier="auto"` skips dossier overhead on small/known repos `<3` modules) |
 | Exploratory, cross-cutting, or visual UI co-design | **`swarm`** | Follow [references/swarm-playbook.md](./references/swarm-playbook.md) and load `swarm_pane` |
 | Single focused task or research lookup | **`invoke_subagent`** | Invoke one specialized agent (`factory_architect`, `factory_reviewer`, etc.) |
+| IDE host without `run_workflow` / `swarm` (e.g. Android Studio Agent Mode) | **Single-Agent Sequential** | Follow [references/single-agent-mode.md](./references/single-agent-mode.md) directly in the active thread |
 
 > **Override Escape Hatch**: Explicit user or Gate-1 spec directives (file paths, stack commands, architectural choices) always override default templates or heuristics.
 
