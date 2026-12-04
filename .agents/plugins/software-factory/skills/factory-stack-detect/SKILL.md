@@ -18,7 +18,8 @@ Detect the exact toolchain and verification commands for a target directory with
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "."
    ```
-2. Inspect the JSON output (`detected`, `languages`, `packageManager`, `commands`, `detectedManifests`).
+2. Inspect the JSON output (`detected`, `languages`, `packageManager`, `commands`, `detectedManifests`, `ciHints`).
+   - `detect_stack.ps1` automatically recognizes Android/Kotlin Gradle modules (`:app:assembleDebug` / `:app:testDebugUnitTest`), standalone root `*.py` scripts (using read-only `ast.parse` + `unittest`), `Makefile`/`justfile` targets, and `.github/workflows/*.yml` CI commands (`ciHints`).
 3. If `detected` is `false` (greenfield project), record the planned stack profile in the Technical Spec before Wave 1 scaffolding.
 4. **Honor explicit user/spec overrides**: If the user, Gate-1 spec, or repo CI workflow specifies explicit build, lint, or test commands (or disables an offline-broken task), prefer those explicit commands over heuristic defaults from `detect_stack.ps1`.
 5. Pass the resulting `stack_profile` into `task-graph.json` so `factory_builder`, `factory_reviewer`, and `factory_qa` use identical commands.
