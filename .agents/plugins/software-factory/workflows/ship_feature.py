@@ -545,8 +545,140 @@ def _phase_done(cp, phase_name):
     return PHASE_ORDER.get(cp.get("last_completed_phase", "init"), 0) >= PHASE_ORDER.get(phase_name, 0)
 
 
+# ---------------------------------------------------------------------------
+# Compact Job Structure & Live Progress Tracker (Low-Token Log + progress.md)
+# ---------------------------------------------------------------------------
+progress_file = run_dir / "progress.md"
+
+
+class ProgressTracker:
+    """Emits O(W + T) compact wave/task check-offs to log() and maintains a 0-token progress.md."""
+
+    def __init__(self, waves, completed_waves_set, task_results_map):
+        self.waves = sorted(waves, key=lambda w: w.get("wave_index", 0))
+        self.completed_waves = set(completed_waves_set)
+        self.task_states = {}
+        self.task_files = {}
+        self.task_notes = {}
+        self.wave_task_ids = {}
+        self.total_tasks = 0
+
+        for w in self.waves:
+            w_idx = w["wave_index"]
+            tids = []
+            for t in w.get("tasks", []):
+                tid = t["id"]
+                tids.append(tid)
+                self.total_tasks += 1
+                prior = task_results_map.get(tid)
+                if prior and prior.get("status") == "completed":
+                    self.task_states[tid] = "done"
+                    self.task_files[tid] = len(prior.get("changed_files") or [])
+                elif w_idx in self.completed_waves:
+                    self.task_states[tid] = "done"
+                else:
+                    self.task_states[tid] = "pending"
+            self.wave_task_ids[w_idx] = tids
+
+    def _done_counts(self, w_idx=None):
+        total_done = sum(1 for s in self.task_states.values() if s == "done")
+        if w_idx is None:
+            return total_done, self.total_tasks
+        tids = self.wave_task_ids.get(w_idx, [])
+        wave_done = sum(1 for tid in tids if self.task_states.get(tid) == "done")
+        return wave_done, len(tids), total_done, self.total_tasks
+
+    def log_plan(self):
+        """Log compact job structure once (wave#s & task#s only) to minimize parent context tokens."""
+        total_done, total = self._done_counts()
+        done_suffix = f" | {total_done}/{total} done" if total_done else ""
+        log(f"Plan ({len(self.waves)}W, {total}T{done_suffix}):")
+        for w in self.waves:
+            w_idx = w["wave_index"]
+            tids = self.wave_task_ids[w_idx]
+            w_done = sum(1 for tid in tids if self.task_states.get(tid) == "done")
+            w_mark = "x" if (w_idx in self.completed_waves or (tids and w_done == len(tids))) else " "
+            if 0 < w_done < len(tids):
+                items = ", ".join(
+                    f"[{'x' if self.task_states.get(tid) == 'done' else ' '}] {tid}"
+                    for tid in tids
+                )
+            else:
+                items = ", ".join(tids) if tids else "(empty)"
+            log(f"  [{w_mark}] W{w_idx}: {items}")
+
+    def write_md(self, stage="implementing"):
+        """Atomically persist live markdown checklist to factory/runs/<run-id>/progress.md (0 LLM tokens)."""
+        total_done, total = self._done_counts()
+        lines = [
+            f"# {run_id} Progress",
+            "",
+            f"- **Spec**: `{spec_path}`",
+            f"- **Status**: `{stage}` ({total_done}/{total} tasks | {len(self.completed_waves)}/{len(self.waves)} waves)",
+            "",
+        ]
+        for w in self.waves:
+            w_idx = w["wave_index"]
+            tasks = w.get("tasks", [])
+            w_done = sum(1 for t in tasks if self.task_states.get(t["id"]) == "done")
+            w_mark = "x" if w_idx in self.completed_waves else " "
+            lines.append(f"- [{w_mark}] **W{w_idx}** ({w_done}/{len(tasks)})")
+            for t in tasks:
+                tid = t["id"]
+                st = self.task_states.get(tid, "pending")
+                t_mark = "x" if st == "done" else " "
+                title = t.get("title") or ""
+                suffix = ""
+                if st == "done" and tid in self.task_files:
+                    suffix = f" *({self.task_files[tid]}f)*"
+                elif st == "running":
+                    suffix = " *(running)*"
+                elif st == "blocked":
+                    note = self.task_notes.get(tid)
+                    suffix = f" *(blocked: {note})*" if note else " *(blocked)*"
+                title_part = f" {title}" if title else ""
+                lines.append(f"  - [{t_mark}] `{tid}`{title_part}{suffix}")
+        tmp_md = progress_file.with_suffix(".md.tmp")
+        tmp_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        tmp_md.replace(progress_file)
+
+    def mark_wave_running(self, w_idx, pending_tasks):
+        for t in pending_tasks:
+            self.task_states[t["id"]] = "running"
+        self.write_md(f"W{w_idx} running")
+
+    def mark_task(self, w_idx, tid, status, changed_files=0, note=""):
+        if status == "completed":
+            self.task_states[tid] = "done"
+            self.task_files[tid] = changed_files
+            self.task_notes.pop(tid, None)
+            w_done, w_tot, t_done, t_tot = self._done_counts(w_idx)
+            log(f"  [x] W{w_idx} {tid} ({w_done}/{w_tot} W{w_idx}, {t_done}/{t_tot} total, {changed_files}f)")
+        else:
+            self.task_states[tid] = "blocked"
+            clean_note = " ".join(str(note).split())[:80] if note else ""
+            if clean_note:
+                self.task_notes[tid] = clean_note
+            w_done, w_tot, t_done, t_tot = self._done_counts(w_idx)
+            suffix = f" - {clean_note}" if clean_note else ""
+            log(f"  [!] W{w_idx} {tid} blocked ({w_done}/{w_tot} W{w_idx}, {t_done}/{t_tot} total){suffix}")
+        self.write_md(f"W{w_idx} running")
+
+    def mark_wave_complete(self, w_idx, ok=True, cached=False):
+        w_done, w_tot, _, _ = self._done_counts(w_idx)
+        if ok:
+            self.completed_waves.add(w_idx)
+            tag = "cached" if cached else "complete"
+            log(f"[x] W{w_idx} {tag} ({w_done}/{w_tot}T, {len(self.completed_waves)}/{len(self.waves)}W)")
+        else:
+            blocked = w_tot - w_done
+            log(f"[!] W{w_idx} incomplete ({w_done}/{w_tot}T ok, {blocked} blocked)")
+        self.write_md(f"W{w_idx} {'complete' if ok else 'incomplete'}")
+
+
 checkpoint = load_or_init_checkpoint()
 save_checkpoint(checkpoint)
+tracker = None
 
 
 # ---------------------------------------------------------------------------
@@ -609,27 +741,36 @@ Instructions:
     all_build_results = []
     completed_waves = set(checkpoint.get("completed_waves") or [])
     task_results_cp = checkpoint.setdefault("task_results", {})
+    sorted_waves = sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0))
+    num_waves = len(sorted_waves)
+    tracker = ProgressTracker(sorted_waves, completed_waves, task_results_cp)
+    tracker.log_plan()
+    tracker.write_md("implementing")
 
     if resume_run and _phase_done(checkpoint, "phase2_waves"):
-        for wave in sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0)):
+        for wave in sorted_waves:
             for t in wave.get("tasks", []):
                 if t["id"] in task_results_cp:
                     all_build_results.append(task_results_cp[t["id"]])
+        tracker.write_md("waves complete")
         log(f"[RESUME] Skipping Phase 2; all waves already completed ({len(all_build_results)} task result(s) restored).")
     else:
-        for wave in sorted(task_graph.get("waves", []), key=lambda w: w.get("wave_index", 0)):
+        for pos, wave in enumerate(sorted_waves, start=1):
             w_idx = wave["wave_index"]
             tasks = wave.get("tasks", [])
 
             if resume_run and w_idx in completed_waves:
                 restored = [task_results_cp[t["id"]] for t in tasks if t["id"] in task_results_cp]
                 all_build_results.extend(restored)
-                log(f"[RESUME] Skipping completed Wave {w_idx} ({len(restored)} task(s) restored).")
+                tracker.mark_wave_complete(w_idx, ok=True, cached=True)
                 continue
+
+            wave_label = f"Wave {w_idx}/{num_waves}" if w_idx == pos else f"Wave {w_idx} ({pos}/{num_waves})"
+            phase(f"2.{pos}. {wave_label}")
 
             overlaps = has_overlapping_paths(tasks)
             if overlaps:
-                log(f"Wave {w_idx} had overlapping owned_paths ({overlaps}); running sequentially for safety.")
+                log(f"W{w_idx} overlapping owned_paths ({overlaps}); running sequentially.")
                 wave_runner = pipeline
                 ws_mode = "inherit"
             else:
@@ -646,10 +787,11 @@ Instructions:
                 else:
                     pending_tasks.append(t)
 
+            tracker.mark_wave_running(w_idx, pending_tasks)
             if restored_entries:
-                log(f"[RESUME] Wave {w_idx}: restoring {len(restored_entries)} completed task(s); running {len(pending_tasks)} remaining task(s) (mode={ws_mode}).")
+                log(f"W{w_idx} resume: {len(restored_entries)} cached, {len(pending_tasks)} pending ({ws_mode})")
             else:
-                log(f"Wave {w_idx}: launching {len(pending_tasks)} builder(s) (mode={ws_mode}).")
+                log(f"W{w_idx} start: {len(pending_tasks)}T ({ws_mode})")
 
             shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel and len(pending_tasks) > 1)
 
@@ -706,10 +848,13 @@ Requirements:
                     if res.get("status") == "completed":
                         task_results_cp[task["id"]] = res
                         save_checkpoint(checkpoint)
+                        tracker.mark_task(w_idx, task["id"], "completed", len(res.get("changed_files") or []))
+                    else:
+                        tracker.mark_task(w_idx, task["id"], "blocked", note=str(res.get("notes") or "")[:80])
                     return {"task": task, "result": res, "expected_branch": branch_name, "from_checkpoint": False}
                 except Exception as exc:
                     err_msg = str(exc)
-                    log(f"  [ERROR] Task {task['id']} failed: {err_msg}")
+                    tracker.mark_task(w_idx, task["id"], "blocked", note=err_msg[:80])
                     return {
                         "task": task,
                         "expected_branch": branch_name,
@@ -752,7 +897,6 @@ Requirements:
                     harvest_lessons(res, "factory_builder")
                 wave_results.append(res)
                 all_build_results.append(res)
-                log(f"  Task {res['task_id']}: {res['status']} ({len(res.get('changed_files', []))} files)")
 
                 if ws_mode == "share" and res.get("status") == "completed":
                     branch = res.get("branch_or_commit") or entry["expected_branch"]
@@ -765,6 +909,7 @@ Requirements:
                         res["notes"] = f"Ownership violation on branch {branch}: {violations}"
                         task_results_cp.pop(task["id"], None)
                         save_checkpoint(checkpoint)
+                        tracker.mark_task(w_idx, task["id"], "blocked", note="ownership violation")
                         harvest_lessons(
                             {
                                 "lessons": [
@@ -835,9 +980,11 @@ Instructions:
                 completed_waves.add(w_idx)
                 checkpoint["completed_waves"] = sorted(completed_waves)
                 save_checkpoint(checkpoint)
-                log(f"Wave {w_idx} checkpointed.")
+                tracker.mark_wave_complete(w_idx, ok=True)
+            else:
+                tracker.mark_wave_complete(w_idx, ok=False)
 
-        all_waves_ok = all(w["wave_index"] in completed_waves for w in task_graph.get("waves", []))
+        all_waves_ok = all(w["wave_index"] in completed_waves for w in sorted_waves)
         if all_waves_ok:
             save_checkpoint(checkpoint, "phase2_waves")
         else:
@@ -848,6 +995,7 @@ Instructions:
     # -----------------------------------------------------------------------
     phase("3. Parallel Adversarial Review & QA Verification")
     update_active_run("verifying")
+    tracker.write_md("verifying")
 
     reviewer_nested_note = ""
     if is_nested_git_repo:
@@ -1179,6 +1327,7 @@ Instructions:
         "builder_workspace": builder_workspace,
         "readiness": release_result["readiness"],
         "packet_path": release_result["packet_path"],
+        "progress_path": f"factory/runs/{run_id}/progress.md",
         "remediation_rounds": fix_round,
         "lessons_captured": len(collected_lessons),
         "raw_lessons_total": total_raw,
@@ -1187,6 +1336,11 @@ Instructions:
     }
     print(json.dumps(summary, indent=2))
 finally:
+    if tracker is not None:
+        try:
+            tracker.write_md(final_run_status)
+        except Exception:
+            pass
     flushed = flush_lessons()
     if flushed and final_run_status == "failed":
         log(f"Flushed {len(collected_lessons)} partial lesson(s) to {flushed} before exiting.")
