@@ -1,7 +1,32 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$TargetPath
+    [string]$TargetPath,
+    [switch]$IncludeEnv
 )
+
+$pyScript = Join-Path $PSScriptRoot "detect_stack.py"
+if (Test-Path -LiteralPath $pyScript) {
+    $workingPy = $null
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    foreach ($pyCandidate in @("python3", "python")) {
+        $pyCmd = Get-Command $pyCandidate -ErrorAction SilentlyContinue
+        if ($pyCmd) {
+            & $pyCmd.Source -B -c "import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)" *> $null
+            if ($LASTEXITCODE -eq 0) {
+                $workingPy = $pyCmd.Source
+                break
+            }
+        }
+    }
+    $ErrorActionPreference = $prevEap
+    if ($workingPy) {
+        $pyArgs = @("-B", $pyScript, "--target-path", $TargetPath)
+        if ($IncludeEnv) { $pyArgs += "--include-env" }
+        & $workingPy @pyArgs
+        exit $LASTEXITCODE
+    }
+}
 
 $ErrorActionPreference = "Stop"
 

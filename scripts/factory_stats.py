@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 
@@ -36,6 +37,14 @@ def main():
     shipped_runs = 0
     remediation_samples = []
 
+    runs_with_metrics = 0
+    duration_samples = []
+    tool_call_samples = []
+    total_tool_calls = 0
+    timeout_events = 0
+    first_pass_approved_runs = 0
+    phase_samples = {}
+
     if runs_dir.is_dir():
         for rd in sorted((d for d in runs_dir.iterdir() if d.is_dir()), key=lambda d: d.name):
             if rd.name.startswith("EVAL-"):
@@ -61,8 +70,75 @@ def main():
                 except Exception:
                     pass
 
+            metrics_path = rd / "metrics.json"
+            has_valid_metrics = False
+            if metrics_path.is_file():
+                try:
+                    m = json.loads(metrics_path.read_text(encoding="utf-8"))
+                    if isinstance(m, dict):
+                        has_valid_metrics = True
+                        runs_with_metrics += 1
+                        dur = m.get("totalDurationSec")
+                        if dur is not None and not isinstance(dur, bool):
+                            try:
+                                dur_f = float(dur)
+                                if math.isfinite(dur_f):
+                                    duration_samples.append(dur_f)
+                            except (TypeError, ValueError):
+                                pass
+                        tc = m.get("toolCalls")
+                        if tc is not None and not isinstance(tc, bool):
+                            try:
+                                tc_int = int(tc)
+                                total_tool_calls += tc_int
+                                tool_call_samples.append(tc_int)
+                            except (TypeError, ValueError):
+                                pass
+                        te = m.get("timeoutEvents")
+                        if te is not None and not isinstance(te, bool):
+                            try:
+                                timeout_events += int(te)
+                            except (TypeError, ValueError):
+                                pass
+                        if m.get("firstPassApproved") is True:
+                            first_pass_approved_runs += 1
+                        phase_durs = m.get("phaseDurationsSec")
+                        if isinstance(phase_durs, dict):
+                            for p_name, p_val in phase_durs.items():
+                                if p_val is not None and not isinstance(p_val, bool):
+                                    try:
+                                        p_f = float(p_val)
+                                        if math.isfinite(p_f):
+                                            phase_samples.setdefault(str(p_name), []).append(p_f)
+                                    except (TypeError, ValueError):
+                                        pass
+                except Exception:
+                    has_valid_metrics = False
+
+            if not has_valid_metrics:
+                events_path = rd / "traces" / "events.jsonl"
+                if events_path.is_file():
+                    for ln in events_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                        if not ln.strip():
+                            continue
+                        try:
+                            ev = json.loads(ln)
+                            if isinstance(ev, dict) and ev.get("timedOut") is True:
+                                timeout_events += 1
+                        except Exception:
+                            pass
+
     avg_remediation = round(sum(remediation_samples) / float(len(remediation_samples)), 2) if remediation_samples else 0.0
     pass_rate_pct = round((approved_runs / float(total_runs)) * 100, 1) if total_runs > 0 else 0.0
+
+    avg_duration_sec = round(sum(duration_samples) / float(len(duration_samples)), 2) if duration_samples else 0.0
+    avg_tool_calls = round(sum(tool_call_samples) / float(len(tool_call_samples)), 2) if tool_call_samples else 0.0
+    first_pass_approval_rate_pct = round((first_pass_approved_runs / float(runs_with_metrics)) * 100, 1) if runs_with_metrics > 0 else 0.0
+    avg_phase_durations = {
+        k: round(sum(vals) / float(len(vals)), 2)
+        for k, vals in sorted(phase_samples.items())
+        if vals
+    }
 
     tool_fail_counts = {}
     total_tool_failures = 0
@@ -137,6 +213,16 @@ def main():
             "loadCounts": skill_loads,
             "zeroLoadSkills": zero_load_skills,
         },
+        "efficiency": {
+            "runsWithMetrics": runs_with_metrics,
+            "avgDurationSec": avg_duration_sec,
+            "avgToolCalls": avg_tool_calls,
+            "totalToolCalls": total_tool_calls,
+            "timeoutEvents": timeout_events,
+            "firstPassApprovedRuns": first_pass_approved_runs,
+            "firstPassApprovalRatePct": first_pass_approval_rate_pct,
+            "avgPhaseDurationsSec": avg_phase_durations,
+        },
     }
 
     if args.json:
@@ -145,6 +231,14 @@ def main():
 
     print("=== Software Factory Telemetry Summary ===")
     print(f"Runs            : {total_runs} total | {verified_runs} verified | {approved_runs} approved ({pass_rate_pct}%) | {shipped_runs} shipped (Gate 2) | avg remediation: {avg_remediation}")
+    print(
+        f"Efficiency      : {runs_with_metrics} run(s) w/ metrics | "
+        f"avg duration: {avg_duration_sec}s | avg tool calls: {avg_tool_calls} ({total_tool_calls} total) | "
+        f"timeouts: {timeout_events} | first-pass: {first_pass_approved_runs}/{runs_with_metrics} ({first_pass_approval_rate_pct}%)"
+    )
+    if avg_phase_durations:
+        phases_str = ", ".join(f"{k}={v}s" for k, v in avg_phase_durations.items())
+        print(f"  Avg Phases    : {phases_str}")
     print(f"Tool Failures   : {total_tool_failures} total")
     for item in top_tool_failures[:5]:
         print(f"  - {item['tool']}: {item['count']}")

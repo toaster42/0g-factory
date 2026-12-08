@@ -177,7 +177,7 @@ try {
 
     $st = ((powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $statsScript -WorkspaceRoot $statsWs -PluginDataDir $statsGlobal -SkillsRoot (Join-Path $plugin "skills") -Json) -join "`n") | ConvertFrom-Json
     Assert-True ($st.runs.total -eq 2 -and $st.runs.approved -eq 1 -and $st.runs.shippedGate2 -eq 1 -and $st.runs.avgRemediationRounds -eq 2.0) "factory_stats.ps1 aggregates runs, approvals, and avg remediation rounds (#10)"
-    Assert-True ($st.toolFailures.total -eq 2 -and $st.skillTelemetry.loadCounts.'factory-intake' -eq 1 -and $st.skillTelemetry.loadCounts.'factory-qa-gate' -eq 1 -and $st.skillTelemetry.zeroLoadSkills.Count -eq 5) "factory_stats.ps1 aggregates tool failures and local+global skillLoaded telemetry (#10)"
+    Assert-True ($st.toolFailures.total -eq 2 -and $st.skillTelemetry.loadCounts.'factory-intake' -eq 1 -and $st.skillTelemetry.loadCounts.'factory-qa-gate' -eq 1 -and $st.skillTelemetry.zeroLoadSkills.Count -eq 5 -and $null -ne $st.efficiency) "factory_stats.ps1 aggregates tool failures, local+global skillLoaded telemetry, and efficiency block (#10 / SPEC-005)"
 
     Write-Host "`n=== 6. Stack Detector & Global Plugin Installer ===" -ForegroundColor Cyan
     $detScript = Join-Path $plugin "skills\factory-stack-detect\scripts\detect_stack.ps1"
@@ -189,11 +189,13 @@ try {
     Set-Content (Join-Path $androidDir ".github\workflows\ci.yml") "jobs:`n  test:`n    steps:`n      - run: ./gradlew testDebugUnitTest`n"
     $rAnd = ((powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $detScript -TargetPath $androidDir) -join "`n") | ConvertFrom-Json
     Assert-True ($rAnd.detected -and $rAnd.packageManager -eq "gradle" -and ($rAnd.languages -contains "android") -and ($rAnd.commands.build -like "*:app:assembleDebug*") -and $rAnd.ciHints.Count -eq 1) "detect_stack.ps1 detects Android/Kotlin Gradle and ciHints"
+    $rAndEnv = ((powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $detScript -TargetPath $androidDir -IncludeEnv) -join "`n") | ConvertFrom-Json
+    Assert-True ($LASTEXITCODE -eq 0 -and $null -ne $rAndEnv.environmentSnapshot -and $null -ne $rAndEnv.environmentSnapshot.pythonVersion) "detect_stack.ps1 -IncludeEnv delegates to snapshot_env (SPEC-005)"
 
     $fakeCfg = Join-Path $tmpRoot "fake-config"
     $installer = Join-Path $ws "scripts\install-plugin.ps1"
     powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Mode Copy -ConfigDir $fakeCfg | Out-Null
-    Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory\assets\logo.svg"))) "install-plugin.ps1 -Mode Copy installs v0.4.0 including assets/logo.svg"
+    Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory\assets\logo.svg"))) "install-plugin.ps1 -Mode Copy installs v$($manifest.version) including assets/logo.svg"
     powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall -ConfigDir $fakeCfg | Out-Null
     Assert-True ($LASTEXITCODE -eq 0 -and (-not (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory")))) "install-plugin.ps1 -Uninstall cleans up cleanly"
 } finally {

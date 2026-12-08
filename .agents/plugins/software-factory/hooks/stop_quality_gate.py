@@ -35,6 +35,124 @@ def parse_iso_utc(ts_str):
     return dt.astimezone(timezone.utc)
 
 
+def _norm_rel(p):
+    return re.sub(r"^(?:\./)+", "", str(p or "").replace("\\", "/").strip()).rstrip("/")
+
+
+def _extract_expected_acs(run_folder, ws, spec_path_str):
+    expected = []
+    seen = set()
+    gate1_spec_path = ""
+    gate1_path = Path(run_folder) / "gate1-approved.json"
+    if gate1_path.is_file():
+        try:
+            g1 = json.loads(gate1_path.read_text(encoding="utf-8-sig"))
+            if isinstance(g1, dict):
+                gate1_spec_path = str(g1.get("specPath") or "").strip()
+                if isinstance(g1.get("acceptanceCriteria"), list):
+                    for item in g1["acceptanceCriteria"]:
+                        ac_id = (
+                            str(item.get("id") or "").strip()
+                            if isinstance(item, dict)
+                            else str(item or "").strip()
+                        )
+                        if ac_id and ac_id not in seen:
+                            seen.add(ac_id)
+                            expected.append(ac_id)
+        except Exception:
+            pass
+    effective_spec = gate1_spec_path or spec_path_str
+    if not expected and effective_spec:
+        spec_p = Path(effective_spec)
+        if not spec_p.is_absolute():
+            spec_p = Path(ws) / spec_p
+        if spec_p.is_file():
+            try:
+                spec_text = spec_p.read_text(encoding="utf-8", errors="ignore")
+                for m in re.finditer(
+                    r"(?m)^\s*(?:[-*]\s+|\d+\.\s+|\|\s*)?(?:\*\*)?AC-(\d+)(?:\*\*)?(?:\s*\([^)]*\))?(?:\*\*)?\s*(?::|\|)",
+                    spec_text,
+                ):
+                    ac_id = f"AC-{int(m.group(1))}"
+                    if ac_id not in seen:
+                        seen.add(ac_id)
+                        expected.append(ac_id)
+                if not expected:
+                    for ac_id in re.findall(r"\bAC-\d+\b", spec_text):
+                        if ac_id not in seen:
+                            seen.add(ac_id)
+                            expected.append(ac_id)
+            except OSError:
+                pass
+    return expected, gate1_spec_path
+
+
+def validate_verification_receipt(receipt_path, run_folder, ws):
+    """Validate verification-passed.json schema, command exit codes, and AC-N coverage."""
+    errors = []
+    rp = Path(receipt_path)
+    rf = Path(run_folder)
+    ws_path = Path(ws)
+
+    try:
+        receipt = json.loads(rp.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        return False, [f"Failed to parse verification-passed.json: {exc}"]
+
+    if not isinstance(receipt, dict):
+        return False, ["verification-passed.json root must be a JSON object."]
+
+    for req_str_key in ("runId", "specPath", "verifiedAtUtc"):
+        val = receipt.get(req_str_key)
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f"Missing or empty required string field '{req_str_key}'.")
+
+    commands = receipt.get("commands")
+    if not isinstance(commands, list) or len(commands) == 0:
+        errors.append("Field 'commands' must be a non-empty list.")
+    else:
+        for idx, cmd in enumerate(commands):
+            if not isinstance(cmd, dict):
+                errors.append(f"commands[{idx}] must be an object.")
+                continue
+            exit_code = cmd.get("exitCode")
+            if not (isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code == 0):
+                cmd_label = cmd.get("name") or cmd.get("command") or idx
+                errors.append(f"Command '{cmd_label}' has non-zero or missing exitCode: {exit_code!r}.")
+
+    ac_entries = receipt.get("acceptanceCriteria")
+    passed_acs = set()
+    if not isinstance(ac_entries, list) or len(ac_entries) == 0:
+        errors.append("Field 'acceptanceCriteria' must be a non-empty list.")
+    else:
+        for idx, item in enumerate(ac_entries):
+            if not isinstance(item, dict):
+                errors.append(f"acceptanceCriteria[{idx}] must be an object.")
+                continue
+            ac_id = str(item.get("id") or "").strip()
+            status = str(item.get("status") or "").strip().lower()
+            if not ac_id:
+                errors.append(f"acceptanceCriteria[{idx}] is missing 'id'.")
+            if status != "pass":
+                errors.append(
+                    f"Acceptance criterion '{ac_id or idx}' has status '{item.get('status')}' (expected 'pass')."
+                )
+            elif ac_id:
+                passed_acs.add(ac_id)
+
+    spec_path_str = str(receipt.get("specPath") or "").strip()
+    expected_acs, gate1_spec_path = _extract_expected_acs(rf, ws_path, spec_path_str)
+    if gate1_spec_path and spec_path_str and _norm_rel(gate1_spec_path).lower() != _norm_rel(spec_path_str).lower():
+        errors.append(
+            f"Receipt specPath '{spec_path_str}' does not match Gate 1 approved specPath '{gate1_spec_path}'."
+        )
+    for expected_ac in expected_acs:
+        if expected_ac not in passed_acs:
+            errors.append(f"Expected acceptance criterion '{expected_ac}' missing or not 'pass' in receipt.")
+
+    return len(errors) == 0, errors
+
+
 def main():
     try:
         raw = sys.stdin.read()
@@ -132,6 +250,12 @@ def main():
                     emit_stop_decision(
                         "continue",
                         f"Factory Stop Gate: Product source files were edited after verification-passed.json was written for run '{active_run_id}'. Re-run verification and update factory/runs/{active_run_id}/verification-passed.json before concluding.",
+                    )
+                receipt_ok, receipt_errors = validate_verification_receipt(receipt_file, run_folder, ws)
+                if not receipt_ok:
+                    emit_stop_decision(
+                        "continue",
+                        f"Factory Stop Gate: verification-passed.json for run '{active_run_id}' is invalid: {'; '.join(receipt_errors)}",
                     )
 
         # Check 2: One-shot Kaizen capture reminder dedup

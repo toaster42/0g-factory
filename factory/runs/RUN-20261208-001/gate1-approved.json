@@ -1,0 +1,17 @@
+{
+  "runId": "RUN-20261208-001",
+  "specPath": "factory/specs/SPEC-005-runtime-harness-traces-and-guards.md",
+  "specSha256": "37d5e8cbfc60589ffe5894a06f534669d3b286b3c50cb322d3ef5e42a4330262",
+  "targetProject": ".",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-08T03:08:34Z",
+  "acceptanceCriteria": [
+    "AC-1",
+    "AC-2",
+    "AC-3",
+    "AC-4",
+    "AC-5",
+    "AC-6",
+    "AC-7"
+  ]
+}

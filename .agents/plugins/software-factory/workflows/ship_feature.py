@@ -25,11 +25,16 @@ Args:
 
 import datetime
 import hashlib
+import importlib.util
 import json
 import re
 import subprocess
+import sys
+import time
 import uuid
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 # ---------------------------------------------------------------------------
 # Inputs, Model Tiers & Paths
@@ -125,6 +130,8 @@ def resolve_template_path(ws_root, plug_root, filename):
 plugin_root = resolve_plugin_root(workspace_root)
 plugin_root_str = plugin_root.as_posix()
 detect_stack_script = (plugin_root / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.ps1").as_posix()
+snapshot_env_script = plugin_root / "skills" / "factory-stack-detect" / "scripts" / "snapshot_env.py"
+stop_gate_script = plugin_root / "hooks" / "stop_quality_gate.py"
 visual_qa_checklist = (plugin_root / "skills" / "factory-qa-gate" / "references" / "visual-qa-checklist.md").as_posix()
 rules_budget_script = (plugin_root / "skills" / "retro-synthesizer" / "scripts" / "check_rules_budget.ps1").as_posix()
 validate_skills_script = (plugin_root / "skills" / "retro-synthesizer" / "scripts" / "validate_skills.ps1").as_posix()
@@ -136,11 +143,16 @@ is_nested_git_repo = (
     target_project_path != workspace_root.resolve()
     and (target_project_path / ".git").exists()
 )
+vcs_repo_root = target_project_path if is_nested_git_repo else workspace_root
 builder_workspace = "inherit" if is_nested_git_repo else requested_builder_workspace
 run_dir = workspace_root / "factory" / "runs" / run_id
+traces_dir = run_dir / "traces"
+env_snapshot_file = run_dir / "env-snapshot.json"
+metrics_file = run_dir / "metrics.json"
 raw_lessons_dir = workspace_root / "factory" / "lessons" / "raw"
 active_run_file = workspace_root / "factory" / "runs" / ".active_run"
 run_dir.mkdir(parents=True, exist_ok=True)
+traces_dir.mkdir(parents=True, exist_ok=True)
 raw_lessons_dir.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------------
@@ -389,7 +401,9 @@ def update_active_run(status):
 
 
 def _norm_path(p):
-    return str(p).replace("\\", "/").strip("/")
+    cleaned = str(p).replace("\\", "/").strip()
+    cleaned = re.sub(r"^(?:\./)+", "", cleaned)
+    return cleaned.strip("/")
 
 
 def _paths_overlap(a, b):
@@ -448,6 +462,527 @@ def count_raw_lessons():
         elif f.suffix == ".jsonl":
             total += sum(1 for line in f.read_text(encoding="utf-8", errors="ignore").splitlines() if line.strip())
     return total
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Runtime Guards, Snapshots, Anti-Tampering & Metrics (SPEC-005)
+# ---------------------------------------------------------------------------
+NOISY_SNAPSHOT_DIRS = frozenset({
+    ".git",
+    "node_modules",
+    "build",
+    "dist",
+    "target",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".gradle",
+    ".dart_tool",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".nox",
+    ".next",
+    ".turbo",
+    "htmlcov",
+    ".coverage",
+})
+
+TEST_SKIP_PATTERNS = (
+    re.compile(r"@Disabled\b"),
+    re.compile(r"@Ignore\b"),
+    re.compile(r"\bpytest\.mark\.skip(?:if)?\b"),
+    re.compile(r"\bunittest\.skip(?:If|Unless)?\b"),
+    re.compile(r"(?:\b(?:it|test|describe|context|suite))\.skip\s*\("),
+    re.compile(r"\b(?:xit|xtest|xdescribe)\s*\("),
+    re.compile(r"\bt\.Skip(?:f|Now)?\s*\("),
+    re.compile(r"#\[ignore\b"),
+    re.compile(r"(?i)\b(?:It|Describe|Context)\b[^\r\n]*\s-Skip\b"),
+)
+
+ASSERTION_LINE_RE = re.compile(
+    r"\b(assert\w*|expect\s*\(|Should\s+-|Assert\.|assertEqual|assertTrue|assertFalse|assertThrows|assertRaises|require\.|verify\s*\()",
+    re.I,
+)
+
+
+def _load_plugin_module(module_name, script_path):
+    """Load a sibling Python module without emitting __pycache__ bytecode."""
+    p = Path(script_path)
+    if not p.is_file():
+        return None
+    prev_flag = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location(module_name, str(p))
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+    finally:
+        sys.dont_write_bytecode = prev_flag
+
+
+def extract_expected_ac_ids(gate1_dict, spec_file_path):
+    """Return ordered unique AC-N IDs from gate1-approved.json or the spec markdown."""
+    expected = []
+    seen = set()
+    if isinstance(gate1_dict, dict) and isinstance(gate1_dict.get("acceptanceCriteria"), list):
+        for item in gate1_dict["acceptanceCriteria"]:
+            ac_id = (
+                str(item.get("id") or "").strip()
+                if isinstance(item, dict)
+                else str(item or "").strip()
+            )
+            if ac_id and ac_id not in seen:
+                seen.add(ac_id)
+                expected.append(ac_id)
+    if not expected and spec_file_path and Path(spec_file_path).is_file():
+        raw_spec = Path(spec_file_path).read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(
+            r"(?m)^\s*(?:[-*]\s+|\d+\.\s+|\|\s*)?(?:\*\*)?AC-(\d+)(?:\*\*)?(?:\s*\([^)]*\))?(?:\*\*)?\s*(?::|\|)",
+            raw_spec,
+        ):
+            ac_id = f"AC-{int(m.group(1))}"
+            if ac_id not in seen:
+                seen.add(ac_id)
+                expected.append(ac_id)
+        if not expected:
+            for ac_id in re.findall(r"\bAC-\d+\b", raw_spec):
+                if ac_id not in seen:
+                    seen.add(ac_id)
+                    expected.append(ac_id)
+    return expected
+
+
+def find_unmapped_ac_ids(expected_ac_ids, task_graph_dict):
+    """Return expected AC-N IDs not mapped to any task's acceptance_criteria in task_graph."""
+    mapped = set()
+    for wave in (task_graph_dict or {}).get("waves", []):
+        for task in wave.get("tasks", []):
+            for entry in task.get("acceptance_criteria") or []:
+                for found in re.findall(r"\bAC-\d+\b", str(entry)):
+                    mapped.add(found)
+    return [ac for ac in expected_ac_ids if ac not in mapped]
+
+
+def snapshot_workspace_files(root_dir, target_rel="."):
+    """Capture {workspace_rel_posix_path: sha256} for inherit-mode owned_paths auditing."""
+    root = Path(root_dir).resolve()
+    rel_clean = _norm_path(target_rel)
+    scan_root = root if rel_clean in ("", ".") else (root / rel_clean)
+    snap = {}
+    if not scan_root.exists():
+        return snap
+
+    def _walk(cur_dir):
+        try:
+            entries = sorted(cur_dir.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+        for entry in entries:
+            name = entry.name
+            if name in NOISY_SNAPSHOT_DIRS:
+                continue
+            try:
+                rel_to_root = entry.resolve().relative_to(root).as_posix()
+            except Exception:
+                continue
+            if rel_to_root == "factory" or rel_to_root.startswith("factory/"):
+                continue
+            if entry.is_symlink():
+                continue
+            if entry.is_dir():
+                _walk(entry)
+            elif entry.is_file():
+                try:
+                    snap[rel_to_root] = hashlib.sha256(entry.read_bytes()).hexdigest()
+                except OSError:
+                    continue
+
+    _walk(scan_root)
+    return snap
+
+
+def audit_inherit_ownership(before_snap, after_snap, allowed_owned_paths, target_rel="."):
+    """Compare workspace snapshots and return changed files outside allowed_owned_paths."""
+    all_paths = set(before_snap.keys()) | set(after_snap.keys())
+    changed = sorted(p for p in all_paths if before_snap.get(p) != after_snap.get(p))
+    if not changed:
+        return []
+
+    rel_prefix = _norm_path(target_rel)
+    allowed_expanded = []
+    for raw_p in allowed_owned_paths or []:
+        norm = _norm_path(raw_p)
+        if not norm:
+            continue
+        # Strip glob wildcards (e.g. "tests/**" -> "tests")
+        if norm.endswith("/**"):
+            norm = norm[:-3].rstrip("/")
+        elif norm.endswith("/*"):
+            norm = norm[:-2].rstrip("/")
+        if norm:
+            allowed_expanded.append(norm)
+            if rel_prefix not in ("", ".") and not norm.startswith(rel_prefix + "/") and norm != rel_prefix:
+                allowed_expanded.append(f"{rel_prefix}/{norm}")
+
+    violations = []
+    for ch in changed:
+        norm_ch = _norm_path(ch)
+        if not any(_paths_overlap(norm_ch, a) for a in allowed_expanded):
+            violations.append(norm_ch)
+    return violations
+
+
+def is_test_file_path(rel_path):
+    """Return True if rel_path looks like an automated test file."""
+    norm = _norm_path(rel_path)
+    lower = norm.lower()
+    parts = [p for p in lower.split("/") if p]
+    if not parts:
+        return False
+    fname = parts[-1]
+    if any(seg in ("tests", "test", "__tests__", "androidtest") for seg in parts[:-1]):
+        return True
+    return bool(
+        re.match(r"^test_.*\.py$", fname)
+        or re.search(r"_test\.(py|go|rs|dart)$", fname)
+        or re.search(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$", fname)
+        or re.search(r"(?:test|tests)\.(kt|java|cs|ps1)$", fname)
+    )
+
+
+def _get_git_head_sha(repo_dir):
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    except Exception:
+        pass
+    return "HEAD"
+
+
+def _spec_mentions_file(spec_text, rel_path):
+    if not spec_text or not rel_path:
+        return False
+    norm = _norm_path(rel_path)
+    base = Path(norm).name
+    return (norm in spec_text) or (bool(base) and base in spec_text)
+
+
+def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=None, deleted_override=None):
+    """Hybrid anti-test-tampering audit: hard-block deleted/skipped tests, collect assertion diffs."""
+    report = {
+        "baseRef": base_ref,
+        "inspectedTestFiles": [],
+        "hardViolations": [],
+        "modifiedTestDiffs": [],
+    }
+    deleted_files = []
+    modified_files = []
+    renamed_test_pairs = {}
+    diff_by_file = {}
+
+    if diff_override is not None or deleted_override is not None:
+        deleted_files = [f for f in (deleted_override or []) if is_test_file_path(f)]
+        diff_by_file = {k: v for k, v in (diff_override or {}).items() if is_test_file_path(k)}
+        modified_files = sorted(diff_by_file.keys())
+    else:
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(repo_dir), "diff", "--name-status", "-M", base_ref],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if proc.returncode == 0:
+                for ln in proc.stdout.splitlines():
+                    parts = ln.split("\t")
+                    if len(parts) < 2:
+                        continue
+                    status_code = parts[0].strip()
+                    fpath = _norm_path(parts[1])
+                    if status_code.startswith("D"):
+                        if is_test_file_path(fpath):
+                            deleted_files.append(fpath)
+                    elif status_code.startswith("R") and len(parts) >= 3:
+                        target_f = _norm_path(parts[-1])
+                        if is_test_file_path(fpath):
+                            if not is_test_file_path(target_f):
+                                # Renaming a pre-existing test out to a non-test path disables it
+                                deleted_files.append(fpath)
+                            else:
+                                modified_files.append(target_f)
+                                renamed_test_pairs[target_f] = fpath
+                        elif is_test_file_path(target_f):
+                            modified_files.append(target_f)
+                            renamed_test_pairs[target_f] = fpath
+                    elif status_code.startswith("M"):
+                        if is_test_file_path(fpath):
+                            modified_files.append(fpath)
+        except Exception:
+            return report
+
+        for mf in modified_files:
+            try:
+                old_f = renamed_test_pairs.get(mf)
+                diff_cmd = (
+                    ["git", "-C", str(repo_dir), "diff", "-U1", "-M", base_ref, "--", old_f, mf]
+                    if old_f
+                    else ["git", "-C", str(repo_dir), "diff", "-U1", base_ref, "--", mf]
+                )
+                dproc = subprocess.run(
+                    diff_cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                if dproc.returncode == 0 and dproc.stdout:
+                    diff_by_file[mf] = dproc.stdout
+            except Exception:
+                continue
+
+    report["inspectedTestFiles"] = sorted(set(deleted_files) | set(modified_files))
+
+    for df in sorted(set(deleted_files)):
+        if not _spec_mentions_file(spec_text, df):
+            report["hardViolations"].append({
+                "file": df,
+                "kind": "deleted_test_file",
+                "line": 0,
+                "snippet": "Pre-existing test file deleted without explicit spec authorization.",
+            })
+
+    for mf in sorted(diff_by_file.keys()):
+        diff_text = diff_by_file[mf] or ""
+        cur_line = 0
+        removed_asserts = 0
+        added_asserts = 0
+        spec_authorized = _spec_mentions_file(spec_text, mf)
+
+        for raw_ln in diff_text.splitlines():
+            hunk = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", raw_ln)
+            if hunk:
+                cur_line = int(hunk.group(1))
+                continue
+            if raw_ln.startswith("+++") or raw_ln.startswith("---"):
+                continue
+            if raw_ln.startswith("+"):
+                added_body = raw_ln[1:]
+                if ASSERTION_LINE_RE.search(added_body):
+                    added_asserts += 1
+                if not spec_authorized:
+                    for pat in TEST_SKIP_PATTERNS:
+                        if pat.search(added_body):
+                            report["hardViolations"].append({
+                                "file": mf,
+                                "kind": "added_test_skip",
+                                "line": cur_line,
+                                "snippet": " ".join(added_body.strip().split())[:160],
+                            })
+                            break
+                cur_line += 1
+            elif raw_ln.startswith("-"):
+                removed_body = raw_ln[1:]
+                if ASSERTION_LINE_RE.search(removed_body):
+                    removed_asserts += 1
+            else:
+                cur_line += 1
+
+        report["modifiedTestDiffs"].append({
+            "file": mf,
+            "removedAssertions": removed_asserts,
+            "addedAssertions": added_asserts,
+            "diffPreview": diff_text[:2000],
+        })
+
+    return report
+
+
+def capture_round_diff(repo_dir, base_ref, out_path):
+    """Persist per-round remediation git diff into traces/round-<N>.diff."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "diff", base_ref],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        if proc.returncode == 0:
+            content = proc.stdout or ""
+            if len(content.encode("utf-8", errors="ignore")) > 262144:
+                content = content[:260000] + "\n... [truncated at 256 KB]\n"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(content, encoding="utf-8")
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def validate_receipt_for_run(receipt_path, run_folder, ws_root):
+    """Validate verification-passed.json via stop_quality_gate.validate_verification_receipt."""
+    rp = Path(receipt_path)
+    if not rp.is_file():
+        return False, [f"verification-passed.json not found at '{rp}'."]
+    stop_mod = _load_plugin_module("_sf_stop_gate", stop_gate_script)
+    if stop_mod is not None and hasattr(stop_mod, "validate_verification_receipt"):
+        return stop_mod.validate_verification_receipt(rp, run_folder, ws_root)
+    # Minimal inline fallback if stop_quality_gate.py is unavailable
+    try:
+        data = json.loads(rp.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        return False, [f"Invalid JSON in verification-passed.json: {exc}"]
+    errs = []
+    if not isinstance(data, dict):
+        return False, ["verification-passed.json must be a JSON object."]
+    for k in ("runId", "specPath", "verifiedAtUtc"):
+        if not isinstance(data.get(k), str) or not data.get(k, "").strip():
+            errs.append(f"Missing required field '{k}'.")
+    cmds = data.get("commands")
+    if not isinstance(cmds, list) or not cmds:
+        errs.append("commands must be a non-empty list.")
+    else:
+        for idx, c in enumerate(cmds):
+            if not isinstance(c, dict):
+                errs.append(f"commands[{idx}] must be an object.")
+            else:
+                ec = c.get("exitCode")
+                if not (isinstance(ec, int) and not isinstance(ec, bool) and ec == 0):
+                    errs.append(f"commands[{idx}] has non-zero or invalid exitCode: {ec!r}.")
+    acs = data.get("acceptanceCriteria")
+    passed_acs = set()
+    if not isinstance(acs, list) or not acs:
+        errs.append("acceptanceCriteria must be a non-empty list.")
+    else:
+        for idx, a in enumerate(acs):
+            if not isinstance(a, dict):
+                errs.append(f"acceptanceCriteria[{idx}] must be an object.")
+            else:
+                aid = str(a.get("id") or "").strip()
+                if str(a.get("status", "")).lower() != "pass":
+                    errs.append(f"acceptanceCriteria[{idx}] ('{aid}') is not 'pass'.")
+                elif aid:
+                    passed_acs.add(aid)
+    for exp_ac in extract_expected_ac_ids(gate1_data, spec_file):
+        if exp_ac not in passed_acs:
+            errs.append(f"Expected acceptance criterion '{exp_ac}' missing or not 'pass'.")
+    return len(errs) == 0, errs
+
+
+def build_run_metrics(
+    run_id_val,
+    spec_rel,
+    target_rel,
+    total_duration_sec,
+    phase_durations_map,
+    remediation_rounds_val,
+    first_pass_approved,
+    readiness_val,
+    models_map,
+    run_folder,
+    ws_root,
+    conv_id_val="",
+):
+    """Build metrics.json payload combining phase timings and trace/audit counters."""
+    tool_calls = 0
+    tool_failures = 0
+    timeout_events = 0
+
+    events_file = Path(run_folder) / "traces" / "events.jsonl"
+    if events_file.is_file():
+        for ln in events_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if not ln.strip():
+                continue
+            try:
+                ev = json.loads(ln)
+                tool_calls += 1
+                if ev.get("hasError") is True:
+                    tool_failures += 1
+                if ev.get("timedOut") is True:
+                    timeout_events += 1
+            except Exception:
+                continue
+    else:
+        audit_f = Path(ws_root) / "factory" / "runs" / "audit.jsonl"
+        if audit_f.is_file() and conv_id_val:
+            for ln in audit_f.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not ln.strip() or conv_id_val not in ln:
+                    continue
+                try:
+                    ev = json.loads(ln)
+                    if ev.get("conversationId") == conv_id_val:
+                        tool_calls += 1
+                        if ev.get("hasError") is True:
+                            tool_failures += 1
+                except Exception:
+                    continue
+        tf_file = Path(run_folder) / "tool-failures.jsonl"
+        if tool_failures == 0 and tf_file.is_file():
+            tool_failures = sum(
+                1 for ln in tf_file.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()
+            )
+
+    return {
+        "runId": run_id_val,
+        "specPath": spec_rel,
+        "targetProject": target_rel,
+        "generatedAtUtc": _utc_now(),
+        "totalDurationSec": round(max(0.0, float(total_duration_sec)), 2),
+        "phaseDurationsSec": {k: round(max(0.0, float(v)), 2) for k, v in phase_durations_map.items()},
+        "toolCalls": tool_calls,
+        "toolFailures": tool_failures,
+        "timeoutEvents": timeout_events,
+        "remediationRounds": int(remediation_rounds_val),
+        "firstPassApproved": bool(first_pass_approved),
+        "readiness": str(readiness_val),
+        "models": dict(models_map),
+    }
+
+
+def write_run_metrics(metrics_obj, out_file):
+    tmp_m = Path(out_file).with_suffix(".json.tmp")
+    tmp_m.write_text(json.dumps(metrics_obj, indent=2) + "\n", encoding="utf-8")
+    tmp_m.replace(out_file)
+
+
+def load_or_capture_env_snapshot():
+    """Capture or reuse Pre-Turn-1 environment snapshot and return (dict, formatted_text)."""
+    snap_mod = _load_plugin_module("_sf_snapshot_env", snapshot_env_script)
+    snap_dict = None
+    if resume_run and env_snapshot_file.is_file():
+        try:
+            snap_dict = json.loads(env_snapshot_file.read_text(encoding="utf-8"))
+        except Exception:
+            snap_dict = None
+    if snap_dict is None and snap_mod is not None and hasattr(snap_mod, "capture_env_snapshot"):
+        try:
+            snap_dict = snap_mod.capture_env_snapshot(str(target_project_path))
+            env_snapshot_file.write_text(json.dumps(snap_dict, indent=2) + "\n", encoding="utf-8")
+        except Exception:
+            snap_dict = None
+    if snap_dict is None:
+        return {}, ""
+    if snap_mod is not None and hasattr(snap_mod, "format_env_snapshot_text"):
+        try:
+            return snap_dict, snap_mod.format_env_snapshot_text(snap_dict)
+        except Exception:
+            pass
+    return snap_dict, json.dumps(snap_dict, indent=2)[:2000]
 
 
 # ---------------------------------------------------------------------------
@@ -677,8 +1212,78 @@ class ProgressTracker:
 
 
 checkpoint = load_or_init_checkpoint()
+base_head_ref = checkpoint.get("base_head_ref") or _get_git_head_sha(vcs_repo_root)
+checkpoint["base_head_ref"] = base_head_ref
 save_checkpoint(checkpoint)
 tracker = None
+
+run_start_mono = time.monotonic()
+phase_durations = {}
+spec_raw_text = spec_file.read_text(encoding="utf-8", errors="ignore")
+expected_ac_ids = extract_expected_ac_ids(gate1_data, spec_file)
+env_snapshot_dict, env_snapshot_text = load_or_capture_env_snapshot()
+env_prompt_block = f"\n{env_snapshot_text}\n" if env_snapshot_text else ""
+fix_round = int(checkpoint.get("fix_round") or 0)
+all_approved = False
+
+
+def _format_test_audit_prompt(t_audit):
+    if not t_audit:
+        return ""
+    hvs = t_audit.get("hardViolations") or []
+    diffs = t_audit.get("modifiedTestDiffs") or []
+    if not hvs and not diffs:
+        return ""
+    compact = {
+        "hardViolations": hvs,
+        "modifiedTestDiffs": [
+            {
+                "file": d.get("file"),
+                "removedAssertions": d.get("removedAssertions", 0),
+                "addedAssertions": d.get("addedAssertions", 0),
+                "diffPreview": (d.get("diffPreview") or "")[:1200],
+            }
+            for d in diffs
+        ],
+    }
+    return (
+        f"\nMandatory Test-Integrity & Anti-Tampering Audit (`factory/runs/{run_id}/traces/test-diff-audit.json`):\n"
+        f"{json.dumps(compact, indent=2)}\n"
+        "Verify every modified assertion in pre-existing tests is explicitly justified by the spec; "
+        "flag any unjustified weakening, deleted test, or newly added skip as a critical/high blocking defect.\n"
+    )
+
+
+def apply_deterministic_verdict_gates(rev_v, qa_v, t_audit):
+    """Enforce hard-block test-tampering and verification-passed.json schema/AC contracts."""
+    for idx, hv in enumerate((t_audit or {}).get("hardViolations") or [], start=1):
+        rev_v["approved"] = False
+        rev_v.setdefault("blocking_defects", []).append({
+            "id": f"TT-{idx:02d}",
+            "severity": "critical",
+            "file": hv.get("file") or target_project,
+            "line": int(hv.get("line") or 0),
+            "evidence": hv.get("snippet") or hv.get("kind") or "test tampering",
+            "description": f"Deterministic Anti-Test-Tampering Hard Block ({hv.get('kind')}): {hv.get('snippet')}",
+            "fix_hint": "Restore the deleted/skipped pre-existing test without weakening regression coverage.",
+        })
+    if (t_audit or {}).get("hardViolations"):
+        log(f"  [TEST TAMPERING HARD BLOCK] {len(t_audit['hardViolations'])} hard violation(s) forced Review approved=False.")
+
+    if qa_v.get("approved") is True:
+        rc_ok, rc_errs = validate_receipt_for_run(run_dir / "verification-passed.json", run_dir, workspace_root)
+        if not rc_ok:
+            qa_v["approved"] = False
+            qa_v.setdefault("blocking_defects", []).append({
+                "id": "VR-01",
+                "severity": "critical",
+                "file": f"factory/runs/{run_id}/verification-passed.json",
+                "line": 0,
+                "evidence": "; ".join(rc_errs),
+                "description": f"Deterministic Verification Receipt Contract Violation: {'; '.join(rc_errs)}",
+                "fix_hint": "Run all stack verification commands to exit 0 and write a schema-complete verification-passed.json covering every spec AC-1..N with status='pass'.",
+            })
+            log(f"  [RECEIPT CONTRACT VIOLATION] Forced QA approved=False: {'; '.join(rc_errs)}")
 
 
 # ---------------------------------------------------------------------------
@@ -691,6 +1296,7 @@ try:
     # Phase 1: Architecture & Task Decomposition
     # -----------------------------------------------------------------------
     phase("1. Architecture & Task Decomposition")
+    _p1_start = time.monotonic()
     log(f"Starting Software Factory run {run_id} (resume={resume_run}) for {spec_path} -> {target_project}")
     log(f"Model routing: {json.dumps(models_config)}")
     task_graph_path = run_dir / "task-graph.json"
@@ -713,13 +1319,13 @@ try:
 
         task_graph = await agent(
             f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
-
+{env_prompt_block}
 Instructions:
 1. Read '{spec_path}' completely (including all AC-1..N acceptance criteria).
-2. Run stack detection via 'powershell -NoProfile -ExecutionPolicy Bypass -File "{detect_stack_script}" -TargetPath "{target_project}"'.
+2. Run stack detection via 'powershell -NoProfile -ExecutionPolicy Bypass -File "{detect_stack_script}" -TargetPath "{target_project}"' (or python detect_stack.py --target-path "{target_project}" --include-env).
 3. Produce a wave-based Task Graph where tasks inside the same wave have strictly DISJOINT owned_paths (no exact or parent/child directory overlaps).
 4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
-5. Map every AC-N to at least one task's acceptance_criteria.
+5. Map every AC-N ({json.dumps(expected_ac_ids)}) to at least one task's acceptance_criteria.
 6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].{architect_nested_note}""",
             schema=TASK_GRAPH_SCHEMA,
             role="Architect: Decompose Spec",
@@ -729,14 +1335,39 @@ Instructions:
         )
         harvest_lessons(task_graph, "factory_architect")
 
+        # Deterministic Pre-Flight AC Coverage Gate (SPEC-005 AC-3)
+        unmapped_acs = find_unmapped_ac_ids(expected_ac_ids, task_graph)
+        if unmapped_acs:
+            log(f"[PRE-FLIGHT AC GAP] task-graph.json missed {unmapped_acs}; requesting 1 repair pass from Architect.")
+            task_graph = await agent(
+                f"""Your previous task-graph.json for '{spec_path}' omitted required acceptance criteria: {json.dumps(unmapped_acs)}.
+Previous task graph:
+{json.dumps(task_graph, indent=2)}
+
+Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_ids)} is mapped to at least one task's acceptance_criteria while keeping owned_paths strictly disjoint within each wave.""",
+                schema=TASK_GRAPH_SCHEMA,
+                role="Architect: Repair AC Coverage",
+                type_name="factory_architect",
+                workspace="inherit",
+                model=architect_model,
+            )
+            harvest_lessons(task_graph, "factory_architect")
+            unmapped_acs = find_unmapped_ac_ids(expected_ac_ids, task_graph)
+            if unmapped_acs:
+                raise RuntimeError(
+                    f"Pre-flight AC Coverage Violation: task-graph.json is still missing acceptance criteria {unmapped_acs} from '{spec_path}'."
+                )
+
         task_graph_path.write_text(json.dumps(task_graph, indent=2) + "\n", encoding="utf-8")
         save_checkpoint(checkpoint, "phase1_architect")
         log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json & checkpoint.")
+    phase_durations["phase1_architect"] = time.monotonic() - _p1_start
 
     # -----------------------------------------------------------------------
     # Phase 2: Wave-Based Parallel Implementation
     # -----------------------------------------------------------------------
     phase("2. Wave-Based Parallel Implementation")
+    _p2_start = time.monotonic()
     stack_json = json.dumps(task_graph.get("stack_profile", {}), indent=2)
     all_build_results = []
     completed_waves = set(checkpoint.get("completed_waves") or [])
@@ -826,7 +1457,7 @@ Owned Paths (STRICT — do not modify files outside these paths): {json.dumps(ta
 Acceptance Criteria: {json.dumps(task['acceptance_criteria'])}
 Stack Profile:
 {stack_json}
-
+{env_prompt_block}
 Task Instructions:
 {task['instructions']}
 {git_instructions}
@@ -834,8 +1465,14 @@ Task Instructions:
 Requirements:
 - Stay strictly within owned_paths.
 - Never edit software-factory plugin files ('{plugin_root_str}') or root AGENTS.md.
+- Non-interactive & timeout discipline: pass non-interactive/CI flags (e.g., CI=true, --no-daemon, -NonInteractive) and never silence, delete, or skip pre-existing tests.
 - {verify_req}
 - If you hit any non-obvious failure, retry loop, or OS/tooling quirk, record it in finish.lessons[]."""
+                task_before_snap = (
+                    snapshot_workspace_files(workspace_root, target_project)
+                    if (ws == "inherit" and not defer_full_checks)
+                    else None
+                )
                 try:
                     res = await agent(
                         prompt,
@@ -845,6 +1482,25 @@ Requirements:
                         workspace=ws,
                         model=builder_model,
                     )
+                    if task_before_snap is not None and res.get("status") == "completed":
+                        task_after_snap = snapshot_workspace_files(workspace_root, target_project)
+                        inh_violations = audit_inherit_ownership(
+                            task_before_snap, task_after_snap, task.get("owned_paths", []), target_project
+                        )
+                        if inh_violations:
+                            log(f"  [OWNERSHIP VIOLATION] Task {task['id']} (inherit) modified out-of-bounds files: {inh_violations}")
+                            res["status"] = "blocked"
+                            res["notes"] = f"Inherit ownership violation: {inh_violations}"
+                            res.setdefault("lessons", []).append({
+                                "agent_role": "factory_builder",
+                                "scope": "process",
+                                "category": "workflow",
+                                "severity": "high",
+                                "symptom": f"Task {task['id']} edited files outside owned_paths in inherit mode: {inh_violations}",
+                                "root_cause": "Builder modified unowned files in shared workspace.",
+                                "recommendation": "Tighten task owned_paths or move shared contracts to Wave 1.",
+                                "tags": ["owned-paths", "inherit-guard"],
+                            })
                     if res.get("status") == "completed":
                         task_results_cp[task["id"]] = res
                         save_checkpoint(checkpoint)
@@ -882,11 +1538,49 @@ Requirements:
                         },
                     }
 
+            wave_before_snap = (
+                snapshot_workspace_files(workspace_root, target_project)
+                if (shared_parallel_inherit and pending_tasks)
+                else None
+            )
             new_outputs = (
                 await wave_runner(pending_tasks, lambda t, _ws=ws_mode, _defer=shared_parallel_inherit: run_builder_safe(t, _ws, _defer))
                 if pending_tasks
                 else []
             )
+            if wave_before_snap is not None:
+                wave_after_snap = snapshot_workspace_files(workspace_root, target_project)
+                wave_union_paths = [p for t in pending_tasks for p in (t.get("owned_paths") or [])]
+                wave_inh_violations = audit_inherit_ownership(
+                    wave_before_snap, wave_after_snap, wave_union_paths, target_project
+                )
+                if wave_inh_violations:
+                    log(f"  [OWNERSHIP VIOLATION] Parallel inherit Wave {w_idx} modified files outside combined owned_paths: {wave_inh_violations}")
+                    for entry in new_outputs:
+                        r = entry["result"]
+                        if r.get("status") == "completed":
+                            r["status"] = "blocked"
+                            r["notes"] = f"Wave {w_idx} inherit ownership violation: {wave_inh_violations}"
+                            task_results_cp.pop(entry["task"]["id"], None)
+                            tracker.mark_task(w_idx, entry["task"]["id"], "blocked", note="wave ownership violation")
+                    save_checkpoint(checkpoint)
+                    harvest_lessons(
+                        {
+                            "lessons": [
+                                {
+                                    "agent_role": "factory_builder",
+                                    "scope": "process",
+                                    "category": "workflow",
+                                    "severity": "high",
+                                    "symptom": f"Parallel inherit Wave {w_idx} edited files outside combined owned_paths: {wave_inh_violations}",
+                                    "root_cause": "One or more parallel builders edited unowned files in shared inherit workspace.",
+                                    "recommendation": "Tighten wave owned_paths or isolate shared edits in Wave 1.",
+                                    "tags": ["owned-paths", "inherit-guard"],
+                                }
+                            ]
+                        },
+                        "factory_builder",
+                    )
             wave_outputs = restored_entries + list(new_outputs)
             branches_to_merge = []
             wave_results = []
@@ -989,11 +1683,13 @@ Instructions:
             save_checkpoint(checkpoint, "phase2_waves")
         else:
             log("[WARN] Not all waves completed cleanly; Phase 2 remains resumable for blocked tasks.")
+    phase_durations["phase2_waves"] = time.monotonic() - _p2_start
 
     # -----------------------------------------------------------------------
     # Phase 3: Parallel Adversarial Review & QA Verification (Stateful Agents)
     # -----------------------------------------------------------------------
     phase("3. Parallel Adversarial Review & QA Verification")
+    _p3_start = time.monotonic()
     update_active_run("verifying")
     tracker.write_md("verifying")
 
@@ -1011,7 +1707,7 @@ Spec: {spec_path}
 Target Project: {target_project}
 Stack Profile:
 {stack_json}
-
+{env_prompt_block}
 Keep full memory of every defect you report across remediation turns.
 Epistemic Honesty: Every blocking defect must cite exact file, line, and observed evidence; put unverifiable questions in open_questions[]; returning 0 blocking defects is valid when code is sound.
 Set approved=true ONLY when zero critical or high blocking defects remain.
@@ -1029,9 +1725,9 @@ Spec: {spec_path}
 Target Project: {target_project}
 Stack Profile:
 {stack_json}
-
-Verify every AC-1..N with real executed tests/commands. Never fabricate pass results.
-When all checks pass and all AC-N are verified, write 'factory/runs/{run_id}/verification-passed.json' and return approved=true.
+{env_prompt_block}
+Verify every AC-1..N ({json.dumps(expected_ac_ids)}) with real executed non-interactive tests/commands (pass CI=true / --no-daemon / -NonInteractive where applicable). Never fabricate pass results.
+When all checks exit 0 and all AC-N pass, write a schema-complete 'factory/runs/{run_id}/verification-passed.json' and return approved=true.
 Emit structured lessons[] for test flakiness, environment quirks, or untestable designs.""",
             role="QA Engineer (Stateful)",
             type_name="factory_qa",
@@ -1081,9 +1777,12 @@ Instructions:
     else:
         reviewer = make_reviewer()
         qa = make_qa()
+        initial_test_audit = audit_test_tampering(vcs_repo_root, base_head_ref, spec_raw_text)
+        (traces_dir / "test-diff-audit.json").write_text(json.dumps(initial_test_audit, indent=2) + "\n", encoding="utf-8")
         initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
 Build summary:
-{json.dumps(all_build_results, indent=2)}"""
+{json.dumps(all_build_results, indent=2)}
+{_format_test_audit_prompt(initial_test_audit)}"""
 
         initial_qa_prompt = f"""Perform full QA verification on '{target_project}' against all AC-1..N in '{spec_path}'.
 Run build, lint, typecheck, and full test commands from the stack profile. Add missing integration/regression tests if needed.
@@ -1103,6 +1802,7 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             if visual_qa
             else {"approved": True, "summary": "Visual QA disabled (visual_qa=False).", "blocking_defects": []}
         )
+        apply_deterministic_verdict_gates(review_verdict, qa_verdict, initial_test_audit)
         harvest_lessons(review_verdict, "factory_reviewer")
         harvest_lessons(qa_verdict, "factory_qa")
         if visual_qa:
@@ -1117,11 +1817,13 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
         log(f"Initial QA        approved={qa_verdict['approved']} ({len(qa_verdict['blocking_defects'])} blocking)")
         if visual_qa:
             log(f"Initial Visual QA approved={visual_verdict['approved']} ({len(visual_verdict['blocking_defects'])} blocking)")
+    phase_durations["phase3_verify"] = time.monotonic() - _p3_start
 
     # -----------------------------------------------------------------------
     # Phase 4: Bounded Autonomous Remediation Loop
     # -----------------------------------------------------------------------
     phase("4. Bounded Autonomous Remediation Loop")
+    _p4_start = time.monotonic()
 
     if (not review_verdict["approved"] or not qa_verdict["approved"] or not visual_verdict["approved"]) and fix_round < max_fix_rounds:
         if reviewer is None:
@@ -1182,6 +1884,10 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         for fr in fix_results:
             harvest_lessons(fr, "factory_builder")
 
+        capture_round_diff(vcs_repo_root, base_head_ref, traces_dir / f"round-{fix_round}.diff")
+        round_test_audit = audit_test_tampering(vcs_repo_root, base_head_ref, spec_raw_text)
+        (traces_dir / "test-diff-audit.json").write_text(json.dumps(round_test_audit, indent=2) + "\n", encoding="utf-8")
+
         recheck_payload = json.dumps(fix_results, indent=2)
         prior_review_ctx = (
             f"\nPreviously open review defects:\n{json.dumps(review_verdict.get('blocking_defects', []), indent=2)}\n"
@@ -1192,7 +1898,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             (
                 "review",
                 reviewer(
-                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}{prior_review_ctx}\nRe-verify all previously reported defects and check for regressions.",
+                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}{prior_review_ctx}{_format_test_audit_prompt(round_test_audit)}\nRe-verify all previously reported defects and check for regressions.",
                     VERDICT_SCHEMA,
                 ),
             ),
@@ -1212,6 +1918,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         if visual_qa and had_visual_defects:
             visual_verdict = verdicts[2]
             harvest_lessons(visual_verdict, "factory_reviewer")
+        apply_deterministic_verdict_gates(review_verdict, qa_verdict, round_test_audit)
         harvest_lessons(review_verdict, "factory_reviewer")
         harvest_lessons(qa_verdict, "factory_qa")
         resumed_verdicts = False
@@ -1229,15 +1936,33 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         del reviewer
     if qa is not None:
         del qa
+    phase_durations["phase4_remediation"] = time.monotonic() - _p4_start
 
     # -----------------------------------------------------------------------
     # Phase 5: Gate 2 Release Packet & Complete Lesson Flush
     # -----------------------------------------------------------------------
     phase("5. Gate 2 Release Packet & Lesson Flush")
+    _p5_start = time.monotonic()
 
-    # Pre-flush so factory_release_manager can link to the captured lessons file
+    # Pre-flush so factory_release_manager can link to the captured lessons file & metrics.json
     pre_flush_path = flush_lessons()
     all_approved = bool(review_verdict["approved"] and qa_verdict["approved"] and visual_verdict["approved"])
+    pre_readiness = "READY_FOR_GATE_2" if all_approved else "ESCALATED"
+    pre_metrics = build_run_metrics(
+        run_id,
+        spec_path,
+        target_project,
+        time.monotonic() - run_start_mono,
+        phase_durations,
+        fix_round,
+        fix_round == 0 and all_approved,
+        pre_readiness,
+        models_config,
+        run_dir,
+        workspace_root,
+        CONVERSATION_ID or "",
+    )
+    write_run_metrics(pre_metrics, metrics_file)
 
     if resume_run and _phase_done(checkpoint, "phase5_release") and checkpoint.get("release_result"):
         release_result = checkpoint["release_result"]
@@ -1261,10 +1986,11 @@ Remediation Rounds Used: {fix_round}/{max_fix_rounds}
 Review Verdict: {json.dumps(review_verdict, indent=2)}
 QA Verdict: {json.dumps(qa_verdict, indent=2)}
 Visual QA Verdict: {json.dumps(visual_verdict, indent=2)}
+Efficiency Metrics File: factory/runs/{run_id}/metrics.json
 Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_path else 'None'}
 
 Instructions:
-- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
+- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' (including the Efficiency & Cost Telemetry section from metrics.json) and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
 - If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.{release_vcs_note}""",
             schema=RELEASE_SCHEMA,
             role="Release Manager: Gate 2 Packet",
@@ -1275,6 +2001,7 @@ Instructions:
         harvest_lessons(release_result, "factory_release_manager")
         checkpoint["release_result"] = release_result
         save_checkpoint(checkpoint, "phase5_release")
+    phase_durations["phase5_release"] = time.monotonic() - _p5_start
 
     # Re-flush AFTER release_manager so its lessons are never dropped
     flushed_path = flush_lessons()
@@ -1289,6 +2016,7 @@ Instructions:
     # Phase 6: Kaizen Retrospective Trigger Check
     # -----------------------------------------------------------------------
     phase("6. Kaizen Retrospective Trigger Check")
+    _p6_start = time.monotonic()
     has_critical_lesson = any(l.get("severity") == "critical" for l in collected_lessons)
     total_raw = count_raw_lessons()
     retro_result = None
@@ -1315,6 +2043,7 @@ Instructions:
         log(f"Generated Kaizen Promotion Proposal: {retro_result['proposal_path']}")
     else:
         log(f"Kaizen threshold not reached ({total_raw}/{auto_retro_threshold} raw lessons, critical={has_critical_lesson}).")
+    phase_durations["phase6_retro"] = time.monotonic() - _p6_start
 
     save_checkpoint(checkpoint, "phase6_retro")
 
@@ -1328,6 +2057,8 @@ Instructions:
         "readiness": release_result["readiness"],
         "packet_path": release_result["packet_path"],
         "progress_path": f"factory/runs/{run_id}/progress.md",
+        "env_snapshot_path": f"factory/runs/{run_id}/env-snapshot.json" if env_snapshot_file.is_file() else None,
+        "metrics_path": f"factory/runs/{run_id}/metrics.json",
         "remediation_rounds": fix_round,
         "lessons_captured": len(collected_lessons),
         "raw_lessons_total": total_raw,
@@ -1336,6 +2067,24 @@ Instructions:
     }
     print(json.dumps(summary, indent=2))
 finally:
+    try:
+        final_metrics = build_run_metrics(
+            run_id,
+            spec_path,
+            target_project,
+            time.monotonic() - run_start_mono,
+            phase_durations,
+            fix_round,
+            fix_round == 0 and all_approved,
+            final_run_status,
+            models_config,
+            run_dir,
+            workspace_root,
+            CONVERSATION_ID or "",
+        )
+        write_run_metrics(final_metrics, metrics_file)
+    except Exception:
+        pass
     if tracker is not None:
         try:
             tracker.write_md(final_run_status)
