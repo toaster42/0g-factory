@@ -8,6 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+MODEL_TIER_CHOICES = ("flash_lite", "flash", "pro", "inherit", "unknown")
+
+
 def main():
     p = argparse.ArgumentParser(description="Append a structured Kaizen lesson JSON file.")
     p.add_argument("--agent-role", "-AgentRole", required=True)
@@ -23,10 +26,17 @@ def main():
     p.add_argument("--evidence-ref", "-EvidenceRef", default="")
     p.add_argument("--project", "-Project", default="")
     p.add_argument("--run-id", "-RunId", default="")
+    p.add_argument("--model-tier", "-ModelTier", default="")
+    p.add_argument("--trace-ref", "-TraceRef", default="")
     p.add_argument("--slug", "-Slug", default="")
     p.add_argument("--workspace-root", "-WorkspaceRoot", default="")
     p.add_argument("--global-ledger", "-GlobalLedger", action="store_true")
     args = p.parse_args()
+
+    model_tier = args.model_tier.strip()
+    if model_tier and model_tier not in MODEL_TIER_CHOICES:
+        p.error(f"invalid --model-tier '{model_tier}': must be one of {', '.join(MODEL_TIER_CHOICES)}")
+    trace_ref = args.trace_ref.strip()
 
     ws = Path(args.workspace_root).resolve() if args.workspace_root and Path(args.workspace_root).exists() else Path.cwd().resolve()
     project = args.project.strip()
@@ -71,6 +81,10 @@ def main():
         lesson_obj["project"] = project
     if args.run_id.strip():
         lesson_obj["run_id"] = args.run_id.strip()
+    if model_tier:
+        lesson_obj["model_tier"] = model_tier
+    if trace_ref:
+        lesson_obj["trace_ref"] = trace_ref
 
     has_workspace_factory = (ws / "factory").exists()
     if args.global_ledger or (args.scope == "process" and not has_workspace_factory):

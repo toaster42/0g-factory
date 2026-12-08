@@ -1,0 +1,71 @@
+{
+  "runId": "RUN-20261208-002",
+  "specPath": "factory/specs/SPEC-006-regularized-kaizen-and-eval-harness.md",
+  "verifiedAtUtc": "2026-12-08T04:42:00Z",
+  "commands": [
+    {
+      "name": "full_verification_suite",
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "name": "workflow_tests",
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "name": "cross_platform_tests",
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "name": "validate_skills",
+      "command": "python -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py",
+      "exitCode": 0
+    },
+    {
+      "name": "check_rules_budget",
+      "command": "python -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root \".\"",
+      "exitCode": 0
+    },
+    {
+      "name": "audit_skill_package",
+      "command": "python -B .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path \".agents/plugins/software-factory\"",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified byte-for-byte lesson.schema.json parity with model_tier/trace_ref and ship_feature.py harvest_lessons() tagging; tests/test_cross_platform.py verified append_lesson.py --model-tier/--trace-ref and post_tool_audit.py modelTier recording."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified byte-for-byte trigger-suite.json v2.0 parity with 196 balanced queries across train/val/test splits for all 7 skills and 0 duplicate IDs or query strings."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified eval_skills.py split='test', full-catalog regression floor, deterministic per-arm git worktree external verifier (ignoring lying self-reported passed=True, catching git mv trigger-suite.json tampering, preserving protected-branch), Pareto classifier, and multi-tier asymmetric transfer detection."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "tests/test_cross_platform.py verified check_proposal_regularization.py passes compliant proposals and fails >3 edits, scope: process leakage (projects/GlidePad, projects\\win-app, C:/Users/..., plugin-relative skills/ in mixed proposals), and missing Pareto Cost Justification / Candidates to Prune / Simplify sections."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified kaizen_retro.py parses rejected/rolled_back Negative Memory, resolves factory/runs/<id>/traces/* and metrics.json, surfaces zero-load pruning candidates, and enforces regularization_status in PROPOSAL_SCHEMA."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "tests/run_all_tests.ps1 exited 0; validate_skills.py PASS (7 skills, 0 warnings, 0 violations); check_rules_budget.py PASS (15.35%, 0 violations); audit_skill_package.py PASS (58 files, 0 blocking); plugin.json bumped to 0.7.0."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}

@@ -1,0 +1,16 @@
+{
+  "runId": "RUN-20261208-002",
+  "specPath": "factory/specs/SPEC-006-regularized-kaizen-and-eval-harness.md",
+  "specSha256": "88294d4565ba52f95e8e4ac976ec77d8bcf0ca883b4978528ccca67eb3ed384d",
+  "targetProject": ".",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-08T04:12:39Z",
+  "acceptanceCriteria": [
+    "AC-1",
+    "AC-2",
+    "AC-3",
+    "AC-4",
+    "AC-5",
+    "AC-6"
+  ]
+}

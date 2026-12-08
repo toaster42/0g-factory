@@ -33,10 +33,60 @@ param(
     [string]$EvidenceRef = "",
     [string]$Project = "",
     [string]$RunId = "",
+    [ValidateSet("", "flash_lite", "flash", "pro", "inherit", "unknown")]
+    [string]$ModelTier = "",
+    [string]$TraceRef = "",
     [string]$Slug = "",
     [string]$WorkspaceRoot = "",
     [switch]$GlobalLedger
 )
+
+$pyScript = Join-Path $PSScriptRoot "append_lesson.py"
+if (Test-Path -LiteralPath $pyScript) {
+    $workingPy = $null
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    foreach ($pyCandidate in @("python3", "python")) {
+        $pyCmd = Get-Command $pyCandidate -ErrorAction SilentlyContinue
+        if ($pyCmd) {
+            try {
+                & $pyCmd.Source -B -c "import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)" *> $null
+                if ($LASTEXITCODE -eq 0) {
+                    $workingPy = $pyCmd.Source
+                    break
+                }
+            } catch {
+                $workingPy = $null
+            }
+        }
+    }
+    $ErrorActionPreference = $prevEap
+    if ($workingPy) {
+        $pyArgs = @(
+            "-B", $pyScript,
+            "--agent-role", $AgentRole,
+            "--scope", $Scope,
+            "--category", $Category,
+            "--severity", $Severity,
+            "--symptom", $Symptom,
+            "--root-cause", $RootCause,
+            "--recommendation", $Recommendation,
+            "--tags", $Tags
+        )
+        if (-not [string]::IsNullOrWhiteSpace($Outcome)) { $pyArgs += @("--outcome", $Outcome) }
+        if (-not [string]::IsNullOrWhiteSpace($VerifiedPattern)) { $pyArgs += @("--verified-pattern", $VerifiedPattern) }
+        if (-not [string]::IsNullOrWhiteSpace($EvidenceRef)) { $pyArgs += @("--evidence-ref", $EvidenceRef) }
+        if (-not [string]::IsNullOrWhiteSpace($Project)) { $pyArgs += @("--project", $Project) }
+        if (-not [string]::IsNullOrWhiteSpace($RunId)) { $pyArgs += @("--run-id", $RunId) }
+        if (-not [string]::IsNullOrWhiteSpace($ModelTier)) { $pyArgs += @("--model-tier", $ModelTier) }
+        if (-not [string]::IsNullOrWhiteSpace($TraceRef)) { $pyArgs += @("--trace-ref", $TraceRef) }
+        if (-not [string]::IsNullOrWhiteSpace($Slug)) { $pyArgs += @("--slug", $Slug) }
+        if (-not [string]::IsNullOrWhiteSpace($WorkspaceRoot)) { $pyArgs += @("--workspace-root", $WorkspaceRoot) }
+        if ($GlobalLedger) { $pyArgs += "--global-ledger" }
+        & $workingPy @pyArgs
+        exit $LASTEXITCODE
+    }
+}
 
 $ErrorActionPreference = "Stop"
 
@@ -87,6 +137,8 @@ if (-not [string]::IsNullOrWhiteSpace($VerifiedPattern)) { $lessonObj.verified_p
 if (-not [string]::IsNullOrWhiteSpace($EvidenceRef)) { $lessonObj.evidence_ref = $EvidenceRef.Trim() }
 if (-not [string]::IsNullOrWhiteSpace($Project)) { $lessonObj.project = $Project.Trim() }
 if (-not [string]::IsNullOrWhiteSpace($RunId)) { $lessonObj.run_id = $RunId.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($ModelTier)) { $lessonObj.model_tier = $ModelTier.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($TraceRef)) { $lessonObj.trace_ref = $TraceRef.Trim() }
 
 $hasWorkspaceFactory = Test-Path -LiteralPath (Join-Path $WorkspaceRoot "factory")
 if ($GlobalLedger -or ($Scope -eq "process" -and (-not $hasWorkspaceFactory))) {

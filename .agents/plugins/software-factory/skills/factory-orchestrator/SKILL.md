@@ -63,6 +63,8 @@ Run the **parent orchestrator session** on your strongest available reasoning mo
 
 When delegating directly with `invoke_subagent`, apply the same tier guidance (`Model: "pro"` for architecture/security review, `Model: "flash"` for bounded edits/QA, `Model: "flash_lite"` for lightweight formatting/lookups).
 
+> **Model-Tier Transfer & Lean Escalation**: When recurring `flash` failures stem from model-tier capability limits rather than harness defects (indicated by `model_tier` in lessons/traces), prefer targeted `pro` escalation or lean 2-candidate sampling on high-risk tasks before complicating shared skills.
+
 ## 4. Execute & Monitor
 
 - Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."` for single-repo workspaces, `run_id`, plus any model tier overrides).
