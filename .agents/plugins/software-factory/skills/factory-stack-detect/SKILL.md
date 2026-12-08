@@ -14,12 +14,20 @@ Detect the exact toolchain and verification commands for a target directory with
 
 ## Steps
 
-1. Run the stack detector script ([scripts/detect_stack.ps1](./scripts/detect_stack.ps1)) against `<target_project>` (`"."` for a standalone repo, or `"projects/<name>"`):
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "."
+1. Run the stack detector script ([scripts/detect_stack.py](./scripts/detect_stack.py) or [scripts/detect_stack.ps1](./scripts/detect_stack.ps1), which delegates to `detect_stack.py` when Python 3 is available) against `<target_project>` (`"."` for a standalone repo, or `"projects/<name>"`):
+   ```bash
+   python -B "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.py" --target-path "." --include-env
    ```
-2. Inspect the JSON output (`detected`, `languages`, `packageManager`, `commands`, `detectedManifests`, `ciHints`).
-   - `detect_stack.ps1` automatically recognizes Android/Kotlin Gradle modules (`:app:assembleDebug` / `:app:testDebugUnitTest`), standalone root `*.py` scripts (using read-only `ast.parse` + `unittest`), `Makefile`/`justfile` targets, and `.github/workflows/*.yml` CI commands (`ciHints`).
+   Or on Windows PowerShell:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "." -IncludeEnv
+   ```
+   You can also capture the standalone `[Environment Snapshot]` directly with [scripts/snapshot_env.py](./scripts/snapshot_env.py):
+   ```bash
+   python -B "<plugin-root>/skills/factory-stack-detect/scripts/snapshot_env.py" --target-path "." --json
+   ```
+2. Inspect the JSON output (`detected`, `languages`, `packageManager`, `commands`, `detectedManifests`, `ciHints`, and optional `environmentSnapshot` with OS/shell/Python versions, resolved toolchains, `PATH` command availability, boolean SDK/CI env flags, git status, and a bounded depth-2 directory tree).
+   - `detect_stack.py` automatically recognizes Android/Kotlin Gradle modules (`:app:assembleDebug` / `:app:testDebugUnitTest`), standalone root `*.py` scripts (using read-only `ast.parse` + `unittest`), `Makefile`/`justfile` targets, and `.github/workflows/*.yml` CI commands (`ciHints`).
 3. If `detected` is `false` (greenfield project), record the planned stack profile in the Technical Spec before Wave 1 scaffolding.
 4. **Honor explicit user/spec overrides**: If the user, Gate-1 spec, or repo CI workflow specifies explicit build, lint, or test commands (or disables an offline-broken task), prefer those explicit commands over heuristic defaults from `detect_stack.ps1`.
 5. Pass the resulting `stack_profile` into `task-graph.json` so `factory_builder`, `factory_reviewer`, and `factory_qa` use identical commands.

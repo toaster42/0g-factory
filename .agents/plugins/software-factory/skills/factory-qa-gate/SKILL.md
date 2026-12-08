@@ -22,7 +22,7 @@ Ensure every change leaving the production floor has real, executed verification
    - **Read-only Python syntax checks**: Use `ast.parse(...)` or `compile(source, path, 'exec')` rather than `py_compile.compile` (which writes untracked `__pycache__/*.pyc` even under `python -B`, while `cfile=os.devnull` raises `FileExistsError` on Windows `nul`).
 3. **Verify `AC-1..N` traceability**: Map every numbered acceptance criterion in the spec to an executed automated test or deterministic check. Flag any untested `AC-N` as a blocking defect.
 4. **Fresh-Eye Visual QA (UI / rendered outputs only)**: When the spec modifies user-facing UI or visual documents (`visual_qa=true`), follow [references/visual-qa-checklist.md](./references/visual-qa-checklist.md) and inspect rendered screenshots/previews in a fresh read-only subagent context.
-5. **Write the verification receipt**: When all checks exit `0` and all `AC-N` pass, write `factory/runs/<run-id>/verification-passed.json`:
+5. **Write the verification receipt**: When all checks exit `0` and all `AC-N` pass, write `factory/runs/<run-id>/verification-passed.json` (deterministically schema-validated by `stop_quality_gate.py` and `ship_feature.py`: every `commands[].exitCode == 0`, every `acceptanceCriteria[].status == "pass"`, and 100% of spec `AC-1..N` present):
    ```json
    {
      "runId": "RUN-YYYYMMDD-NNN",
@@ -41,6 +41,11 @@ Ensure every change leaving the production floor has real, executed verification
    ```
 6. **Handle failures**: Never fabricate passing output. Emit actionable `blocking_defects` with file/line/repro command and trigger a remediation round.
 
+## Hang, Timeout & Non-Interactive Execution Policy
+
+- **Non-interactive CLI flags**: Always pass non-interactive / CI flags on build, lint, and test commands (`CI=true`, `--no-daemon`, `--non-interactive`, `-NonInteractive`, `--yes` where applicable) so runs never hang on confirmation prompts or lingering background daemons.
+- **Explicit timeout bounds**: Bound long-running commands with explicit timeouts; if a command hangs or times out, classify it explicitly as a timeout defect/trace event rather than blindly retrying the exact same invocation.
+
 ## Red Flags (Anti-Rationalization)
 
 | Excuse | Required Action |
@@ -52,4 +57,4 @@ Ensure every change leaving the production floor has real, executed verification
 
 ## Validation
 
-Confirm `verification-passed.json` is valid JSON and its timestamp is newer than `factory/runs/<run-id>/.last_edit_utc` so `stop_quality_gate.ps1` passes cleanly.
+Confirm `verification-passed.json` is valid JSON, passes deterministic schema/exit-code/AC-coverage validation in `stop_quality_gate.py` (and `ship_feature.py`), and has a timestamp newer than `factory/runs/<run-id>/.last_edit_utc` so `stop_quality_gate.py` / `stop_quality_gate.ps1` passes cleanly.

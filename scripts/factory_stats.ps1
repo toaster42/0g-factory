@@ -13,6 +13,33 @@ param(
     [switch]$Json
 )
 
+$pyScript = Join-Path $PSScriptRoot "factory_stats.py"
+if (Test-Path -LiteralPath $pyScript) {
+    $pyCmd = $null
+    foreach ($candidate in @("python3", "python")) {
+        $cmd = Get-Command $candidate -ErrorAction SilentlyContinue
+        if ($cmd) {
+            try {
+                & $cmd.Source --version *> $null
+                if ($LASTEXITCODE -eq 0) {
+                    $pyCmd = $cmd.Source
+                    break
+                }
+            } catch {}
+        }
+    }
+    if ($pyCmd) {
+        $pyArgs = New-Object System.Collections.Generic.List[string]
+        $pyArgs.Add($pyScript)
+        if ($WorkspaceRoot) { $pyArgs.Add("-WorkspaceRoot"); $pyArgs.Add($WorkspaceRoot) }
+        if ($PluginDataDir) { $pyArgs.Add("-PluginDataDir"); $pyArgs.Add($PluginDataDir) }
+        if ($SkillsRoot)    { $pyArgs.Add("-SkillsRoot");    $pyArgs.Add($SkillsRoot) }
+        if ($Json)          { $pyArgs.Add("-Json") }
+        & $pyCmd @pyArgs
+        exit $LASTEXITCODE
+    }
+}
+
 $ErrorActionPreference = "Stop"
 
 if (-not $WorkspaceRoot) {

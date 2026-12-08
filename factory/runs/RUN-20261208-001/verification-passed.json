@@ -1,0 +1,76 @@
+{
+  "runId": "RUN-20261208-001",
+  "specPath": "factory/specs/SPEC-005-runtime-harness-traces-and-guards.md",
+  "verifiedAtUtc": "2026-12-08T03:42:00Z",
+  "commands": [
+    {
+      "name": "full_verification_suite",
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "name": "workflow_tests",
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "name": "cross_platform_tests",
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "name": "validate_skills",
+      "command": "python -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py",
+      "exitCode": 0
+    },
+    {
+      "name": "check_rules_budget",
+      "command": "python -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root \".\"",
+      "exitCode": 0
+    },
+    {
+      "name": "audit_skill_package",
+      "command": "python -B .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path \".agents/plugins/software-factory\"",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "tests/test_cross_platform.py verified post_tool_audit.py writes secret-redacted, <=16,384-byte JSONL events to factory/runs/<run-id>/traces/events.jsonl with timedOut detection (including token=, DB_PASSWORD=, GITHUB_TOKEN=, OPENAI_API_KEY=, AWS_SECRET_ACCESS_KEY=, nested args, and 20KB conversationId cap) and factory/runs/*/traces/ in .gitignore & scripts/install.ps1."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "tests/test_cross_platform.py and tests/test_plugin_and_hooks.ps1 verified snapshot_env.py --json, detect_stack.py --include-env, and detect_stack.ps1 -IncludeEnv; tests/test_workflows.py verified env-snapshot.json persistence and [Environment Snapshot] injection into Phase 1-3 prompts."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "tests/test_cross_platform.py verified stop_quality_gate.py rejects non-zero exitCode, bool False exitCode, forged specPath, non-pass AC, and missing AC-N while accepting valid UTF-8-BOM receipts; tests/test_workflows.py verified ship_feature.py AC pre-flight repair pass and VR-01 receipt contract enforcement."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified ship_feature.py inherit-mode owned_paths guard catches out-of-bounds file writes (rogue.py), excludes cache directories (.pytest_cache, .ruff_cache), and normalizes leading ./ paths."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified audit_test_tampering hard-blocks deleted test files, newly added skip annotations, and git mv test->non-test renames (real temp Git repo) while passing modified assertion diffs to factory_reviewer and allowing spec-authorized removals."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py verified metrics.json emission; tests/test_cross_platform.py & tests/test_plugin_and_hooks.ps1 verified factory_stats.py/.ps1 efficiency aggregation; factory-qa-gate/SKILL.md, factory_builder.md, factory_reviewer.md, routing-matrix.md, and release-packet.template.md updated."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "tests/run_all_tests.ps1 exited 0; validate_skills.py PASS (7 skills, 0 warnings, 0 violations); check_rules_budget.py PASS (15.35%, 0 violations); audit_skill_package.py PASS (57 files, 0 blocking); plugin.json bumped to 0.6.0."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}

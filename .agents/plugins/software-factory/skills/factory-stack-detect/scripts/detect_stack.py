@@ -21,13 +21,9 @@ def add_command(commands, key, cmd):
         commands[key] = f"{commands[key]} && {cmd}"
 
 
-def main():
-    p = argparse.ArgumentParser(description="Detect languages, package managers, and verification commands.")
-    p.add_argument("--target-path", "-TargetPath", required=True)
-    args = p.parse_args()
-
+def detect_stack(target_path):
     result = {
-        "targetPath": args.target_path,
+        "targetPath": str(target_path),
         "detected": False,
         "languages": [],
         "packageManager": "",
@@ -42,10 +38,9 @@ def main():
         "ciHints": [],
     }
 
-    target = Path(args.target_path)
+    target = Path(target_path)
     if not target.exists():
-        print(json.dumps(result, indent=2))
-        return
+        return result
 
     langs = result["languages"]
     manifests = result["detectedManifests"]
@@ -395,6 +390,28 @@ def main():
                 rel_wf = f".github/workflows/{wf.name}"
                 add_unique(manifests, rel_wf)
                 result["ciHints"].append({"workflow": rel_wf, "runs": runs[:12]})
+
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser(description="Detect languages, package managers, and verification commands.")
+    p.add_argument("--target-path", "-TargetPath", required=True)
+    p.add_argument("--include-env", "-IncludeEnv", action="store_true")
+    args = p.parse_args()
+
+    result = detect_stack(args.target_path)
+    if args.include_env:
+        sys.dont_write_bytecode = True
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from snapshot_env import capture_env_snapshot
+
+        result["environmentSnapshot"] = capture_env_snapshot(
+            args.target_path,
+            stack_commands=result["commands"],
+        )
 
     print(json.dumps(result, indent=2))
 

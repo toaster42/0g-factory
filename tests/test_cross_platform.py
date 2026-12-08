@@ -91,6 +91,144 @@ def test_python_hooks(tmp_dir):
     s3 = json.loads(run_py(stop, stdin_text=json.dumps({"cwd": str(hook_ws), "conversationId": conv, "continuationActive": False, "terminationReason": "NO_TOOL_CALL"})).stdout)
     assert s3["decision"] == "continue"
 
+    # 2b. SPEC-005 AC-1: Redacted 16KB-capped raw traces & timeout detection
+    active_ws = tmp_dir / "trace-ws"
+    active_run_dir = active_ws / "factory" / "runs" / "RUN-TRACE-1"
+    active_run_dir.mkdir(parents=True)
+    (active_ws / "factory" / "lessons" / "raw").mkdir(parents=True)
+    (active_ws / "factory" / "specs").mkdir(parents=True)
+    (active_ws / "factory" / "runs" / ".active_run").write_text(
+        json.dumps({"runId": "RUN-TRACE-1", "targetProject": ".", "status": "implementing", "ownerConversationId": "trace-conv"}),
+        encoding="utf-8",
+    )
+    secret_blob = (
+        "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.supersecret123456\n"
+        "OPENAI_API_KEY=custom_openai_secret_987654\n"
+        "DB_PASSWORD=MyDbPassword99\n"
+        "GITHUB_TOKEN=ghs_abcdef1234567890abcd\n"
+        "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n"
+        "token=my_raw_token_12345 --token=my_cli_token_67890\n"
+        "OPENAI=sk-proj1234567890abcdef1234567890\n"
+        "password=MyUltraSecretPass99\n"
+        "Command timed out after 30s\n"
+        + ("X" * 32768)
+    )
+    run_py(
+        post,
+        stdin_text=json.dumps({
+            "cwd": str(active_ws),
+            "conversationId": "trace-conv",
+            "stepIdx": 7,
+            "toolCall": {
+                "name": "run_command",
+                "args": {
+                    "CommandLine": "curl -H 'Authorization: Bearer secret_token_abc123' https://example.test",
+                    "nested": {"auth": {"token": "nested_secret_val_999"}},
+                },
+            },
+            "exitCode": 124,
+            "error": secret_blob,
+        }),
+    )
+    trace_file = active_run_dir / "traces" / "events.jsonl"
+    assert trace_file.is_file(), "Expected traces/events.jsonl for active run"
+    trace_lines = [ln for ln in trace_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(trace_lines) == 1
+    assert len(trace_lines[0].encode("utf-8")) <= 16384, f"Trace line exceeded 16KB: {len(trace_lines[0].encode('utf-8'))}"
+    ev = json.loads(trace_lines[0])
+    assert ev["timedOut"] is True and ev["hasError"] is True and ev["exitCode"] == 124
+    raw_trace_text = trace_file.read_text(encoding="utf-8")
+    for leaked in (
+        "supersecret123456",
+        "custom_openai_secret_987654",
+        "MyDbPassword99",
+        "ghs_abcdef1234567890abcd",
+        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        "my_raw_token_12345",
+        "my_cli_token_67890",
+        "sk-proj1234567890abcdef1234567890",
+        "MyUltraSecretPass99",
+        "secret_token_abc123",
+        "nested_secret_val_999",
+    ):
+        assert leaked not in raw_trace_text, f"Secret leaked into trace: {leaked}"
+    # Oversized metadata conversationId must still respect <= 16,384 byte cap
+    run_py(
+        post,
+        stdin_text=json.dumps({
+            "cwd": str(active_ws),
+            "conversationId": "C" * 20000,
+            "stepIdx": 8,
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "echo hi"}},
+        }),
+    )
+    trace_lines_2 = [ln for ln in trace_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(trace_lines_2[-1].encode("utf-8")) <= 16384, "Oversized conversationId exceeded 16KB trace cap"
+    gitignore_text = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert "factory/runs/*/traces/" in gitignore_text
+
+    # 2c. SPEC-005 AC-3: Strict verification-passed.json schema/AC/exitCode validation in stop_quality_gate.py
+    spec_f = active_ws / "factory" / "specs" / "SPEC-T.md"
+    spec_f.write_text("# SPEC-T\n- **AC-1**: first\n- **AC-2**: second\n", encoding="utf-8")
+    (active_run_dir / "gate1-approved.json").write_text(
+        json.dumps({"runId": "RUN-TRACE-1", "specPath": "factory/specs/SPEC-T.md", "acceptanceCriteria": ["AC-1", "AC-2"]}),
+        encoding="utf-8",
+    )
+    (active_run_dir / ".last_edit_utc").write_text("2020-01-01T00:00:00Z", encoding="utf-8")
+    receipt_f = active_run_dir / "verification-passed.json"
+    stop_req = json.dumps({"cwd": str(active_ws), "conversationId": "trace-conv", "continuationActive": False, "terminationReason": "NO_TOOL_CALL"})
+
+    # Non-zero exitCode -> continue
+    receipt_f.write_text(json.dumps({
+        "runId": "RUN-TRACE-1", "specPath": "factory/specs/SPEC-T.md", "verifiedAtUtc": "2026-12-08T00:00:00Z",
+        "commands": [{"name": "test", "command": "pytest", "exitCode": 1}],
+        "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}, {"id": "AC-2", "status": "pass"}],
+    }), encoding="utf-8")
+    assert json.loads(run_py(stop, stdin_text=stop_req).stdout)["decision"] == "continue"
+
+    # Boolean False exitCode -> continue (must be int 0, not bool)
+    receipt_f.write_text(json.dumps({
+        "runId": "RUN-TRACE-1", "specPath": "factory/specs/SPEC-T.md", "verifiedAtUtc": "2026-12-08T00:00:00Z",
+        "commands": [{"name": "test", "command": "pytest", "exitCode": False}],
+        "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}, {"id": "AC-2", "status": "pass"}],
+    }), encoding="utf-8")
+    assert json.loads(run_py(stop, stdin_text=stop_req).stdout)["decision"] == "continue"
+
+    # Forged specPath mismatch against gate1-approved.json -> continue
+    receipt_f.write_text(json.dumps({
+        "runId": "RUN-TRACE-1", "specPath": "README.md", "verifiedAtUtc": "2026-12-08T00:00:00Z",
+        "commands": [{"name": "test", "command": "pytest", "exitCode": 0}],
+        "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}, {"id": "AC-2", "status": "pass"}],
+    }), encoding="utf-8")
+    assert json.loads(run_py(stop, stdin_text=stop_req).stdout)["decision"] == "continue"
+
+    # Non-pass AC -> continue
+    receipt_f.write_text(json.dumps({
+        "runId": "RUN-TRACE-1", "specPath": "factory/specs/SPEC-T.md", "verifiedAtUtc": "2026-12-08T00:00:00Z",
+        "commands": [{"name": "test", "command": "pytest", "exitCode": 0}],
+        "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}, {"id": "AC-2", "status": "fail"}],
+    }), encoding="utf-8")
+    assert json.loads(run_py(stop, stdin_text=stop_req).stdout)["decision"] == "continue"
+
+    # Missing AC-2 -> continue
+    receipt_f.write_text(json.dumps({
+        "runId": "RUN-TRACE-1", "specPath": "factory/specs/SPEC-T.md", "verifiedAtUtc": "2026-12-08T00:00:00Z",
+        "commands": [{"name": "test", "command": "pytest", "exitCode": 0}],
+        "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}],
+    }), encoding="utf-8")
+    assert json.loads(run_py(stop, stdin_text=stop_req).stdout)["decision"] == "continue"
+
+    # Valid complete UTF-8-BOM receipt -> stop (clear tool-failures so Check 2 does not interfere)
+    tf_active = active_run_dir / "tool-failures.jsonl"
+    if tf_active.is_file():
+        tf_active.unlink()
+    receipt_f.write_text(json.dumps({
+        "runId": "RUN-TRACE-1", "specPath": "factory/specs/SPEC-T.md", "verifiedAtUtc": "2026-12-08T00:00:00Z",
+        "commands": [{"name": "test", "command": "pytest", "exitCode": 0}],
+        "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}, {"id": "AC-2", "status": "pass"}],
+    }), encoding="utf-8-sig")
+    assert json.loads(run_py(stop, stdin_text=stop_req).stdout)["decision"] == "stop"
+
     # 3. SessionStart version sync
     ss = HOOKS_DIR / "session_start.py"
     fake_global = tmp_dir / "global-plugin"
@@ -141,13 +279,31 @@ def test_python_skill_helpers_and_stats(tmp_dir):
     expected_sha = hashlib.sha256(spec_path.read_bytes()).hexdigest().lower()
     assert g1_json["specSha256"] == expected_sha
 
-    # detect_stack.py
+    # detect_stack.py + snapshot_env.py (SPEC-005 AC-2)
     det_script = PLUGIN_ROOT / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.py"
+    snap_script = PLUGIN_ROOT / "skills" / "factory-stack-detect" / "scripts" / "snapshot_env.py"
     go_dir = tmp_dir / "go-proj"
     go_dir.mkdir()
     (go_dir / "go.mod").write_text("module example.com/app\ngo 1.22\n", encoding="utf-8")
+    (go_dir / "node_modules").mkdir()
+    (go_dir / "node_modules" / "skip.js").write_text("x", encoding="utf-8")
     det = json.loads(run_py(det_script, ["--target-path", str(go_dir)]).stdout)
     assert det["detected"] and det["packageManager"] == "go" and det["commands"]["test"] == "go test ./..."
+    assert "environmentSnapshot" not in det
+
+    det_env_proc = run_py(det_script, ["--target-path", str(go_dir), "--include-env"])
+    assert det_env_proc.returncode == 0, det_env_proc.stderr
+    det_env = json.loads(det_env_proc.stdout)
+    snap = det_env.get("environmentSnapshot")
+    assert isinstance(snap, dict) and snap.get("pythonVersion") and isinstance(snap.get("runtimes"), dict)
+    assert isinstance(snap.get("commandAvailability"), dict) and "test" in snap["commandAvailability"]
+    assert all(isinstance(v, bool) for v in (snap.get("envFlags") or {}).values())
+    assert all("node_modules" not in entry for entry in (snap.get("directoryTree") or []))
+
+    snap_proc = run_py(snap_script, ["--target-path", str(REPO_ROOT), "--json"])
+    assert snap_proc.returncode == 0, snap_proc.stderr
+    repo_snap = json.loads(snap_proc.stdout)
+    assert repo_snap["git"]["isRepo"] is True and all(".git/" not in e and e != ".git/" for e in repo_snap["directoryTree"])
 
     # append_lesson.py
     les_script = PLUGIN_ROOT / "skills" / "record-lesson" / "scripts" / "append_lesson.py"
@@ -160,12 +316,34 @@ def test_python_skill_helpers_and_stats(tmp_dir):
     assert les.returncode == 0, les.stderr
     assert Path(json.loads(les.stdout)["path"]).is_file()
 
-    # factory_stats.py
+    # factory_stats.py (live workspace + synthetic efficiency metrics aggregation, SPEC-005 AC-6)
     stats = run_py(REPO_ROOT / "scripts" / "factory_stats.py", ["--workspace-root", str(REPO_ROOT), "--json"])
     assert stats.returncode == 0, stats.stderr
     st_json = json.loads(stats.stdout)
-    assert st_json["runs"]["total"] >= 1
-    print("[PASS] Python skill helpers (6/6) & scripts/factory_stats.py OK")
+    assert st_json["runs"]["total"] >= 1 and "efficiency" in st_json
+
+    eff_ws = tmp_dir / "eff-ws"
+    (eff_ws / "factory" / "runs" / "RUN-E1").mkdir(parents=True)
+    (eff_ws / "factory" / "runs" / "RUN-E2" / "traces").mkdir(parents=True)
+    (eff_ws / "factory" / "runs" / "RUN-E1" / "metrics.json").write_text(json.dumps({
+        "runId": "RUN-E1",
+        "totalDurationSec": 12.5,
+        "phaseDurationsSec": {"phase1_architect": 2.5, "phase2_waves": 10.0},
+        "toolCalls": 20,
+        "toolFailures": 1,
+        "timeoutEvents": 1,
+        "remediationRounds": 0,
+        "firstPassApproved": True,
+    }), encoding="utf-8")
+    (eff_ws / "factory" / "runs" / "RUN-E2" / "traces" / "events.jsonl").write_text(
+        json.dumps({"tool": "run_command", "timedOut": True, "hasError": True}) + "\n",
+        encoding="utf-8",
+    )
+    eff_res = json.loads(run_py(REPO_ROOT / "scripts" / "factory_stats.py", ["--workspace-root", str(eff_ws), "--json"]).stdout)
+    eff = eff_res["efficiency"]
+    assert eff["runsWithMetrics"] == 1 and eff["avgDurationSec"] == 12.5 and eff["avgToolCalls"] == 20.0
+    assert eff["timeoutEvents"] == 2 and eff["firstPassApprovalRatePct"] == 100.0
+    print("[PASS] Python skill helpers (7/7), raw traces, stop-gate validator & scripts/factory_stats.py OK")
 
 
 def test_posix_installer_if_non_windows(tmp_dir):

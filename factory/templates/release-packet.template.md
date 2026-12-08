@@ -28,16 +28,30 @@ Concise changelog of user-visible and architectural changes.
 - **Reviewer Verdict**: `APPROVED` (Rounds: `<N>`, Blocking Defects Remaining: `0`)
 - **QA Verdict**: `APPROVED` (Rounds: `<N>`, Blocking Defects Remaining: `0`)
 
-## 5. Kaizen Lessons Captured
+## 5. Efficiency & Cost Telemetry
+
+- **Metrics File**: `factory/runs/<RUN-ID>/metrics.json`
+
+| Metric | Value |
+| :--- | :--- |
+| **Total Duration** | `<totalDurationSec>s` |
+| **Phase Durations** | `<phaseDurationsSec breakdown>` |
+| **Tool Calls / Failures** | `<toolCalls>` total / `<toolFailures>` failed |
+| **Timeout Events** | `<timeoutEvents>` |
+| **Remediation Rounds** | `<remediationRounds>` |
+| **First-Pass Approval** | `<firstPassApproved>` |
+| **Model Routing** | `<models summary>` |
+
+## 6. Kaizen Lessons Captured
 
 - **Raw Lessons File**: `factory/lessons/raw/<RUN-ID>.jsonl` (`<N>` lessons captured)
 - **Triggered Retro Proposal**: `<factory/proposals/retro-RUN-ID.md or None>`
 
-## 6. Rollback Plan
+## 7. Rollback Plan
 
 Exact command or revert strategy if an issue surfaces post-merge.
 
-## 7. Gate 2 Approval Checklist
+## 8. Gate 2 Approval Checklist
 
 - [ ] Diff & changelog reviewed
 - [ ] Acceptance criteria & verification receipts verified
