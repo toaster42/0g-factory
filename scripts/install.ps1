@@ -141,8 +141,7 @@ switch ($Mode) {
             "factory\lessons\promoted",
             "factory\lessons\archive",
             "factory\proposals",
-            "factory\knowledge",
-            "projects"
+            "factory\knowledge"
         )
         foreach ($sub in $factorySubdirs) {
             $fullSub = Join-Path $TargetRoot $sub
@@ -154,7 +153,7 @@ switch ($Mode) {
                 }
             }
         }
-        Write-Host "[OK] Verified factory/ backlog, Kaizen ledger, and projects/ directories" -ForegroundColor Green
+        Write-Host "[OK] Verified factory/ backlog and Kaizen ledger directories" -ForegroundColor Green
 
         # 3. Install templates & factory/README.md
         $srcTemplates = Join-Path $SourceRoot "factory\templates"

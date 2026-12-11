@@ -62,13 +62,13 @@ try {
 
     $convId = if ($payload.conversationId) { [string]$payload.conversationId } else { "unknown" }
 
-    # Determine whether this conversation owns the active run (or actually edited projects/)
+    # Determine whether this conversation owns the active run (or actually edited workspace product files)
     $isRunOwner = $false
     if ($activeRunId) {
         if (-not [string]::IsNullOrWhiteSpace($ownerConvId)) {
             $isRunOwner = ($convId -eq $ownerConvId)
         } else {
-            # Fallback when ownerConversationId wasn't recorded: check if this conversation edited projects/
+            # Fallback when ownerConversationId wasn't recorded: check if this conversation edited product files
             $auditFile = Join-Path $runsDir "audit.jsonl"
             if (Test-Path -LiteralPath $auditFile) {
                 $convEdited = Get-Content -LiteralPath $auditFile -ErrorAction SilentlyContinue | Where-Object {
