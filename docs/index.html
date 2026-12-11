@@ -133,7 +133,7 @@
           <div class="feature-item">
             <h3>Stack-Agnostic Detection</h3>
             <p>
-              <code>detect_stack.ps1</code> infers install, build, lint, typecheck, and test commands across Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Gradle, Maven, and PowerShell.
+              <code>detect_stack.py</code> (with <code>.ps1</code> parity) infers install, build, lint, typecheck, and test commands across Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Gradle, Maven, and PowerShell on Windows, macOS, and Linux.
             </p>
           </div>
 
@@ -152,16 +152,16 @@
           </div>
 
           <div class="feature-item">
-            <h3>Nested Git Repo Isolation</h3>
+            <h3>Anti-Test-Tampering Guards</h3>
             <p>
-              Target products in <code>projects/&lt;name&gt;/</code> keep their own <code>.git</code> history and remotes while specs and run receipts live cleanly in the factory ledger.
+              <code>ship_feature.py</code> hard-blocks deleted or newly skipped tests and routes modified assertions to adversarial review, backed by secret-redacted <code>events.jsonl</code> traces.
             </p>
           </div>
 
           <div class="feature-item">
             <h3>Rules-Budget Guardrails</h3>
             <p>
-              <code>validate_skills.ps1</code> and <code>check_rules_budget.ps1</code> keep skill frontmatter valid and <code>AGENTS.md</code> within context limits.
+              Cross-platform <code>validate_skills.py</code> and <code>check_rules_budget.py</code> (with <code>.ps1</code> parity) keep skill frontmatter valid and <code>AGENTS.md</code> within context limits.
             </p>
           </div>
         </div>
@@ -173,7 +173,8 @@
         <div class="section-kicker">Quick Start</div>
         <h2>Install in your workspace or IDE</h2>
         <p class="section-sub">
-          Choose your runtime below to link the 0G FACTORY skills, agents, and lifecycle hooks.
+          Works in-place on any existing repository—no directory restructuring required.
+          <strong>Prerequisites:</strong> Python 3.8+ (stdlib only, zero <code>pip</code> dependencies), Git, PowerShell 5.1+ (Windows) or Bash (macOS/Linux), and optional GitHub CLI (<code>gh</code>) for Gate 2 PRs.
         </p>
 
         <div class="tabs" role="tablist" aria-label="Runtime installation options">
@@ -188,30 +189,36 @@
         <div id="panel-antigravity" class="tab-panel" role="tabpanel" aria-labelledby="tab-antigravity">
           <div class="code-card">
             <div class="code-header">
-              <span>PowerShell / Bash — Install Globally or Link</span>
+              <span>Step 0–2 · PowerShell / Bash — Clone, Install Globally, and Run</span>
               <button class="copy-btn" type="button" data-copy="ag-install">Copy</button>
             </div>
-            <pre><code id="ag-install"># Windows (PowerShell) — copy plugin globally into ~/.gemini/config/plugins/
-.\scripts\install-plugin.ps1
+            <pre><code id="ag-install"># 0. Clone 0G FACTORY
+git clone https://github.com/toaster42/0g-factory.git &amp;&amp; cd 0g-factory
 
-# Or link directly to this repo so git pulls update globally
+# 1. Install globally into ~/.gemini/config/plugins/ (Windows PowerShell)
 .\scripts\install-plugin.ps1 -Mode Link
 
-# macOS / Linux
-./scripts/install-plugin.sh --mode link</code></pre>
+#    Or on macOS / Linux (Bash):
+./scripts/install-plugin.sh --mode link
+
+# 2. Open any target repo in Antigravity and invoke Gate 1 in chat:
+# "Use factory-intake to draft SPEC-001 for &lt;your feature or idea&gt;."</code></pre>
           </div>
         </div>
 
         <div id="panel-android" class="tab-panel" role="tabpanel" aria-labelledby="tab-android" hidden>
           <div class="code-card">
             <div class="code-header">
-              <span>PowerShell — Link Skills for Android Studio</span>
+              <span>Step 0–2 · PowerShell — Clone, Link Skills, and Run in Android Studio</span>
               <button class="copy-btn" type="button" data-copy="as-install">Copy</button>
             </div>
-            <pre><code id="as-install"># Link all 7 0G FACTORY skills into ~/.agents/skills/
+            <pre><code id="as-install"># 0. Clone 0G FACTORY
+git clone https://github.com/toaster42/0g-factory.git &amp;&amp; cd 0g-factory
+
+# 1. Link all 7 0G FACTORY skills into ~/.agents/skills/
 .\scripts\install-android-studio.ps1
 
-# Then invoke in Android Studio Agent Mode chat:
+# 2. Open your Android project in Android Studio Agent Mode and invoke:
 # @factory-intake  |  @factory-orchestrator  |  @factory-qa-gate  |  @factory-release</code></pre>
           </div>
         </div>
@@ -240,7 +247,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span><strong>0G FACTORY</strong> — Build, Weightlessly.</span>
-      <span>Human-gated multi-agent software production.</span>
+      <span>Built by <a href="https://github.com/toaster42" target="_blank" rel="noopener noreferrer">Michael Troester</a> · Human-gated multi-agent software production.</span>
     </div>
   </footer>
 
