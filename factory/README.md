@@ -32,13 +32,13 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
 ## Quick-Start Prompts
 
 - **Start a new product or feature (Gate 1 Intake)**:
-  > "Use `factory-intake` to draft a PRD and tech spec for `<your idea>` targeting `projects/<name>`."
+  > "Use `factory-intake` to draft a PRD and tech spec for `<your idea>`."
 - **Run the autonomous build, test, review & fix loop**:
-  > "Run `factory-orchestrator` for `factory/specs/SPEC-001-<slug>.md` targeting `projects/<name>`."
+  > "Run `factory-orchestrator` for `factory/specs/SPEC-001-<slug>.md`."
 - **Triage & fix a bug**:
-  > "Use `factory-orchestrator` to run `bug_triage_and_fix.py` for `<bug description>` in `projects/<name>`."
+  > "Use `factory-orchestrator` to run `bug_triage_and_fix.py` for `<bug description>`."
 - **Audit an existing codebase**:
-  > "Run `quality_audit.py` across `projects/<name>`."
+  > "Run `quality_audit.py` across the current workspace."
 - **Record a worker/session lesson**:
   > "Use `record-lesson` to capture what caused `<issue>` and how to prevent it."
 - **Run the Kaizen retrospective & draft a Promotion Proposal**:

@@ -21,7 +21,7 @@ Capture high-signal lessons into `factory/lessons/raw/` as individual timestampe
 
 ## Scope Classification (Critical)
 
-- `"project"`: Applies only to a specific codebase under `projects/<name>` (pass `-Project "projects/<name>"`).
+- `"project"`: Applies only to the current target codebase (pass `-Project "."`).
 - `"process"`: Applies to the Software Factory itself (skills, hooks, agents, rules, workflows, or cross-project Windows/tooling patterns).
 
 ## Steps

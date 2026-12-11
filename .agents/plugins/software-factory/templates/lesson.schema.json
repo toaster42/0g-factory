@@ -25,7 +25,7 @@
     "scope": {
       "type": "string",
       "enum": ["project", "process"],
-      "description": "project = specific target repo under projects/; process = factory-wide plugin/workflow"
+      "description": "project = specific target repo; process = factory-wide plugin/workflow"
     },
     "category": {
       "type": "string",

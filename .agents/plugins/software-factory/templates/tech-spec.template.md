@@ -1,7 +1,7 @@
 # Technical Spec: SPEC-NNN — <Title>
 
 - **Linked PRD**: `factory/specs/SPEC-NNN-<slug>.md`
-- **Target Project**: `projects/<project-name>`
+- **Target Project**: `.`
 - **Stack Profile**: `<summary from detect_stack.ps1 or greenfield stack selection>`
 
 ## 1. Architecture Overview
@@ -16,7 +16,7 @@ flowchart LR
 Define APIs, CLI flags, file formats, database schemas, or module boundaries upfront so parallel builders can work independently without drift.
 
 ### Project `AGENTS.md` Compressed Index (Optional)
-If this repo uses post-cutoff or fast-moving framework APIs, note concise pipe-delimited invariants (`API|Signature|Gotcha`) to place in `projects/<project-name>/AGENTS.md` (`<4 KB`).
+If this repo uses post-cutoff or fast-moving framework APIs, note concise pipe-delimited invariants (`API|Signature|Gotcha`) to place in the target repo's `AGENTS.md` (`<4 KB`).
 
 ## 3. File Ownership Partitioning (Disjoint Parallel Waves)
 

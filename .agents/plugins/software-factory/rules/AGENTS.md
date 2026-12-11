@@ -1,6 +1,6 @@
 # Software Factory Plugin Rules
 
-These invariants are always active when the `software-factory` plugin is enabled (workspace or global). Detailed procedures live in progressively disclosed skills — load the relevant skill rather than guessing. `<plugin-root>` resolves to `.agents/plugins/software-factory` when bundled in the workspace or `~/.gemini/config/plugins/software-factory` (or the directory two levels above any loaded factory `SKILL.md`) when installed globally. `<target_project>` is `"."` for standalone single-repo workspaces or `projects/<name>` in multi-project monorepos.
+These invariants are always active when the `software-factory` plugin is enabled (workspace or global). Detailed procedures live in progressively disclosed skills — load the relevant skill rather than guessing. `<plugin-root>` resolves to `.agents/plugins/software-factory` when bundled in the workspace or `~/.gemini/config/plugins/software-factory` (or the directory two levels above any loaded factory `SKILL.md`) when installed globally. `<target_project>` is always `"."` (the current workspace root).
 
 ## 1. Human Gate Enforcement
 
@@ -11,7 +11,6 @@ These invariants are always active when the `software-factory` plugin is enabled
 ## 2. Parallel Execution & Quality Invariants
 
 - **Disjoint Ownership**: Every task in a parallel build wave must have non-overlapping `owned_paths`. Builders must stay within their assigned `owned_paths`.
-- **Standalone Nested Git Repos (`projects/<name>/.git`)**: When a target subproject has its own `.git` directory (gitignored by the parent workspace, e.g. `projects/GlidePad/`), run `ship_feature.py` and `swarm` builders with `workspace: "inherit"` (root Git worktrees omit gitignored repos), never switch branches or commit inside parallel waves, and run all VCS diffs, feature-branch commits, pushes, and Gate 2 PRs inside `projects/<name>` against its own remote.
 - **Stack-Agnostic Verification**: Never hardcode language commands; detect them with `factory-stack-detect` (`detect_stack.ps1`) or read `stack_profile` from `task-graph.json`.
 - **Spec & User Override Precedence**: Explicit user or Gate-1 spec directives (file paths, directory layouts, frameworks, CLI commands) always take precedence over default skill templates, boilerplate scaffolds, or heuristic stack guesses.
 - **Evidence Before Completion**: An active implementation run is not complete until tests/lint/build pass and `factory/runs/<run-id>/verification-passed.json` is written after the final edit.
@@ -20,6 +19,6 @@ These invariants are always active when the `software-factory` plugin is enabled
 ## 3. Kaizen Lesson Capture Discipline
 
 - Capture only **high-signal** lessons (non-obvious failures, retry loops, OS/tooling quirks, spec ambiguities, security/architecture pitfalls) — skip typos and trivial syntax errors.
-- Always classify `scope` accurately: `"project"` (specific codebase under `projects/`) vs `"process"` (reusable factory workflow, skill, hook, or rule).
+- Always classify `scope` accurately: `"project"` (specific target repository) vs `"process"` (reusable factory workflow, skill, hook, or rule).
 - In `run_workflow`, emit lessons via the structured `lessons` field of `finish`. In `swarm` or interactive runs, use the `record-lesson` skill (`append_lesson.ps1`) so parallel workers never conflict.
 - Keep all `AGENTS.md` rule files compact (well below the 24 KB per-file cap and 20,000-token aggregate rules budget); prefer Skills for multi-step playbooks and Hooks for deterministic guards.

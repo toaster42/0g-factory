@@ -1,7 +1,7 @@
 ---
 name: factory-stack-detect
 description: >-
-  Use when inspecting a target repository under projects/ to detect languages,
+  Use when inspecting a target repository to detect languages,
   package managers, and normalized install/build/lint/typecheck/test commands
   before planning, building, or QA. Don't use for authoring PRDs (use
   factory-intake), running full QA verification (use factory-qa-gate), or
@@ -14,7 +14,7 @@ Detect the exact toolchain and verification commands for a target directory with
 
 ## Steps
 
-1. Run the stack detector script ([scripts/detect_stack.py](./scripts/detect_stack.py) or [scripts/detect_stack.ps1](./scripts/detect_stack.ps1), which delegates to `detect_stack.py` when Python 3 is available) against `<target_project>` (`"."` for a standalone repo, or `"projects/<name>"`):
+1. Run the stack detector script ([scripts/detect_stack.py](./scripts/detect_stack.py) or [scripts/detect_stack.ps1](./scripts/detect_stack.ps1), which delegates to `detect_stack.py` when Python 3 is available) against `<target_project>` (`"."`, the current workspace root):
    ```bash
    python -B "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.py" --target-path "." --include-env
    ```

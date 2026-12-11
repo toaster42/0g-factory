@@ -5,7 +5,7 @@ description: >-
   recurring or critical patterns, checking AGENTS.md and SKILL.md budgets, or
   drafting/applying a human-gated Promotion Proposal in factory/proposals/.
   Don't use for recording a single raw lesson (use record-lesson) or implementing
-  product features under projects/ (use factory-orchestrator).
+  product features in the target workspace (use factory-orchestrator).
 ---
 
 # Kaizen Retro Synthesizer (Mine → Propose → Promote)

@@ -1,7 +1,7 @@
 # Gate 2 Release Packet: <RUN-ID>
 
 - **Spec**: `factory/specs/SPEC-NNN-<slug>.md`
-- **Target Project**: `projects/<project-name>`
+- **Target Project**: `.`
 - **Branch / Commit Range**: `<branch>` (`<base>..<head>`)
 - **Prepared At**: `<YYYY-MM-DDTHH:MM:SSZ>`
 - **Overall Readiness**: `READY_FOR_GATE_2` | `ESCALATED`

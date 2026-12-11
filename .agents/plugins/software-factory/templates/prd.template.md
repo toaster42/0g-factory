@@ -1,7 +1,7 @@
 # SPEC-NNN: <Title>
 
 - **Status**: `draft` | `gate1_approved` | `in_progress` | `gate2_pending` | `shipped`
-- **Target Project**: `projects/<project-name>`
+- **Target Project**: `.`
 - **Owner / Requester**: `<name>`
 - **Created**: `<YYYY-MM-DD>`
 
