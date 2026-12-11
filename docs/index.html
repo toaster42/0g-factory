@@ -225,6 +225,54 @@ git clone https://github.com/toaster42/0g-factory.git &amp;&amp; cd 0g-factory
       </div>
     </section>
 
+    <section class="section" id="real-run">
+      <div class="container">
+        <div class="section-kicker">Dogfooding Proof</div>
+        <h2>See a real run from the repository</h2>
+        <p class="section-sub">
+          0G FACTORY builds and hardens itself through its own gates. Inspect the actual artifacts from <code>RUN-20261211-001</code> (<code>SPEC-006</code>, shipped in PR #20).
+        </p>
+
+        <div class="pipeline-grid">
+          <article class="card">
+            <span class="card-badge badge-human">Gate 1 · Spec</span>
+            <h3>SPEC-006</h3>
+            <p>
+              Defined 6 numbered acceptance criteria (<code>AC-1..AC-6</code>) and a 2-wave, 3-task plan to retire <code>projects/</code> monorepo assumptions.
+            </p>
+            <p><a href="https://github.com/toaster42/0g-factory/blob/main/factory/specs/SPEC-006-single-workspace-targeting.md" target="_blank" rel="noopener noreferrer">View SPEC-006 →</a></p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-human">Gate 2 · Release</span>
+            <h3>RUN-20261211-001</h3>
+            <p>
+              Executed 2 waves (3 parallel tasks), passed adversarial review and QA on the first pass (<code>0</code> remediation rounds), and recorded full <code>AC-1..6</code> traceability.
+            </p>
+            <p><a href="https://github.com/toaster42/0g-factory/blob/main/factory/runs/RUN-20261211-001/release-packet.md" target="_blank" rel="noopener noreferrer">View release-packet.md →</a></p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-human">Retro Gate · Kaizen</span>
+            <h3>retro-20261211</h3>
+            <p>
+              Mined 3 raw lessons, verified rule budgets (<code>8.26%</code> of 20k tokens) and skill lint (<code>7/7</code> PASS), and archived resolved lessons without mutating rules.
+            </p>
+            <p><a href="https://github.com/toaster42/0g-factory/blob/main/factory/proposals/retro-20261211-190003.md" target="_blank" rel="noopener noreferrer">View retro proposal →</a></p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-auto">CI · Self-Tests</span>
+            <h3>How the Factory Tests Itself</h3>
+            <p>
+              <code>test_workflows.py</code>, <code>test_cross_platform.py</code>, <code>run_all_tests.ps1</code>, and a 196-query 3-way <code>trigger-suite.json</code> validate hooks, guards, and skill routing on Windows, macOS, and Linux.
+            </p>
+            <p><a href="https://github.com/toaster42/0g-factory/tree/main/tests" target="_blank" rel="noopener noreferrer">Browse tests/ →</a></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="feedback">
       <div class="container">
         <div class="feedback-box">
