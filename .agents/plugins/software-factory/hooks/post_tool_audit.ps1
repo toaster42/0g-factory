@@ -90,7 +90,7 @@ try {
         exit 0
     }
 
-    # Check active run marker first so product-edit detection works for both monorepos (projects/<name>) and single-repo workspaces (".")
+    # Check active run marker first so product-edit detection works for single-workspace targeting ("." or an optional workspace subdirectory)
     $activeRunId = $null
     $activeTargetProject = ""
     $activeRunFile = Join-Path $runsDir ".active_run"
@@ -115,7 +115,8 @@ try {
                 $relPath = $editedLower.Substring($wsLower.Length + 1)
             }
         } else {
-            $relPath = $editedLower.TrimStart('.', '\')
+            $relPath = ($editedLower -replace '^(?:\.\\)+', '').TrimStart('\')
+            if ($relPath -eq ".") { $relPath = "" }
         }
 
         if (-not [string]::IsNullOrWhiteSpace($relPath)) {
@@ -125,7 +126,8 @@ try {
                 $relPath.StartsWith(".git\") -or ($relPath -eq ".git")
             )
             if (-not $isFactoryMeta) {
-                $normActiveTarget = $activeTargetProject.TrimStart('.', '\').TrimEnd('\').ToLowerInvariant()
+                $normActiveTarget = ($activeTargetProject -replace '^(?:\.\\)+', '').Trim('\').ToLowerInvariant()
+                if ($normActiveTarget -eq ".") { $normActiveTarget = "" }
                 if ($activeRunId -and ([string]::IsNullOrWhiteSpace($normActiveTarget))) {
                     # Single-repo workspace (targetProject = "."): any non-factory/non-.agents workspace file edit marks dirty
                     $editedProject = $true
@@ -133,8 +135,6 @@ try {
                     if ($relPath.StartsWith($normActiveTarget + "\") -or ($relPath -eq $normActiveTarget)) {
                         $editedProject = $true
                     }
-                } elseif ($relPath.StartsWith("projects\") -or ($relPath -eq "projects")) {
-                    $editedProject = $true
                 }
             }
         }
