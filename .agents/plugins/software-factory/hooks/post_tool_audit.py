@@ -199,7 +199,7 @@ def serialize_trace_event(event, max_bytes=MAX_TRACE_EVENT_BYTES):
         trimmed["args"] = {"_truncated": True}
 
     # Bound top-level string metadata so malformed payloads never exceed max_bytes
-    for meta_field, cap in (("conversationId", 256), ("tool", 128)):
+    for meta_field, cap in (("conversationId", 256), ("tool", 128), ("modelTier", 64)):
         if isinstance(trimmed.get(meta_field), str):
             line = json.dumps(trimmed, separators=(",", ":"), ensure_ascii=False)
             if len(line.encode("utf-8")) > max_bytes:
@@ -232,6 +232,19 @@ def get_target_file_path(args_obj):
         val = args_obj.get(prop)
         if val is not None and str(val).strip():
             return str(val).strip()
+    return ""
+
+
+def _first_non_empty_str(*values):
+    for val in values:
+        if isinstance(val, str):
+            s = val.strip()
+            if s:
+                return s
+        elif val is not None and not isinstance(val, (dict, list, bool)):
+            s = str(val).strip()
+            if s:
+                return s
     return ""
 
 
@@ -298,6 +311,7 @@ def main():
 
         active_run_id = None
         active_target_project = ""
+        active_model_tier = ""
         active_run_file = runs_dir / ".active_run"
         if active_run_file.is_file():
             try:
@@ -306,8 +320,21 @@ def main():
                     active_run_id = str(active["runId"])
                 if active.get("targetProject"):
                     active_target_project = str(active["targetProject"]).replace("\\", "/").strip()
+                active_model_tier = _first_non_empty_str(
+                    active.get("modelTier"),
+                    active.get("model_tier"),
+                )
             except Exception:
                 pass
+
+        model_tier = _first_non_empty_str(
+            payload.get("modelTier") if isinstance(payload, dict) else None,
+            payload.get("model_tier") if isinstance(payload, dict) else None,
+            payload.get("model") if isinstance(payload, dict) else None,
+            active_model_tier,
+        )
+        if model_tier:
+            model_tier = _truncate_utf8(redact_secrets(model_tier), 128)
 
         edited_project = False
         if tool_name in file_edit_tools and target_path:
@@ -357,6 +384,8 @@ def main():
         }
         if skill_loaded:
             audit_record["skillLoaded"] = skill_loaded
+        if model_tier:
+            audit_record["modelTier"] = model_tier
         if err_text.strip():
             audit_record["errorPreview"] = redacted_err[:240]
         append_utf8_line(runs_dir / "audit.jsonl", json.dumps(audit_record, separators=(",", ":")))
@@ -373,6 +402,8 @@ def main():
                 "timedOut": timed_out,
                 "hasError": has_error,
             }
+            if model_tier:
+                trace_event["modelTier"] = model_tier
             if err_text.strip():
                 trace_event["errorText"] = redacted_err
             out_preview = extract_output_preview(payload, tool_call)

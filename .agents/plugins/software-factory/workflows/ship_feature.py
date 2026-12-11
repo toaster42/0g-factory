@@ -210,6 +210,8 @@ LESSON_SCHEMA = {
         "recommendation": {"type": "string"},
         "verified_pattern": {"type": "string"},
         "evidence_ref": {"type": "string"},
+        "model_tier": {"type": "string", "enum": ["flash_lite", "flash", "pro", "inherit", "unknown"]},
+        "trace_ref": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
         "project": {"type": "string"},
     },
@@ -339,11 +341,14 @@ def _utc_now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def harvest_lessons(payload, default_role):
+def harvest_lessons(payload, default_role, model_tier=None, trace_ref=None):
     """Collect and normalize optional lessons[] returned by any worker agent."""
     if not isinstance(payload, dict):
         return
     now_utc = _utc_now()
+    default_trace = trace_ref
+    if not default_trace and (traces_dir / "events.jsonl").is_file():
+        default_trace = f"factory/runs/{run_id}/traces/events.jsonl"
     for item in payload.get("lessons") or []:
         if not isinstance(item, dict):
             continue
@@ -351,6 +356,10 @@ def harvest_lessons(payload, default_role):
         lesson.setdefault("id", f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}")
         lesson.setdefault("agent_role", default_role)
         lesson.setdefault("outcome", "failure")
+        if model_tier and not lesson.get("model_tier"):
+            lesson["model_tier"] = model_tier
+        if default_trace and not lesson.get("trace_ref"):
+            lesson["trace_ref"] = default_trace
         lesson["run_id"] = run_id
         lesson["created_at"] = now_utc
         if lesson.get("scope") == "project" and not lesson.get("project"):
@@ -1333,7 +1342,7 @@ Instructions:
             workspace="inherit",
             model=architect_model,
         )
-        harvest_lessons(task_graph, "factory_architect")
+        harvest_lessons(task_graph, "factory_architect", model_tier=architect_model)
 
         # Deterministic Pre-Flight AC Coverage Gate (SPEC-005 AC-3)
         unmapped_acs = find_unmapped_ac_ids(expected_ac_ids, task_graph)
@@ -1351,7 +1360,7 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
                 workspace="inherit",
                 model=architect_model,
             )
-            harvest_lessons(task_graph, "factory_architect")
+            harvest_lessons(task_graph, "factory_architect", model_tier=architect_model)
             unmapped_acs = find_unmapped_ac_ids(expected_ac_ids, task_graph)
             if unmapped_acs:
                 raise RuntimeError(
@@ -1580,6 +1589,7 @@ Requirements:
                             ]
                         },
                         "factory_builder",
+                        model_tier=builder_model,
                     )
             wave_outputs = restored_entries + list(new_outputs)
             branches_to_merge = []
@@ -1588,7 +1598,7 @@ Requirements:
                 res = entry["result"]
                 task = entry["task"]
                 if not entry.get("from_checkpoint"):
-                    harvest_lessons(res, "factory_builder")
+                    harvest_lessons(res, "factory_builder", model_tier=builder_model)
                 wave_results.append(res)
                 all_build_results.append(res)
 
@@ -1620,6 +1630,7 @@ Requirements:
                                 ]
                             },
                             "factory_builder",
+                            model_tier=builder_model,
                         )
                     else:
                         branches_to_merge.append({"task_id": task["id"], "branch": branch})
@@ -1647,7 +1658,7 @@ Instructions:
                     workspace="inherit",
                     model=builder_model,
                 )
-                harvest_lessons(integration, "factory_builder")
+                harvest_lessons(integration, "factory_builder", model_tier=builder_model)
             elif ws_mode == "branch" and len(tasks) > 1:
                 log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
             elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
@@ -1668,7 +1679,7 @@ Instructions:
                     workspace="inherit",
                     model=builder_model,
                 )
-                harvest_lessons(wave_check, "factory_builder")
+                harvest_lessons(wave_check, "factory_builder", model_tier=builder_model)
 
             if all(r.get("status") == "completed" for r in wave_results):
                 completed_waves.add(w_idx)
@@ -1803,10 +1814,10 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             else {"approved": True, "summary": "Visual QA disabled (visual_qa=False).", "blocking_defects": []}
         )
         apply_deterministic_verdict_gates(review_verdict, qa_verdict, initial_test_audit)
-        harvest_lessons(review_verdict, "factory_reviewer")
-        harvest_lessons(qa_verdict, "factory_qa")
+        harvest_lessons(review_verdict, "factory_reviewer", model_tier=reviewer_model)
+        harvest_lessons(qa_verdict, "factory_qa", model_tier=qa_model)
         if visual_qa:
-            harvest_lessons(visual_verdict, "factory_reviewer")
+            harvest_lessons(visual_verdict, "factory_reviewer", model_tier=visual_qa_model)
         fix_round = 0
         checkpoint["review_verdict"] = review_verdict
         checkpoint["qa_verdict"] = qa_verdict
@@ -1881,10 +1892,16 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 }
 
         fix_results = await parallel(defect_groups, run_fix_safe)
+        round_diff_rel = f"factory/runs/{run_id}/traces/round-{fix_round}.diff"
+        has_round_diff = capture_round_diff(vcs_repo_root, base_head_ref, traces_dir / f"round-{fix_round}.diff")
         for fr in fix_results:
-            harvest_lessons(fr, "factory_builder")
+            harvest_lessons(
+                fr,
+                "factory_builder",
+                model_tier=round_builder_model,
+                trace_ref=round_diff_rel if has_round_diff else None,
+            )
 
-        capture_round_diff(vcs_repo_root, base_head_ref, traces_dir / f"round-{fix_round}.diff")
         round_test_audit = audit_test_tampering(vcs_repo_root, base_head_ref, spec_raw_text)
         (traces_dir / "test-diff-audit.json").write_text(json.dumps(round_test_audit, indent=2) + "\n", encoding="utf-8")
 
@@ -1917,10 +1934,25 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         review_verdict, qa_verdict = verdicts[0], verdicts[1]
         if visual_qa and had_visual_defects:
             visual_verdict = verdicts[2]
-            harvest_lessons(visual_verdict, "factory_reviewer")
+            harvest_lessons(
+                visual_verdict,
+                "factory_reviewer",
+                model_tier=visual_qa_model,
+                trace_ref=round_diff_rel if has_round_diff else None,
+            )
         apply_deterministic_verdict_gates(review_verdict, qa_verdict, round_test_audit)
-        harvest_lessons(review_verdict, "factory_reviewer")
-        harvest_lessons(qa_verdict, "factory_qa")
+        harvest_lessons(
+            review_verdict,
+            "factory_reviewer",
+            model_tier=reviewer_model,
+            trace_ref=round_diff_rel if has_round_diff else None,
+        )
+        harvest_lessons(
+            qa_verdict,
+            "factory_qa",
+            model_tier=qa_model,
+            trace_ref=round_diff_rel if has_round_diff else None,
+        )
         resumed_verdicts = False
         checkpoint["review_verdict"] = review_verdict
         checkpoint["qa_verdict"] = qa_verdict
@@ -1998,7 +2030,7 @@ Instructions:
             workspace="inherit",
             model=release_model,
         )
-        harvest_lessons(release_result, "factory_release_manager")
+        harvest_lessons(release_result, "factory_release_manager", model_tier=release_model)
         checkpoint["release_result"] = release_result
         save_checkpoint(checkpoint, "phase5_release")
     phase_durations["phase5_release"] = time.monotonic() - _p5_start
@@ -2028,11 +2060,11 @@ Instructions:
             f"""Run a Kaizen retrospective over 'factory/lessons/raw/' triggered by '{trigger_reason}' after run '{run_id}'.
 
 Instructions:
-1. Read all *.jsonl and *.json files in 'factory/lessons/raw/' (ignore .gitkeep).
-2. Cluster lessons by scope (project vs process), category, tags, and root_cause.
-3. Promote ONLY patterns seen >= 2 times OR 1x with severity == 'critical'. Mark one-offs for archival.
-4. Run '{rules_budget_script}' and '{validate_skills_script}'.
-5. Write a gated Promotion Proposal to 'factory/proposals/retro-{run_id}.md' using '{proposal_template_path}'.
+1. Read all *.jsonl and *.json files in 'factory/lessons/raw/' (ignore .gitkeep), inspect available raw traces under 'factory/runs/{run_id}/traces/', and check past rejected/rolled_back proposals in 'factory/proposals/' as Negative Memory.
+2. Cluster lessons by scope (project vs process), module, model_tier, category, tags, and root_cause.
+3. Promote ONLY patterns seen >= 2 times OR 1x with severity == 'critical' (max 3 atomic diffs). Mark one-offs for archival.
+4. Run '{rules_budget_script}', '{validate_skills_script}', and '{plugin_root_str}/skills/retro-synthesizer/scripts/check_proposal_regularization.py'.
+5. Write a gated Promotion Proposal to 'factory/proposals/retro-{run_id}.md' using '{proposal_template_path}' (including Pareto Cost Justification and Candidates to Prune / Simplify).
 6. NEVER modify '{plugin_root_str}' or AGENTS.md directly — wait for human Retro Gate approval.""",
             schema=RETRO_SCHEMA,
             role="Process Improver: Retro Proposal",

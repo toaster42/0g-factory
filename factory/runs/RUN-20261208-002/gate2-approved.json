@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261208-002",
+  "specPath": "factory/specs/SPEC-006-regularized-kaizen-and-eval-harness.md",
+  "branch": "factory/spec-006-regularized-kaizen",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-08T04:44:05Z",
+  "deliveryAction": "commit_push_pr_defer_global_sync"
+}
