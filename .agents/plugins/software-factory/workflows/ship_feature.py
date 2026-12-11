@@ -2,7 +2,7 @@
 
 Args:
     spec_path (str, required): Workspace-relative path to the Gate-1 approved spec.
-    target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
+    target_project (str, optional): Target project directory ("." for workspace root, or an optional workspace subdirectory; default: ".").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
     resume (bool, optional): Resume an interrupted run from factory/runs/<run-id>/checkpoint.json (default: False).
     plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
@@ -62,7 +62,7 @@ target_project = str(args.get("target_project") or ".").strip() or "."
 run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 resume_run = _parse_bool(args.get("resume"), False)
 max_fix_rounds = int(args.get("max_fix_rounds", 3))
-requested_builder_workspace = args.get("builder_workspace", "share")
+builder_workspace = args.get("builder_workspace", "share")
 auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
 visual_qa = _parse_bool(args.get("visual_qa"), False)
 
@@ -139,12 +139,6 @@ release_template_path = resolve_template_path(workspace_root, plugin_root, "rele
 proposal_template_path = resolve_template_path(workspace_root, plugin_root, "promotion-proposal.template.md")
 
 target_project_path = (workspace_root / target_project).resolve()
-is_nested_git_repo = (
-    target_project_path != workspace_root.resolve()
-    and (target_project_path / ".git").exists()
-)
-vcs_repo_root = target_project_path if is_nested_git_repo else workspace_root
-builder_workspace = "inherit" if is_nested_git_repo else requested_builder_workspace
 run_dir = workspace_root / "factory" / "runs" / run_id
 traces_dir = run_dir / "traces"
 env_snapshot_file = run_dir / "env-snapshot.json"
@@ -1221,7 +1215,7 @@ class ProgressTracker:
 
 
 checkpoint = load_or_init_checkpoint()
-base_head_ref = checkpoint.get("base_head_ref") or _get_git_head_sha(vcs_repo_root)
+base_head_ref = checkpoint.get("base_head_ref") or _get_git_head_sha(workspace_root)
 checkpoint["base_head_ref"] = base_head_ref
 save_checkpoint(checkpoint)
 tracker = None
@@ -1314,18 +1308,6 @@ try:
         task_graph = json.loads(task_graph_path.read_text(encoding="utf-8"))
         log(f"[RESUME] Skipping Phase 1; loaded existing task-graph.json ({len(task_graph.get('waves', []))} wave(s)).")
     else:
-        if is_nested_git_repo:
-            log(
-                f"Detected standalone nested Git repo at '{target_project}'; "
-                f"enforcing builder_workspace='inherit' (requested='{requested_builder_workspace}')."
-            )
-        architect_nested_note = ""
-        if is_nested_git_repo:
-            architect_nested_note = (
-                f"\n7. Note: '{target_project}' is a standalone nested Git repository (gitignored by the root workspace), "
-                f"so parallel builders run with workspace='inherit' — strictly disjoint owned_paths are mandatory."
-            )
-
         task_graph = await agent(
             f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
 {env_prompt_block}
@@ -1335,7 +1317,7 @@ Instructions:
 3. Produce a wave-based Task Graph where tasks inside the same wave have strictly DISJOINT owned_paths (no exact or parent/child directory overlaps).
 4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
 5. Map every AC-N ({json.dumps(expected_ac_ids)}) to at least one task's acceptance_criteria.
-6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].{architect_nested_note}""",
+6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].""",
             schema=TASK_GRAPH_SCHEMA,
             role="Architect: Decompose Spec",
             type_name="factory_architect",
@@ -1444,12 +1426,6 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
                         f"- Create and switch to branch '{branch_name}' (`git checkout -B {branch_name}`).\n"
                         f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
                         f"- Set branch_or_commit to '{branch_name}' in your finish output."
-                    )
-                elif is_nested_git_repo:
-                    git_instructions = (
-                        f"\nNested Git Repo Requirement (MANDATORY):\n"
-                        f"- '{target_project}' is a standalone nested Git repository; use `git -C \"{target_project}\"` for read-only status/diff inspection.\n"
-                        f"- Do NOT run `git checkout`, `git switch`, `git commit`, or `git push` during parallel waves (leave feature-branch commits and PRs for Gate 2)."
                     )
 
                 verify_req = (
@@ -1704,13 +1680,6 @@ Instructions:
     update_active_run("verifying")
     tracker.write_md("verifying")
 
-    reviewer_nested_note = ""
-    if is_nested_git_repo:
-        reviewer_nested_note = (
-            f"\nInspect product diffs inside '{target_project}' using `git -C \"{target_project}\" status` and "
-            f"`git -C \"{target_project}\" diff` (not the parent workspace root)."
-        )
-
     def make_reviewer():
         return agent(
             f"""You are the adversarial read-only Security & Code Reviewer for run {run_id}.
@@ -1722,7 +1691,7 @@ Stack Profile:
 Keep full memory of every defect you report across remediation turns.
 Epistemic Honesty: Every blocking defect must cite exact file, line, and observed evidence; put unverifiable questions in open_questions[]; returning 0 blocking defects is valid when code is sound.
 Set approved=true ONLY when zero critical or high blocking defects remain.
-Never edit product files. Emit structured lessons[] for recurring/systemic issues.{reviewer_nested_note}""",
+Never edit product files. Emit structured lessons[] for recurring/systemic issues.""",
             role="Reviewer (Stateful)",
             type_name="factory_reviewer",
             workspace="inherit",
@@ -1788,7 +1757,7 @@ Instructions:
     else:
         reviewer = make_reviewer()
         qa = make_qa()
-        initial_test_audit = audit_test_tampering(vcs_repo_root, base_head_ref, spec_raw_text)
+        initial_test_audit = audit_test_tampering(workspace_root, base_head_ref, spec_raw_text)
         (traces_dir / "test-diff-audit.json").write_text(json.dumps(initial_test_audit, indent=2) + "\n", encoding="utf-8")
         initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
 Build summary:
@@ -1893,7 +1862,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
 
         fix_results = await parallel(defect_groups, run_fix_safe)
         round_diff_rel = f"factory/runs/{run_id}/traces/round-{fix_round}.diff"
-        has_round_diff = capture_round_diff(vcs_repo_root, base_head_ref, traces_dir / f"round-{fix_round}.diff")
+        has_round_diff = capture_round_diff(workspace_root, base_head_ref, traces_dir / f"round-{fix_round}.diff")
         for fr in fix_results:
             harvest_lessons(
                 fr,
@@ -1902,7 +1871,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 trace_ref=round_diff_rel if has_round_diff else None,
             )
 
-        round_test_audit = audit_test_tampering(vcs_repo_root, base_head_ref, spec_raw_text)
+        round_test_audit = audit_test_tampering(workspace_root, base_head_ref, spec_raw_text)
         (traces_dir / "test-diff-audit.json").write_text(json.dumps(round_test_audit, indent=2) + "\n", encoding="utf-8")
 
         recheck_payload = json.dumps(fix_results, indent=2)
@@ -2000,15 +1969,6 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         release_result = checkpoint["release_result"]
         log(f"[RESUME] Skipping Phase 5; restored release packet '{release_result.get('packet_path')}'.")
     else:
-        release_vcs_note = ""
-        if is_nested_git_repo:
-            release_vcs_note = (
-                f"\n- Nested Git Repo VCS Note: '{target_project}' is a standalone nested repository. "
-                f"Gather `git status --short`, `git diff --stat`, branch, and commit range via `git -C \"{target_project}\" ...` "
-                f"and document in release-packet.md that Gate 2 branch creation (`factory/{run_id}`), commit, push, and PR creation "
-                f"run inside '{target_project}' against its own remote while `factory/` artifacts remain in the parent workspace."
-            )
-
         release_result = await agent(
             f"""Assemble the final handoff artifact for run '{run_id}'.
 Spec: {spec_path}
@@ -2023,7 +1983,7 @@ Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_
 
 Instructions:
 - If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' (including the Efficiency & Cost Telemetry section from metrics.json) and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
-- If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.{release_vcs_note}""",
+- If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.""",
             schema=RELEASE_SCHEMA,
             role="Release Manager: Gate 2 Packet",
             type_name="factory_release_manager",
@@ -2084,7 +2044,6 @@ Instructions:
         "resumed": resume_run,
         "spec_path": spec_path,
         "target_project": target_project,
-        "nested_git_repo": is_nested_git_repo,
         "builder_workspace": builder_workspace,
         "readiness": release_result["readiness"],
         "packet_path": release_result["packet_path"],

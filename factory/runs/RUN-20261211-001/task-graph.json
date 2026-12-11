@@ -1,0 +1,121 @@
+{
+  "lessons": [
+    {
+      "agent_role": "factory_architect",
+      "category": "tooling",
+      "evidence_ref": ".agents/plugins/software-factory/skills/factory-stack-detect/scripts/detect_stack.ps1; .github/workflows/ci.yml",
+      "id": "L-20261211-arch01",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "When stack_profile detects languages=['powershell'] with empty Pester test files, override commands.test using ciHints from .github/workflows/ci.yml (tests/run_all_tests.ps1, tests/test_workflows.py, tests/test_cross_platform.py) instead of the Invoke-Pester heuristic.",
+      "root_cause": "detect_stack.py defaults PowerShell repositories without *Tests.ps1 files to Invoke-Pester -PassThru (which exits 1 when TotalCount -eq 0), ignoring custom verification runners listed in ciHints.",
+      "scope": "process",
+      "severity": "medium",
+      "symptom": "detect_stack.ps1 emits an Invoke-Pester test command for this hybrid PowerShell/Python repository even though no Pester suites exist and CI runs tests/run_all_tests.ps1 + Python unittest scripts.",
+      "tags": [
+        "stack-detect",
+        "powershell",
+        "ci-hints"
+      ]
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "workflow",
+      "evidence_ref": ".agents/plugins/software-factory/hooks/post_tool_audit.ps1#L93-L138; .agents/plugins/software-factory/hooks/stop_quality_gate.ps1#L65-L71; .agents/plugins/software-factory/hooks/post_tool_audit.py#L323",
+      "id": "L-20261211-arch02",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Audit both .py and .ps1 hook implementations during decomposition and include sibling .ps1 hooks in T-02 owned_paths; strip only './' or '.\\' prefixes with regex (not str.lstrip('./') or TrimStart('.', '\\')) so relative '.agents/' and '.git/' paths still match is_factory_meta exclusions.",
+      "root_cause": "SPEC-006 Section 5 T-02 only named post_tool_audit.py, leaving sibling PowerShell hooks with 'projects/' references that would violate AC-1 or trigger inherit-mode owned_paths violations; additionally, lstrip('./') strips leading dots from '.agents/' and '.git/' paths.",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "hooks/post_tool_audit.ps1 and hooks/stop_quality_gate.ps1 still contain 'projects/' references in hooks/, and relative '.agents/' paths passed to post_tool_audit.py/.ps1 lose their leading dot under lstrip('./') / TrimStart('.', '\\').",
+      "tags": [
+        "hooks",
+        "owned-paths",
+        "path-normalization",
+        "single-workspace"
+      ]
+    }
+  ],
+  "spec_id": "SPEC-006",
+  "stack_profile": {
+    "build_cmd": "",
+    "languages": [
+      "python",
+      "powershell"
+    ],
+    "lint_cmd": "",
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+    "typecheck_cmd": ""
+  },
+  "target_project": ".",
+  "waves": [
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3"
+          ],
+          "depends_on": [],
+          "id": "T-01",
+          "instructions": "Remove all retired `projects/` references and `is_nested_git_repo` / `vcs_repo_root` branching from the three runtime workflows while preserving single-workspace (`\".\"`) and safety/guard behavior:\n\n1. `.agents/plugins/software-factory/workflows/ship_feature.py`:\n   - Line 5 docstring: update `target_project` description to document workspace-root default `\".\"` (and optional workspace subdirectory) with zero `projects/` examples.\n   - Lines 65 and 141-147: remove `requested_builder_workspace`, `is_nested_git_repo`, and `vcs_repo_root`. Keep `target_project = str(args.get(\"target_project\") or \".\").strip() or \".\"`, `builder_workspace = args.get(\"builder_workspace\", \"share\")`, and `target_project_path = (workspace_root / target_project).resolve()` (for `capture_env_snapshot`).\n   - Lines 1215, 1780, 1887, 1888: replace `vcs_repo_root` arguments with `workspace_root` in `_get_git_head_sha(workspace_root)`, `audit_test_tampering(workspace_root, ...)`, and `capture_round_diff(workspace_root, ...)`.\n   - Lines 1308-1318 and 1329: remove the `if is_nested_git_repo:` log/note blocks and `{architect_nested_note}` interpolation from the Architect prompt.\n   - Lines 1439-1444: remove the `elif is_nested_git_repo:` nested-repo Git instructions branch in `run_builder_safe`.\n   - Lines 1696-1701 and 1714: remove `reviewer_nested_note` and `{reviewer_nested_note}` interpolation in `make_reviewer()`.\n   - Lines 1971-1978 and 1994: remove `release_vcs_note` and `{release_vcs_note}` interpolation in the Phase 5 Release Manager prompt.\n   - Line 2055: remove `\"nested_git_repo\": is_nested_git_repo,` from the printed `summary` dictionary.\n   - Preserve `snapshot_workspace_files`, `audit_inherit_ownership`, `audit_test_tampering`, `capture_round_diff`, `find_unmapped_ac_ids`, `validate_receipt_for_run`, and `load_or_capture_env_snapshot` operating cleanly on `workspace_root` (`target_rel=\".\"`).\n\n2. `.agents/plugins/software-factory/workflows/bug_triage_and_fix.py`:\n   - Line 5 docstring: update `target_project` description to remove `\"projects/my-app\"` and document `\".\"` (workspace root) default.\n   - Lines 89-93: remove `target_project_path` and `is_nested_git_repo`.\n   - Lines 294-300: remove `reviewer_nested_note` and `{reviewer_nested_note}` from the `reviewer` agent prompt.\n   - Lines 359-372: remove `release_vcs_note` and `{release_vcs_note}` from the `release` agent prompt.\n\n3. `.agents/plugins/software-factory/workflows/quality_audit.py`:\n   - Line 4 docstring: update `target_project` description to remove `\"projects/my-app\"` and document `\".\"` (workspace root) default.\n\nVerification before finishing T-01:\n- Confirm `ast.parse` succeeds on all three edited workflow files wrapped in `async def __wf__():` (use `python3 -B -c ...` or stdin without writing `.pyc` files).\n- Confirm searching `.agents/plugins/software-factory/workflows/` for `projects/` or `is_nested_git_repo` returns 0 matches.",
+          "owned_paths": [
+            ".agents/plugins/software-factory/workflows/ship_feature.py",
+            ".agents/plugins/software-factory/workflows/bug_triage_and_fix.py",
+            ".agents/plugins/software-factory/workflows/quality_audit.py"
+          ],
+          "title": "Remove projects/ and is_nested_git_repo from workflows"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-3",
+            "AC-4"
+          ],
+          "depends_on": [],
+          "id": "T-02",
+          "instructions": "Clean up retired `projects/` heuristics/comments across Python & PowerShell hooks and remove `projects/` directory scaffolding from `scripts/install.ps1`:\n\n1. `.agents/plugins/software-factory/hooks/post_tool_audit.py`:\n   - Remove lines 341-342 (`elif rel_path.startswith(\"projects/\") or rel_path == \"projects\": edited_project = True`).\n   - Preserve `is_factory_meta` exclusions (`factory/`, `.agents/`, `.git/`) and `edited_project = True` detection for non-meta workspace edits when `active_run_id` is set and `norm_active_target` is empty (i.e., `targetProject` is `\".\"` or `\"\"`), or when `norm_active_target` matches a workspace-relative subdirectory.\n   - Fix relative prefix normalization at lines 323 and 335: replace `.lstrip(\"./\")` with `re.sub(r\"^(?:\\./)+\", \"\", ...).lstrip(\"/\")` (and normalize `norm_active_target == \".\"` to `\"\"`) so relative `.agents/...` and `.git/...` paths do NOT have their leading dot stripped before `is_factory_meta` checks.\n\n2. `.agents/plugins/software-factory/hooks/post_tool_audit.ps1`:\n   - Line 93 comment: remove `monorepos (projects/<name>)` wording and describe single-workspace targeting (`\".\"` or optional workspace subdirectory).\n   - Lines 136-138: remove `} elseif ($relPath.StartsWith(\"projects\\\") -or ($relPath -eq \"projects\")) { $editedProject = $true }`.\n   - Maintain PowerShell 5.1 parity with `post_tool_audit.py` at lines 118 and 128 (`($editedLower -replace '^(?:\\.\\\\)+', '').TrimStart('\\')`, and treat `normActiveTarget -eq \".\"` as `\"\"`) so relative `.agents\\...` and `.git\\...` paths preserve their leading dot for `$isFactoryMeta`.\n\n3. `.agents/plugins/software-factory/hooks/stop_quality_gate.ps1`:\n   - Lines 65 and 71 comments: replace `edited projects/` with `edited workspace product files` / `edited product files` so `.agents/plugins/software-factory/hooks/` contains zero `projects/` matches (AC-1).\n\n4. `scripts/install.ps1`:\n   - Line 145: remove `\"projects\"` from `$factorySubdirs`.\n   - Line 157: update the log message to `[OK] Verified factory/ backlog and Kaizen ledger directories`.\n\nVerification before finishing T-02:\n- Verify `python3 -B -c \"import ast, pathlib; ast.parse(pathlib.Path('.agents/plugins/software-factory/hooks/post_tool_audit.py').read_text(encoding='utf-8'))\"` passes.\n- Verify searching `.agents/plugins/software-factory/hooks/` and `scripts/install.ps1` for `projects/` returns 0 matches.\n- Smoke-test `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Mode Workspace -TargetWorkspace <temp-dir>` and verify exit code `0`, `factory\\specs\\.gitkeep` exists, and no `projects` directory is created (clean up temp dir afterwards).",
+          "owned_paths": [
+            ".agents/plugins/software-factory/hooks/post_tool_audit.py",
+            ".agents/plugins/software-factory/hooks/post_tool_audit.ps1",
+            ".agents/plugins/software-factory/hooks/stop_quality_gate.ps1",
+            "scripts/install.ps1"
+          ],
+          "title": "Clean up post_tool_audit hooks, stop_quality_gate.ps1, and scripts/install.ps1"
+        }
+      ],
+      "wave_index": 1
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02"
+          ],
+          "id": "T-03",
+          "instructions": "Update test suites with single-workspace regression coverage, bump the plugin version to `0.6.1`, and verify all CI suites and AC-1..AC-6:\n\n1. `.agents/plugins/software-factory/plugin.json`:\n   - Bump `\"version\"` from `\"0.6.0\"` to `\"0.6.1\"`.\n\n2. `.agents/plugins/software-factory/README.md`:\n   - Update to reflect `v0.6.1` (e.g., version heading/badge `v0.6.1` and brief single-workspace release summary).\n\n3. `tests/test_workflows.py`:\n   - Add regression tests verifying:\n     - `ship_feature.py`, `bug_triage_and_fix.py`, and `quality_audit.py` default `target_project` to `\".\"` when `target_project` is omitted from `args`, execute cleanly end-to-end without `projects/` or nested-`.git` branching, and omit `\"nested_git_repo\"` from `ship_feature.py` summary output.\n     - Single-workspace `target_project=\".\"` works end-to-end across `ship_feature.py` including `audit_inherit_ownership` and `audit_test_tampering` against `workspace_root`.\n     - Zero references to retired monorepo/nested-repo patterns exist in `.agents/plugins/software-factory/workflows/`.\n\n4. `tests/test_cross_platform.py`:\n   - Add regression tests for `.agents/plugins/software-factory/hooks/post_tool_audit.py` verifying:\n     - When `.active_run` has `targetProject: \".\"` (and when `targetProject` is omitted/empty), editing non-meta workspace files (both relative e.g. `src/app.py` and root files e.g. `README.md`) sets `editedProject: true` and writes `.last_edit_utc`.\n     - `is_factory_meta` exclusions (`factory/...`, `.agents/...`, `.git/...`, including relative `.agents/x.py` and `.git/HEAD`) preserve `editedProject: false`.\n     - When no `.active_run` is present, editing non-meta workspace files keeps `editedProject: false`.\n\n5. `tests/test_plugin_and_hooks.ps1`:\n   - Add assertions verifying:\n     - `scripts/install.ps1 -Mode Workspace -TargetWorkspace <tmp>` exits `0`, creates `factory\\specs\\.gitkeep`, and does NOT create a `projects` directory.\n     - `post_tool_audit.ps1` parity: `editedProject` is `$true` for non-meta workspace edits when `targetProject` is `\".\"` or `\"\"`, and `$false` for relative/absolute `.agents\\`, `factory\\`, `.git\\` edits or when no `.active_run` exists.\n\n6. IMPORTANT AC-1 Hygiene Constraint for `tests/`:\n   - Never embed literal substrings `projects/` or `is_nested_git_repo` anywhere in `tests/` (not in strings, comments, or assertions). Construct any negative-check pattern dynamically (e.g., `\"proj\" + \"ects/\"`, `\"is_nested_\" + \"git_repo\"`, or `Join-Path $ws \"projects\"` without trailing slash) so searching `.agents/plugins/software-factory/workflows/`, `.agents/plugins/software-factory/hooks/`, `scripts/install.ps1`, and `tests/` for `projects/` or `is_nested_git_repo` returns 0 matches!\n\n7. Full verification:\n   - Run `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1`\n   - Run `python3 -B tests/test_workflows.py`\n   - Run `python3 -B tests/test_cross_platform.py`\n   - Verify exit code `0` on all three commands and confirm zero `projects/` or `is_nested_git_repo` matches in the AC-1 search directories.",
+          "owned_paths": [
+            "tests/",
+            ".agents/plugins/software-factory/plugin.json",
+            ".agents/plugins/software-factory/README.md"
+          ],
+          "title": "Update tests, add target_project=\".\" regression tests, and bump plugin to 0.6.1"
+        }
+      ],
+      "wave_index": 2
+    }
+  ]
+}

@@ -36,16 +36,12 @@ Avoid paying multi-agent orchestration overhead when a focused single-agent pass
    {
      "runId": "RUN-YYYYMMDD-NNN",
      "specPath": "factory/specs/SPEC-NNN-<slug>.md",
-     "targetProject": "projects/<name>",
+     "targetProject": ".",
      "status": "implementing",
      "ownerConversationId": "<current-conversation-id>"
    }
    ```
    This activates the `PreToolUse` Kaizen self-modification guard and scopes the `Stop` verification freshness gate to the active run's owning conversation (so read-only reviewers and side threads are never blocked).
-3. **Check for standalone nested Git repos (`projects/<name>/.git`)**:
-   - When `projects/<name>/.git` exists (e.g. `projects/GlidePad/`), pass `builder_workspace: "inherit"` to `ship_feature.py` (`ship_feature.py` also auto-enforces `"inherit"` on nested repos), keep Wave `owned_paths` strictly disjoint, and leave branching/commits inside `projects/<name>` for Gate 2.
-   - For `swarm`, spawn builders with `workspace="inherit"` instead of `"share"`.
-   - Inspect product diffs via `git -C projects/<name> ...` and run Gate 2 pushes/PRs inside `projects/<name>` targeting its own remote.
 
 ## 3. Model Tier Routing (Efficiency Defaults)
 
@@ -67,7 +63,7 @@ When delegating directly with `invoke_subagent`, apply the same tier guidance (`
 
 ## 4. Execute & Monitor
 
-- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."` for single-repo workspaces, `run_id`, plus any model tier overrides).
+- Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."`, `run_id`, plus any model tier overrides).
 - **Live progress & resumability**: `ship_feature.py` emits a compact `Plan (NW, MT)` wave/task list once, checks off tasks and waves live (`[x]`/`[!]`) via O(W+T) log lines, writes a zero-token live checklist to `factory/runs/<run-id>/progress.md`, and checkpoints to `factory/runs/<run-id>/checkpoint.json` after Phase 1, each completed task/wave, and Phases 3–6. If a run fails or times out mid-flight, re-run with the same `run_id` and `"resume": true` to skip already-completed phases/waves cleanly.
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
 - If `Output:` reports `ESCALATED` (remediation rounds exhausted), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance.

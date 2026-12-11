@@ -1,0 +1,109 @@
+{
+  "run_id": "RUN-20261211-001",
+  "spec_path": "factory/specs/SPEC-006-single-workspace-targeting.md",
+  "spec_sha256": "85cd6eb7788baabe5bbb8b0d1424d094c4e676a1e15e16c4c60f167d52f247be",
+  "target_project": ".",
+  "builder_workspace": "share",
+  "last_completed_phase": "phase6_retro",
+  "completed_waves": [
+    1,
+    2
+  ],
+  "task_results": {
+    "T-01": {
+      "branch_or_commit": "factory/RUN-20261211-001/T-01",
+      "changed_files": [
+        ".agents/plugins/software-factory/workflows/ship_feature.py",
+        ".agents/plugins/software-factory/workflows/bug_triage_and_fix.py",
+        ".agents/plugins/software-factory/workflows/quality_audit.py"
+      ],
+      "lessons": [],
+      "notes": "Committed T-01 changes solely for the three owned workflow files on branch factory/RUN-20261211-001/T-01 (commit 50b05c15cf564e5c6d83870dfaed0e92240ce09f), leaving pre-existing worktree run/spec/lesson changes unstaged. Note that AC-5 regression tests and plugin.json version bump belong to Wave 2 T-03.",
+      "status": "completed",
+      "task_id": "T-01",
+      "verification_summary": "Verified 0 matches for projects/, is_nested_git_repo, vcs_repo_root, requested_builder_workspace, nested_note, release_vcs_note, and nested_git_repo across .agents/plugins/software-factory/workflows/*.py; verified ast.parse wrapped in async def __wf__(): via python3 -B on all 3 edited files; ran python3 -B tests/test_workflows.py (all passed) and powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 (ALL SOFTWARE FACTORY VERIFICATION SUITES PASSED!)."
+    },
+    "T-02": {
+      "branch_or_commit": "factory/RUN-20261211-001/T-02",
+      "changed_files": [
+        ".agents/plugins/software-factory/hooks/post_tool_audit.py",
+        ".agents/plugins/software-factory/hooks/post_tool_audit.ps1",
+        ".agents/plugins/software-factory/hooks/stop_quality_gate.ps1",
+        "scripts/install.ps1"
+      ],
+      "notes": "Committed T-02 changes on branch factory/RUN-20261211-001/T-02 (commit 7b3685c). Pre-existing workspace modifications outside owned_paths were left untouched.",
+      "status": "completed",
+      "task_id": "T-02",
+      "verification_summary": "Verified after final edit: (1) python3 ast.parse on post_tool_audit.py passed; (2) Select-String for 'projects/' across .agents/plugins/software-factory/hooks/* and scripts/install.ps1 returned 0 matches; (3) scripts/install.ps1 -Mode Workspace smoke test exited 0, created factory\\specs\\.gitkeep, and did not create a projects directory; (4) parity test across post_tool_audit.py and post_tool_audit.ps1 passed all 13 cases (.agents/, ./.agents/, .git/, ./.git/, factory/, src/, ./src/, abs paths, legacy projects/ without active run, and ./packages/core/ subdir target); (5) full suite 'powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1' passed all suites (plugin/hooks, Python workflow tests, and cross-platform Python tests)."
+    },
+    "T-03": {
+      "branch_or_commit": "docs/0g-factory-branding (uncommitted working tree edits)",
+      "changed_files": [
+        ".agents/plugins/software-factory/plugin.json",
+        ".agents/plugins/software-factory/README.md",
+        "tests/test_workflows.py",
+        "tests/test_cross_platform.py",
+        "tests/test_plugin_and_hooks.ps1"
+      ],
+      "lessons": [],
+      "status": "completed",
+      "task_id": "T-03",
+      "verification_summary": "All three test commands passed with exit code 0 after final edits and AC-1 hygiene search returned 0 matches across workflows/, hooks/, scripts/install.ps1, and tests/:\n- powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 -> exit 0 (ALL SOFTWARE FACTORY VERIFICATION SUITES PASSED!)\n- python3 -B tests/test_workflows.py -> exit 0 (ALL PYTHON WORKFLOW TESTS PASSED!)\n- python3 -B tests/test_cross_platform.py -> exit 0 (ALL CROSS-PLATFORM PYTHON TESTS PASSED!, with POSIX install-plugin.sh test skipped on Windows as expected)\n- AC-1 hygiene check for retired monorepo/nested-git patterns -> 0 matches."
+    }
+  },
+  "review_verdict": {
+    "advisory_notes": [
+      "Out-of-scope residual 'projects/' references remain in auxiliary docs/scripts outside SPEC-006 Section 3 and AC-1 paths (contradicting single-workspace docs): (1) .agents/plugins/software-factory/skills/factory-orchestrator/references/single-agent-mode.md (lines 10-13: 'or \"projects/<name>\" in a monorepo', 'projects/GlidePad/'); (2) .agents/plugins/software-factory/skills/factory-orchestrator/references/swarm-playbook.md (line 18: 'Exception \u2014 standalone nested Git repos (projects/<name>/.git)'); (3) .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1 (lines 35-47) and check_rules_budget.py (lines 47-53) still scan 'projects/' when present; (4) scripts/install-android-studio.ps1 (lines 21, 42) still references '.\\projects\\GlidePad' in help examples; (5) .agents/plugins/software-factory/evals/trigger-suite.json queries still mention 'projects/...' (deferred to SPEC-007 / v0.7.0 per SPEC-006 Non-Goals).",
+      "In tests/test_cross_platform.py (line 279) and tests/test_plugin_and_hooks.ps1 (line 116), the new is_factory_meta regression cases test '.agents/x.py' and '.git/HEAD' (which verify leading dots are preserved), plus absolute paths, but do not explicitly test './.agents/x.py' / '.\\.agents\\x.py' or bare '.' paths. Static inspection confirms the regex normalization '^(?:\\./)+' / '^(?:\\.\\\\)+' handles those correctly.",
+      "T-01 and T-02 were committed and merged on branch 'docs/0g-factory-branding' (7e20df4, c32aac3), while T-03 changes (.agents/plugins/software-factory/plugin.json, README.md, tests/*) and pre-run spec/proposal/lesson archive updates remain uncommitted in the working tree for Gate 2 handling. Also re-run .\\scripts\\install-plugin.ps1 after Gate 2 approval so the global plugin copy updates from v0.6.0 to v0.6.1."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [
+      {
+        "agent_role": "factory_reviewer",
+        "category": "workflow",
+        "evidence_ref": ".agents/plugins/software-factory/skills/factory-orchestrator/references/single-agent-mode.md#L10-L13; .agents/plugins/software-factory/skills/factory-orchestrator/references/swarm-playbook.md#L18; .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1#L35-L47; scripts/install-android-studio.ps1#L21,L42",
+        "id": "L-20261211-rev01",
+        "outcome": "verified_procedure",
+        "project": ".",
+        "recommendation": "When scoping a repository-wide layout or convention deprecation (such as retiring 'projects/'), run a case-insensitive repo-wide Select-String/rg grep across all subdirectories\u2014including skill references/*.md, auxiliary scripts/*, and helper scripts\u2014before finalizing the spec/proposal file list so secondary references do not drift out of sync.",
+        "root_cause": "Initial deprecation inventories focused on top-level SKILL.md, workflows/, hooks/, and main installers, leaving secondary reference playbooks, budget scripts, and IDE helper scripts referencing the retired layout.",
+        "scope": "process",
+        "severity": "low",
+        "symptom": "After applying SPEC-006 and prior proposal 3A, secondary plugin reference docs and auxiliary scripts still contain retired 'projects/' examples and scanning logic.",
+        "tags": [
+          "deprecation-hygiene",
+          "single-workspace",
+          "grep-inventory"
+        ]
+      }
+    ],
+    "open_questions": [],
+    "summary": "Approved with 0 critical or high blocking defects. Verified all T-01, T-02, and T-03 changes against SPEC-006-single-workspace-targeting.md: AC-1 regex search across workflows/, hooks/, scripts/install.ps1, and tests/ returns 0 matches for 'projects/' or 'is_nested_git_repo'; ship_feature.py, bug_triage_and_fix.py, and quality_audit.py cleanly default target_project to '.' with nested-git branching removed while preserving snapshot_workspace_files, audit_inherit_ownership, audit_test_tampering, capture_round_diff, and receipt validation; post_tool_audit.py and post_tool_audit.ps1 remove the retired 'projects/' fallback and fix dot-prefix stripping so relative '.agents/' and '.git/' paths preserve is_factory_meta exclusions; scripts/install.ps1 omits 'projects'; plugin.json and plugin README.md reflect v0.6.1; test-diff-audit.json and full test diffs show 0 removed/weakened assertions and 0 newly added skips; and tests/run_all_tests.ps1 (running test_plugin_and_hooks.ps1, test_workflows.py, and test_cross_platform.py) passed end-to-end with exit code 0."
+  },
+  "qa_verdict": {
+    "advisory_notes": [
+      "On Windows hosts, tests/test_cross_platform.py skips the POSIX install-plugin.sh lifecycle test ([SKIP] install-plugin.sh lifecycle test (Windows host; covered on ubuntu-latest & macos-latest)); CI on ubuntu-latest & macos-latest covers that path.",
+      "SessionStart reported global plugin copy v0.6.0 vs repo v0.6.1; after Gate 2 release approval, run .\\scripts\\install-plugin.ps1 to sync the global plugin copy."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [],
+    "open_questions": [],
+    "summary": "Full QA & AC-1..AC-6 verification passed for RUN-20261211-001 (SPEC-006-single-workspace-targeting.md). Executed powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 (exit 0), python3 -B tests/test_workflows.py (10/10 PASS, exit 0), python3 -B tests/test_cross_platform.py (3 PASS, 1 expected Windows SKIP for install-plugin.sh, exit 0), audit_skill_package.ps1 on .agents/plugins/software-factory (57 files scanned, PASS, 0 blocking findings), and a regex scan across workflows/, hooks/, scripts/install.ps1, and tests/ for projects/ and is_nested_git_repo (MATCH_COUNT=0, exit 0). Verified plugin.json version 0.6.1 and README.md v0.6.1, wrote factory/runs/RUN-20261211-001/verification-passed.json, and validated it via stop_quality_gate.py::validate_verification_receipt (VALID: True, ERRORS: [])."
+  },
+  "visual_verdict": {
+    "approved": true,
+    "summary": "Visual QA disabled (visual_qa=False).",
+    "blocking_defects": []
+  },
+  "fix_round": 0,
+  "release_result": {
+    "packet_path": "C:\\Users\\micha\\.gemini\\antigravity\\brain\\785e754b-adcf-407a-affe-3938ed654a5b/release-packet.md",
+    "readiness": "READY_FOR_GATE_2",
+    "summary": "Assembled Gate 2 release packet for run RUN-20261211-001 (SPEC-006 Single-Workspace Targeting), verified all acceptance criteria and verification receipts, and set run status to gate2_pending."
+  },
+  "updated_at_utc": "2026-12-11T19:35:43Z",
+  "base_head_ref": "14731188dd42bdb166bff1e8e9fea890cd7e03ec"
+}

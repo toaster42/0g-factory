@@ -50,14 +50,13 @@ Android Studio discovers Agent Skills from `~/.agents/skills/` (or `<project>/.a
 
 Optional flags:
 - `-Mode Copy` — copy skill folders instead of creating NTFS directory junctions.
-- `-Scope Project -TargetProject .\projects\GlidePad` — install into a specific project’s `.agents/skills/` instead of `~/.agents/skills/`.
+- `-Scope Project -TargetProject C:\Projects\MyApp` — install into a specific project’s `.agents/skills/` instead of `~/.agents/skills/`.
 - `-WhatIf` — preview changes without modifying files.
 - `-Uninstall` — remove the linked/copied skills.
 
 #### 2. Open Your Android Project & Configure Permissions
-1. Open the Android project directly in Android Studio (for example, `projects/GlidePad/`), so Gradle sync, Kotlin/Compose indexing, Logcat, Compose Previews, and Emulator tools work natively.
-   - Note: `projects/GlidePad/AGENTS.md` is already configured with GlidePad’s project invariants (`P-04`) and the 0G FACTORY Android Studio contract.
-   - For any *other* Android repo, copy the 0G FACTORY section into that repo’s root `AGENTS.md` (and preserve its existing rules).
+1. Open your Android project directly in Android Studio, so Gradle sync, Kotlin/Compose indexing, Logcat, Compose Previews, and Emulator tools work natively.
+   - Copy the 0G FACTORY section into that repo’s root `AGENTS.md` (and preserve its existing rules).
 2. Switch Gemini in Android Studio to **Agent Mode**.
 3. Keep `git push`, `gh pr`, and destructive shell commands set to **manual confirmation** in Android Studio’s Agent permissions (Android Studio does not execute Antigravity’s `hooks.json`).
 
@@ -69,7 +68,7 @@ Invoke skills in Android Studio chat using `@`:
 - `@factory-release` — prepare `release-packet.md` and stop for Gate 2 approval.
 - `@record-lesson` / `@retro-synthesizer` — capture lessons and draft Kaizen promotion proposals.
 
-When opened inside `projects/<name>/`, the single-agent playbook automatically resolves `../../factory/` as the shared factory ledger (or `./factory/` for standalone repos).
+When opened in a standalone repo with `./factory/`, the single-agent playbook resolves `./factory/` as the factory ledger.
 
 ---
 
@@ -143,12 +142,10 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 │   ├── lessons/                      # raw/ (append-only), promoted/, archive/
 │   ├── proposals/                    # Human-gated Kaizen Promotion Proposals (retro-*.md)
 │   ├── knowledge/                    # Architecture Decision Records (ADRs) and notes
+│   ├── examples/                     # Reference sample products (e.g., md-link-doctor)
 │   └── templates/                    # Workspace copies of spec/run/lesson templates
-├── projects/                         # Target products (e.g., projects/GlidePad/, projects/md-link-doctor/)
 └── scripts/                          # Installers for Antigravity and Android Studio
 ```
-
-> **Note on Standalone Nested Repos (`projects/<name>/.git`):** Subprojects like `projects/GlidePad/` are independent Git repositories (gitignored by the root `0g-factory` repo). Product branches, commits, pushes, and PRs run inside `projects/<name>/` against its own remote, while `factory/specs/` and `factory/runs/` stay tracked in `0g-factory`.
 
 ---
 
@@ -175,9 +172,9 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ## Example Prompts
 
 - **Start a new feature (Gate 1):**
-  > "Use `factory-intake` to draft a PRD and tech spec for `<feature idea>` targeting `projects/GlidePad`."
+  > "Use `factory-intake` to draft a PRD and tech spec for `<feature idea>`."
 - **Build an approved spec:**
-  > "Run `factory-orchestrator` for `factory/specs/SPEC-002-<slug>.md` targeting `projects/GlidePad`."
+  > "Run `factory-orchestrator` for `factory/specs/SPEC-002-<slug>.md`."
 - **Verify and prepare release (Gate 2):**
   > "Use `factory-qa-gate` and `factory-release` to verify and prepare the Gate 2 release packet for `<run-id>`."
 - **Record a lesson & run Kaizen retro:**

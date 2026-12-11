@@ -28,16 +28,4 @@ tmp/
 *.tmp
 *.log
 
-# Common language build artifacts inside projects/
-projects/**/node_modules/
-projects/**/.venv/
-projects/**/venv/
-projects/**/__pycache__/
-projects/**/*.pyc
-projects/**/dist/
-projects/**/build/
-projects/**/target/
-projects/**/.dart_tool/
 
-# Standalone cloned Git repositories inside projects/
-projects/GlidePad/

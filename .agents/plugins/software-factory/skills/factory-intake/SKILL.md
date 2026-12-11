@@ -15,7 +15,7 @@ Turn a user request into an approved, testable specification in `factory/specs/`
 ## Steps
 
 1. **Determine the next Spec ID**: Inspect `factory/specs/` (creating it if absent) to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
-2. **Inspect target project**: Determine `<target_project>` (`"."` for standalone single-repo workspaces, or `projects/<name>` in multi-project monorepos). If the target exists, run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against it to capture its build/lint/test profile.
+2. **Inspect target project**: `<target_project>` is always `"."` (the current workspace root). Run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against `"."` to capture its build/lint/test profile.
 3. **Clarify high-impact ambiguities (`grill-me` steering)**:
    - **Explore codebase first**: Never ask a question that reading files or running `detect_stack.ps1` can answer.
    - **Walk design branches systematically**: Resolve high-impact product or architecture decisions one branch at a time (or tight independent choices via `ask_question`), rather than dumping a wall of 10+ questions.

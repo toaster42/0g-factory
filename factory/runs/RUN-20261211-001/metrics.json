@@ -1,0 +1,31 @@
+{
+  "runId": "RUN-20261211-001",
+  "specPath": "factory/specs/SPEC-006-single-workspace-targeting.md",
+  "targetProject": ".",
+  "generatedAtUtc": "2026-12-11T19:35:43Z",
+  "totalDurationSec": 1138.28,
+  "phaseDurationsSec": {
+    "phase1_architect": 194.21,
+    "phase2_waves": 737.92,
+    "phase3_verify": 170.18,
+    "phase4_remediation": 0.0,
+    "phase5_release": 29.26,
+    "phase6_retro": 0.0
+  },
+  "toolCalls": 70,
+  "toolFailures": 2,
+  "timeoutEvents": 0,
+  "remediationRounds": 0,
+  "firstPassApproved": true,
+  "readiness": "gate2_pending",
+  "models": {
+    "architect": "pro",
+    "builder": "flash",
+    "fix_escalation": "pro",
+    "reviewer": "pro",
+    "qa": "flash",
+    "visual_qa": "pro",
+    "release": "flash_lite",
+    "retro": "pro"
+  }
+}

@@ -2,10 +2,13 @@
 
 import ast
 import asyncio
+import contextlib
 import hashlib
+import io
 import json
 import pathlib
 import shutil
+import subprocess
 import tempfile
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -23,19 +26,28 @@ def test_workflows_ast_and_portability():
     }
     found = {p.name for p in WF_DIR.glob("*.py")}
     assert found == expected, f"Unexpected workflow set: {found}"
+    retired_dir_pat = "proj" + "ects/"
+    retired_nested_pat = "is_nested_" + "git_repo"
+    retired_summary_key = "nested_git_" + "repo"
     for p in sorted(WF_DIR.glob("*.py")):
         src = p.read_text(encoding="utf-8")
         wrapped = "async def __wf__():\n" + "\n".join("    " + ln for ln in src.splitlines()) + "\n"
         ast.parse(wrapped, filename=str(p))
         assert "resolve_plugin_root" in src, f"Missing resolve_plugin_root in {p.name}"
-        print(f"[PASS] ast.parse + resolve_plugin_root: {p.name}")
+        assert retired_dir_pat not in src.lower(), f"Retired monorepo path reference in {p.name}"
+        assert retired_nested_pat not in src, f"Retired nested-git helper in {p.name}"
+        assert retired_summary_key not in src, f"Retired nested-git summary key in {p.name}"
+        print(f"[PASS] ast.parse + resolve_plugin_root + single-workspace hygiene: {p.name}")
 
 
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "software-factory"
+    assert manifest["version"] == "0.7.1", f"Expected 0.7.1, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
+    readme_text = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "v0.7.1" in readme_text, "Expected v0.7.1 in plugin README.md"
 
     hooks = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
     assert "factory-stop-quality-gate" in hooks
@@ -74,9 +86,9 @@ def test_json_manifests_and_eval_suite():
     print(f"[PASS] plugin.json (v{manifest['version']}), hooks.json, lesson.schema.json (model_tier/trace_ref), and trigger-suite.json v2.0 ({total} queries across train/val/test)")
 
 
-async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None):
-    ship_path = WF_DIR / "ship_feature.py"
-    src = ship_path.read_text(encoding="utf-8")
+async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phases=None):
+    wf_path = WF_DIR / wf_name
+    src = wf_path.read_text(encoding="utf-8")
     wrapped = "async def __wf__():\n" + "\n".join("    " + ln for ln in src.splitlines()) + "\n"
 
     class AgentStub:
@@ -124,8 +136,15 @@ async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None):
         "parallel": parallel,
         "pipeline": pipeline,
     }
-    exec(compile(ast.parse(wrapped, filename=str(ship_path)), str(ship_path), "exec"), ns)
-    await ns["__wf__"]()
+    buf = io.StringIO()
+    exec(compile(ast.parse(wrapped, filename=str(wf_path)), str(wf_path), "exec"), ns)
+    with contextlib.redirect_stdout(buf):
+        await ns["__wf__"]()
+    return buf.getvalue()
+
+
+async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None):
+    return await _run_workflow_mock("ship_feature.py", ws_dir, run_args, handler, logs=logs, phases=phases)
 
 
 def _write_valid_receipt(run_dir, run_id, spec_rel, ac_ids):
@@ -515,6 +534,189 @@ async def test_ship_feature_spec005_guards():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+async def test_single_workspace_targeting_workflows():
+    """SPEC-006 regression: workflows default target_project to '.' and work end-to-end without retired monorepo branching."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-sw-"))
+    try:
+        # 1. ship_feature.py with target_project omitted -> defaults to '.', exercises inherit ownership & test tampering on workspace_root
+        ship_ws = tmp / "ship-ws"
+        (ship_ws / "src").mkdir(parents=True)
+        (ship_ws / "tests").mkdir(parents=True)
+        (ship_ws / "factory" / "specs").mkdir(parents=True)
+        run_dir = ship_ws / "factory" / "runs" / "RUN-SW-001"
+        run_dir.mkdir(parents=True)
+        (ship_ws / "factory" / "lessons" / "raw").mkdir(parents=True)
+
+        (ship_ws / "src" / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+        orig_test = "def test_add():\n    assert 1 + 1 == 2\n"
+        (ship_ws / "tests" / "test_app.py").write_text(orig_test, encoding="utf-8")
+        spec = ship_ws / "factory" / "specs" / "SPEC-006-sw.md"
+        spec.write_text("# SPEC-006 SW\n- **AC-1**: works\n", encoding="utf-8")
+        sha = hashlib.sha256(spec.read_bytes()).hexdigest()
+        (run_dir / "gate1-approved.json").write_text(
+            json.dumps({"runId": "RUN-SW-001", "specSha256": sha, "acceptanceCriteria": ["AC-1"]}),
+            encoding="utf-8",
+        )
+
+        subprocess.run(["git", "-C", str(ship_ws), "init"], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ship_ws), "config", "user.email", "ci@test.local"], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ship_ws), "config", "user.name", "CI"], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ship_ws), "add", "."], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ship_ws), "commit", "-m", "init"], capture_output=True, check=True)
+
+        ship_args = {
+            "spec_path": "factory/specs/SPEC-006-sw.md",
+            "run_id": "RUN-SW-001",
+            "builder_workspace": "inherit",
+            "max_fix_rounds": 1,
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+        ship_logs = []
+        ship_prompts = []
+        initial_audit_json = None
+
+        async def ship_handler(role, tname, prompt, schema, turn):
+            nonlocal initial_audit_json
+            ship_prompts.append((role, prompt or ""))
+            if role == "Architect: Decompose Spec":
+                assert "target project '.'" in (prompt or "")
+                assert '-TargetPath "."' in (prompt or "")
+                assert "git -C" not in (prompt or "")
+                return {
+                    "spec_id": "SPEC-006",
+                    "target_project": ".",
+                    "stack_profile": {"test": "pytest"},
+                    "waves": [
+                        {
+                            "wave_index": 1,
+                            "tasks": [
+                                {
+                                    "id": "T-01",
+                                    "title": "Update app",
+                                    "owned_paths": ["src/app.py", "tests/test_app.py"],
+                                    "acceptance_criteria": ["AC-1"],
+                                    "instructions": "implement",
+                                }
+                            ],
+                        }
+                    ],
+                }
+            if role == "Wave 1 Build: T-01":
+                (ship_ws / "src" / "app.py").write_text("def add(a, b):\n    return a + b + 0\n", encoding="utf-8")
+                # Out-of-bounds edit on workspace_root -> triggers audit_inherit_ownership
+                (ship_ws / "rogue.py").write_text("rogue = True\n", encoding="utf-8")
+                # Test skip edit on workspace_root -> triggers audit_test_tampering
+                (ship_ws / "tests" / "test_app.py").write_text(
+                    "@pytest.mark.skip(reason='tamper')\n" + orig_test,
+                    encoding="utf-8",
+                )
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["src/app.py"], "verification_summary": "ok"}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run_dir, "RUN-SW-001", "factory/specs/SPEC-006-sw.md", ["AC-1"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Reviewer (Stateful)":
+                if turn == 1:
+                    initial_audit_json = json.loads((run_dir / "traces" / "test-diff-audit.json").read_text(encoding="utf-8"))
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role.startswith("Fix R1:"):
+                (ship_ws / "tests" / "test_app.py").write_text(orig_test, encoding="utf-8")
+                rogue = ship_ws / "rogue.py"
+                if rogue.exists():
+                    rogue.unlink()
+                return {"scope": "code", "resolved_defect_ids": ["TT-01"], "changed_files": ["tests/test_app.py"], "verification_summary": "reverted skip"}
+            if role == "Release Manager: Gate 2 Packet":
+                assert "git -C" not in (prompt or "")
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-SW-001/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected ship_handler call: {role}")
+
+        ship_stdout = await _run_ship_mock(ship_ws, ship_args, ship_handler, logs=ship_logs)
+        ship_summary = json.loads(ship_stdout)
+        assert ship_summary["target_project"] == ".", ship_summary
+        assert ("nested_git_" + "repo") not in ship_summary, ship_summary
+        assert ship_summary["readiness"] == "READY_FOR_GATE_2", ship_summary
+        assert any("[OWNERSHIP VIOLATION] Task T-01 (inherit)" in ln for ln in ship_logs), ship_logs
+        assert any("[TEST TAMPERING HARD BLOCK]" in ln for ln in ship_logs), ship_logs
+        assert initial_audit_json is not None
+        assert any(v["kind"] == "added_test_skip" and v["file"] == "tests/test_app.py" for v in initial_audit_json["hardViolations"]), initial_audit_json
+        final_audit_json = json.loads((run_dir / "traces" / "test-diff-audit.json").read_text(encoding="utf-8"))
+        assert final_audit_json["hardViolations"] == [], final_audit_json
+        active_ship = json.loads((ship_ws / "factory" / "runs" / ".active_run").read_text(encoding="utf-8"))
+        assert active_ship["targetProject"] == ".", active_ship
+        assert not (ship_ws / ("proj" + "ects")).exists()
+
+        # 2. bug_triage_and_fix.py with target_project omitted -> defaults to '.'
+        bug_ws = tmp / "bug-ws"
+        (bug_ws / "factory" / "runs").mkdir(parents=True)
+        (bug_ws / "factory" / "lessons" / "raw").mkdir(parents=True)
+        bug_args = {
+            "bug_description": "Off-by-one in pagination",
+            "run_id": "BUG-SW-001",
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+
+        async def bug_handler(role, tname, prompt, schema, turn):
+            assert "git -C" not in (prompt or ""), f"Unexpected nested git instruction in {role}"
+            if tname == "factory_architect":
+                assert "'.'" in (prompt or "") and '-TargetPath "."' in (prompt or "")
+                return {
+                    "reproduced": True,
+                    "repro_command": "pytest",
+                    "observed_failure_output": "AssertionError",
+                    "root_cause": "off by one",
+                    "affected_files": ["src/page.py"],
+                    "stack_profile": {"test": "pytest"},
+                    "fix_plan": "fix index",
+                }
+            if tname == "factory_builder":
+                assert "'.'" in (prompt or "")
+                return {
+                    "changed_files": ["src/page.py", "tests/test_page.py"],
+                    "regression_test_added": "tests/test_page.py",
+                    "pre_fix_test_failed": True,
+                    "post_fix_test_passed": True,
+                    "verification_summary": "ok",
+                }
+            if tname in ("factory_reviewer", "factory_qa"):
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if tname == "factory_release_manager":
+                assert "Target Project: ." in (prompt or "")
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/BUG-SW-001/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected bug_handler call: {role} ({tname})")
+
+        bug_stdout = await _run_workflow_mock("bug_triage_and_fix.py", bug_ws, bug_args, bug_handler)
+        bug_summary = json.loads(bug_stdout)
+        assert bug_summary["run_id"] == "BUG-SW-001" and bug_summary["readiness"] == "READY_FOR_GATE_2", bug_summary
+        active_bug = json.loads((bug_ws / "factory" / "runs" / ".active_run").read_text(encoding="utf-8"))
+        assert active_bug["targetProject"] == ".", active_bug
+
+        # 3. quality_audit.py with target_project omitted -> defaults to '.'
+        audit_ws = tmp / "audit-ws"
+        (audit_ws / "factory" / "runs").mkdir(parents=True)
+        audit_args = {
+            "run_id": "AUDIT-SW-001",
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+
+        async def audit_handler(role, tname, prompt, schema, turn):
+            if role == "Discover Modules":
+                assert "Inspect '.'" in (prompt or "") and '-TargetPath "."' in (prompt or "")
+                return {"stack_profile": {"test": "pytest"}, "modules": [{"name": "core", "paths": ["src/"]}]}
+            if role == "Audit: core":
+                return {"module": "core", "findings": [], "open_questions": []}
+            if role == "Compile Audit Report":
+                assert "for '.'" in (prompt or "")
+                return {"report_path": "factory/runs/AUDIT-SW-001/audit-report.md", "critical_count": 0, "high_count": 0, "summary": "clean"}
+            raise AssertionError(f"Unexpected audit_handler call: {role}")
+
+        audit_stdout = await _run_workflow_mock("quality_audit.py", audit_ws, audit_args, audit_handler)
+        audit_summary = json.loads(audit_stdout)
+        assert audit_summary["report_path"] == "factory/runs/AUDIT-SW-001/audit-report.md", audit_summary
+
+        print("[PASS] SPEC-006 single-workspace targeting (target_project='.') across ship_feature, bug_triage_and_fix & quality_audit OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 async def _run_wf_mock(wf_name, ws_dir, run_args, handler, logs=None):
     wf_path = WF_DIR / wf_name
     src = wf_path.read_text(encoding="utf-8")
@@ -831,6 +1033,7 @@ if __name__ == "__main__":
     asyncio.run(test_ship_feature_checkpoint_resume())
     asyncio.run(test_ship_feature_live_parallel_checkoffs())
     asyncio.run(test_ship_feature_spec005_guards())
+    asyncio.run(test_single_workspace_targeting_workflows())
     asyncio.run(test_eval_skills_spec006())
     asyncio.run(test_kaizen_retro_spec006())
     print("ALL PYTHON WORKFLOW TESTS PASSED!")

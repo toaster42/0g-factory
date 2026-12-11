@@ -96,6 +96,44 @@ try {
     $aLines = @(Get-Content (Join-Path $hookWs "factory\runs\audit.jsonl") | ForEach-Object { $_ | ConvertFrom-Json })
     Assert-True ($aLines[0].skillLoaded -eq "factory-intake" -and $aLines[1].editedProject -eq $true) "PostToolUse records skillLoaded and single-repo editedProject"
 
+    # PostToolUse single-workspace parity (SPEC-006 AC-3)
+    $swHookWs = Join-Path $tmpRoot "sw-hook-ps"
+    $swRunsDir = Join-Path $swHookWs "factory\runs"
+    $swRunFolder = Join-Path $swRunsDir "RUN-PS-SW"
+    New-Item -ItemType Directory -Force -Path $swRunFolder, (Join-Path $swHookWs "factory\lessons\raw") | Out-Null
+    $swAuditFile = Join-Path $swRunsDir "audit.jsonl"
+    $swLastEdit = Join-Path $swRunFolder ".last_edit_utc"
+    function Invoke-PostEdit($toolName, $pathVal, $stepNum) {
+        (@{ cwd = $swHookWs; conversationId = "conv-sw"; stepIdx = $stepNum; toolCall = @{ name = $toolName; args = @{ Path = $pathVal } } } | ConvertTo-Json -Depth 6 -Compress) | powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $postHook | Out-Null
+        return ((Get-Content $swAuditFile | Select-Object -Last 1) | ConvertFrom-Json)
+    }
+
+    Set-Content (Join-Path $swRunsDir ".active_run") '{"runId":"RUN-PS-SW","targetProject":".","status":"implementing"}'
+    $rRel = Invoke-PostEdit "edit_file" "src\app.py" 1
+    $rRoot = Invoke-PostEdit "write_file" "README.md" 2
+    Assert-True ($rRel.editedProject -eq $true -and $rRoot.editedProject -eq $true -and (Test-Path -LiteralPath $swLastEdit)) "post_tool_audit.ps1 sets editedProject=true for relative and root files when targetProject='.'"
+
+    $metaPaths = @(".agents\x.py", "factory\specs\SPEC-1.md", ".git\HEAD", (Join-Path $swHookWs ".agents\y.py"), (Join-Path $swHookWs "factory\runs\x.json"), (Join-Path $swHookWs ".git\config"))
+    $metaAllFalse = $true
+    $stepCounter = 10
+    foreach ($mp in $metaPaths) {
+        if (Test-Path -LiteralPath $swLastEdit) { Remove-Item -LiteralPath $swLastEdit -Force }
+        $mr = Invoke-PostEdit "edit_file" $mp $stepCounter
+        $stepCounter++
+        if ($mr.editedProject -ne $false -or (Test-Path -LiteralPath $swLastEdit)) { $metaAllFalse = $false }
+    }
+    Assert-True $metaAllFalse "post_tool_audit.ps1 preserves editedProject=false for relative and absolute .agents/, factory/, and .git/ edits"
+
+    Set-Content (Join-Path $swRunsDir ".active_run") '{"runId":"RUN-PS-SW","targetProject":"","status":"implementing"}'
+    if (Test-Path -LiteralPath $swLastEdit) { Remove-Item -LiteralPath $swLastEdit -Force }
+    $rEmpty = Invoke-PostEdit "edit_file" "src\app.py" 20
+    Assert-True ($rEmpty.editedProject -eq $true -and (Test-Path -LiteralPath $swLastEdit)) "post_tool_audit.ps1 sets editedProject=true when targetProject is empty"
+
+    Remove-Item -LiteralPath (Join-Path $swRunsDir ".active_run") -Force
+    if (Test-Path -LiteralPath $swLastEdit) { Remove-Item -LiteralPath $swLastEdit -Force }
+    $rNoActive = Invoke-PostEdit "edit_file" "src\app.py" 30
+    Assert-True ($rNoActive.editedProject -eq $false -and (-not (Test-Path -LiteralPath $swLastEdit))) "post_tool_audit.ps1 keeps editedProject=false when no .active_run exists"
+
     # Stop hook dedup test (#5)
     $stopHook = Join-Path $plugin "hooks\stop_quality_gate.ps1"
     $failFile = Join-Path $hookWs "factory\runs\.session-failures-conv-dedup.jsonl"
@@ -198,6 +236,14 @@ try {
     Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory\assets\logo.svg"))) "install-plugin.ps1 -Mode Copy installs v$($manifest.version) including assets/logo.svg"
     powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall -ConfigDir $fakeCfg | Out-Null
     Assert-True ($LASTEXITCODE -eq 0 -and (-not (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory")))) "install-plugin.ps1 -Uninstall cleans up cleanly"
+
+    # Workspace installer cleanliness (SPEC-006 AC-4)
+    $wsInstDir = Join-Path $tmpRoot "inst-ws"
+    $wsInstaller = Join-Path $ws "scripts\install.ps1"
+    powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $wsInstaller -Mode Workspace -TargetWorkspace $wsInstDir | Out-Null
+    $wsInstCode = $LASTEXITCODE
+    $retiredDirName = "proj" + "ects"
+    Assert-True ($wsInstCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $wsInstDir "factory\specs\.gitkeep")) -and (-not (Test-Path -LiteralPath (Join-Path $wsInstDir $retiredDirName)))) "install.ps1 -Mode Workspace exits 0, creates factory\specs\.gitkeep, and omits retired monorepo dir"
 } finally {
     if (Test-Path -LiteralPath $tmpRoot) { Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue }
 }

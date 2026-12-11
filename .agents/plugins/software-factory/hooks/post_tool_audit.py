@@ -347,7 +347,9 @@ def main():
                 if edited_lower.startswith(ws_lower + "/"):
                     rel_path = edited_lower[len(ws_lower) + 1 :]
             else:
-                rel_path = edited_lower.lstrip("./")
+                rel_path = re.sub(r"^(?:\./)+", "", edited_lower).lstrip("/")
+                if rel_path == ".":
+                    rel_path = ""
 
             if rel_path:
                 is_factory_meta = (
@@ -359,14 +361,14 @@ def main():
                     or rel_path == ".git"
                 )
                 if not is_factory_meta:
-                    norm_active_target = active_target_project.lstrip("./").rstrip("/").lower()
+                    norm_active_target = re.sub(r"^(?:\./)+", "", active_target_project).strip("/").lower()
+                    if norm_active_target == ".":
+                        norm_active_target = ""
                     if active_run_id and not norm_active_target:
                         edited_project = True
                     elif norm_active_target:
                         if rel_path.startswith(norm_active_target + "/") or rel_path == norm_active_target:
                             edited_project = True
-                    elif rel_path.startswith("projects/") or rel_path == "projects":
-                        edited_project = True
 
         redacted_err = redact_secrets(err_text) if err_text.strip() else ""
         exit_code = extract_exit_code(payload, tool_call)
