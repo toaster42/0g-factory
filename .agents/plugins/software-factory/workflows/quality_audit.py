@@ -1,7 +1,7 @@
 """Software Factory — Read-Only Parallel Codebase Quality & Security Audit (run_workflow).
 
 Args:
-    target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
+    target_project (str, optional): Target project directory ("." for workspace root, or an optional workspace subdirectory; default: ".").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
     plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
     max_modules (int, optional): Maximum module partitions to fan out (default: 8).
