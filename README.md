@@ -1,8 +1,16 @@
-# Software Factory
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-banner.jpg" />
+    <img src="docs/assets/hero-banner.jpg" alt="0G FACTORY — Build, Weightlessly" width="100%" />
+  </picture>
+</p>
 
-An automated, stack-agnostic, human-gated **Software Production House** with a built-in **Capture → Synthesize → Promote (Kaizen)** continuous-improvement loop.
+# 0G FACTORY
 
-Software Factory pairs structured specifications and multi-stage verification with strict human checkpoints so AI agents can plan, build, review, and test autonomously—without ever shipping unreviewed code, pushing to protected branches, or silently rewriting their own rules.
+> **Build, Weightlessly.** An automated, stack-agnostic, human-gated **Software Production House** with a built-in **Capture → Synthesize → Promote (Kaizen)** continuous-improvement loop.
+
+**0G FACTORY** pairs structured specifications and multi-stage verification with strict human checkpoints so AI agents can plan, build, review, and test autonomously—without ever shipping unreviewed code, pushing to protected branches, or silently rewriting their own rules.
 
 ---
 
@@ -36,7 +44,7 @@ Use this mode if you want to use **Android Studio’s built-in Gemini Agent Mode
 Android Studio discovers Agent Skills from `~/.agents/skills/` (or `<project>/.agents/skills/`) rather than `.agents/plugins/*/skills/`. Run the installer from the repository root in PowerShell:
 
 ```powershell
-# Link all 7 Software Factory skills into ~/.agents/skills/ (keeps project git trees clean)
+# Link all 7 0G FACTORY skills into ~/.agents/skills/ (keeps project git trees clean)
 .\scripts\install-android-studio.ps1
 ```
 
@@ -48,8 +56,8 @@ Optional flags:
 
 #### 2. Open Your Android Project & Configure Permissions
 1. Open the Android project directly in Android Studio (for example, `projects/GlidePad/`), so Gradle sync, Kotlin/Compose indexing, Logcat, Compose Previews, and Emulator tools work natively.
-   - Note: `projects/GlidePad/AGENTS.md` is already configured with GlidePad’s project invariants (`P-04`) and the Software Factory Android Studio contract.
-   - For any *other* Android repo, copy the Software Factory section into that repo’s root `AGENTS.md` (and preserve its existing rules).
+   - Note: `projects/GlidePad/AGENTS.md` is already configured with GlidePad’s project invariants (`P-04`) and the 0G FACTORY Android Studio contract.
+   - For any *other* Android repo, copy the 0G FACTORY section into that repo’s root `AGENTS.md` (and preserve its existing rules).
 2. Switch Gemini in Android Studio to **Agent Mode**.
 3. Keep `git push`, `gh pr`, and destructive shell commands set to **manual confirmation** in Android Studio’s Agent permissions (Android Studio does not execute Antigravity’s `hooks.json`).
 
@@ -70,7 +78,7 @@ When opened inside `projects/<name>/`, the single-agent playbook automatically r
 Use Antigravity App, Antigravity IDE, or `agy` CLI for parallel multi-agent workflows (`run_workflow`, `/swarm`), isolated custom subagents (`invoke_subagent`), and deterministic lifecycle hooks (`hooks.json`).
 
 #### Use Directly in This Repo
-Open the `Software Factory` folder in Antigravity—the bundled plugin under `.agents/plugins/software-factory/` and root `AGENTS.md` are discovered automatically.
+Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin under `.agents/plugins/software-factory/` and root `AGENTS.md` are discovered automatically.
 
 #### Install Globally Across All Antigravity Workspaces
 ```powershell
@@ -116,9 +124,10 @@ Open the `Software Factory` folder in Antigravity—the bundled plugin under `.a
 ## Repository Structure
 
 ```text
-Software Factory/
+0g-factory/
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
+├── docs/                             # GitHub Pages project page & hero assets
 ├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.3.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
@@ -139,7 +148,7 @@ Software Factory/
 └── scripts/                          # Installers for Antigravity and Android Studio
 ```
 
-> **Note on Standalone Nested Repos (`projects/<name>/.git`):** Subprojects like `projects/GlidePad/` are independent Git repositories (gitignored by the root `Software Factory` repo). Product branches, commits, pushes, and PRs run inside `projects/<name>/` against its own remote, while `factory/specs/` and `factory/runs/` stay tracked in `Software Factory`.
+> **Note on Standalone Nested Repos (`projects/<name>/.git`):** Subprojects like `projects/GlidePad/` are independent Git repositories (gitignored by the root `0g-factory` repo). Product branches, commits, pushes, and PRs run inside `projects/<name>/` against its own remote, while `factory/specs/` and `factory/runs/` stay tracked in `0g-factory`.
 
 ---
 

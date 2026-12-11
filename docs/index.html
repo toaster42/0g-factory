@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>0G FACTORY — Build, Weightlessly</title>
+  <link rel="icon" href="assets/icon-light.jpg" type="image/jpeg" media="(prefers-color-scheme: light)" />
+  <link rel="icon" href="assets/icon-dark.jpg" type="image/jpeg" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="assets/icon-light.jpg" type="image/jpeg" />
+  <meta name="description" content="0G FACTORY is an automated, stack-agnostic, human-gated software production house for Antigravity and Android Studio Agent Mode." />
+  <meta property="og:title" content="0G FACTORY — Build, Weightlessly" />
+  <meta property="og:description" content="Structured specs, disjoint multi-agent waves, adversarial QA, and human-gated releases." />
+  <meta property="og:image" content="assets/hero-banner.jpg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <picture class="brand-mark">
+          <source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.jpg" />
+          <img src="assets/icon-light.jpg" alt="" width="34" height="34" />
+        </picture>
+        <span>0G FACTORY</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#how-it-works">How It Works</a>
+        <a href="#architecture">Invariants</a>
+        <a href="#quick-start">Quick Start</a>
+        <a href="#feedback">Feedback</a>
+        <a class="nav-cta" href="https://github.com/toaster42/0g-factory" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-frame">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/hero-banner-dark.jpg" />
+            <img
+              src="assets/hero-banner.jpg"
+              alt="0G FACTORY — Build, Weightlessly isometric logo and modular assembly diagram"
+              width="1024"
+              height="576"
+            />
+          </picture>
+        </div>
+
+        <div class="hero-copy">
+          <div class="pill">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span>Build, Weightlessly</span>
+          </div>
+          <h1>Autonomous multi-agent delivery, anchored by human gates.</h1>
+          <p class="lead">
+            <strong>0G FACTORY</strong> is a stack-agnostic software production house for Antigravity and Android Studio Agent Mode.
+            It pairs structured specifications, disjoint parallel build waves, and adversarial QA with strict human checkpoints—and a
+            built-in Kaizen loop that never silently rewrites its own rules.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#quick-start">Get Started</a>
+            <a class="btn btn-secondary" href="#how-it-works">Explore the 4 Gates</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how-it-works">
+      <div class="container">
+        <div class="section-kicker">Gated Autonomy</div>
+        <h2>Four explicit checkpoints from idea to release</h2>
+        <p class="section-sub">
+          AI agents plan, build, review, and test autonomously—without ever shipping unreviewed code, pushing to protected branches, or mutating their own instructions without approval.
+        </p>
+
+        <div class="pipeline-grid">
+          <article class="card">
+            <span class="card-badge badge-human">Gate 1 · Human</span>
+            <h3>Spec &amp; Plan Approval</h3>
+            <p>
+              <code>factory-intake</code> explores the target repo, detects its stack, resolves ambiguities, and drafts
+              <code>SPEC-NNN</code> with numbered acceptance criteria (<code>AC-1..N</code>). Implementation waits for <code>gate1-approved.json</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-auto">Autonomous Floor</span>
+            <h3>Disjoint Waves &amp; QA</h3>
+            <p>
+              The Architect splits <code>AC-1..N</code> into non-overlapping <code>owned_paths</code>. Builders execute in parallel (or sequential mode),
+              followed by adversarial review and up to 3 remediation rounds before writing <code>verification-passed.json</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-human">Gate 2 · Human</span>
+            <h3>Release Packet</h3>
+            <p>
+              <code>factory-release</code> audits git status and diffs and compiles <code>release-packet.md</code>. Nothing is pushed or opened as a PR until you explicitly approve Gate 2.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge badge-human">Retro Gate · Human</span>
+            <h3>Kaizen Improvement</h3>
+            <p>
+              <code>record-lesson</code> captures non-obvious pitfalls in <code>factory/lessons/raw/</code>.
+              <code>retro-synthesizer</code> mines patterns and drafts <code>factory/proposals/retro-*.md</code> diffs for human sign-off.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-kicker">Engineering Invariants</div>
+        <h2>Built to prevent agent chaos</h2>
+        <p class="section-sub">
+          Every workflow is backed by deterministic scripts, rule-budget checks, and clear ownership boundaries.
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h3>Disjoint File Ownership</h3>
+            <p>
+              Every task in a parallel build wave has non-overlapping <code>owned_paths</code>, eliminating agent-on-agent merge conflicts before they happen.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Stack-Agnostic Detection</h3>
+            <p>
+              <code>detect_stack.ps1</code> infers install, build, lint, typecheck, and test commands across Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Gradle, Maven, and PowerShell.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Dual-Runtime Support</h3>
+            <p>
+              Run full parallel <code>run_workflow</code> / <code>/swarm</code> orchestration in Antigravity, or link skills into Android Studio’s built-in Gemini Agent Mode.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Bounded Remediation Loops</h3>
+            <p>
+              Review and QA fix cycles are capped at 3 rounds. If blocking defects remain, the factory emits <code>escalation-report.md</code> and hands control back to you.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Nested Git Repo Isolation</h3>
+            <p>
+              Target products in <code>projects/&lt;name&gt;/</code> keep their own <code>.git</code> history and remotes while specs and run receipts live cleanly in the factory ledger.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Rules-Budget Guardrails</h3>
+            <p>
+              <code>validate_skills.ps1</code> and <code>check_rules_budget.ps1</code> keep skill frontmatter valid and <code>AGENTS.md</code> within context limits.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="quick-start">
+      <div class="container">
+        <div class="section-kicker">Quick Start</div>
+        <h2>Install in your workspace or IDE</h2>
+        <p class="section-sub">
+          Choose your runtime below to link the 0G FACTORY skills, agents, and lifecycle hooks.
+        </p>
+
+        <div class="tabs" role="tablist" aria-label="Runtime installation options">
+          <button class="tab-btn" role="tab" id="tab-antigravity" aria-selected="true" aria-controls="panel-antigravity">
+            Antigravity (Full Multi-Agent)
+          </button>
+          <button class="tab-btn" role="tab" id="tab-android" aria-selected="false" aria-controls="panel-android" tabindex="-1">
+            Android Studio Agent Mode
+          </button>
+        </div>
+
+        <div id="panel-antigravity" class="tab-panel" role="tabpanel" aria-labelledby="tab-antigravity">
+          <div class="code-card">
+            <div class="code-header">
+              <span>PowerShell / Bash — Install Globally or Link</span>
+              <button class="copy-btn" type="button" data-copy="ag-install">Copy</button>
+            </div>
+            <pre><code id="ag-install"># Windows (PowerShell) — copy plugin globally into ~/.gemini/config/plugins/
+.\scripts\install-plugin.ps1
+
+# Or link directly to this repo so git pulls update globally
+.\scripts\install-plugin.ps1 -Mode Link
+
+# macOS / Linux
+./scripts/install-plugin.sh --mode link</code></pre>
+          </div>
+        </div>
+
+        <div id="panel-android" class="tab-panel" role="tabpanel" aria-labelledby="tab-android" hidden>
+          <div class="code-card">
+            <div class="code-header">
+              <span>PowerShell — Link Skills for Android Studio</span>
+              <button class="copy-btn" type="button" data-copy="as-install">Copy</button>
+            </div>
+            <pre><code id="as-install"># Link all 7 0G FACTORY skills into ~/.agents/skills/
+.\scripts\install-android-studio.ps1
+
+# Then invoke in Android Studio Agent Mode chat:
+# @factory-intake  |  @factory-orchestrator  |  @factory-qa-gate  |  @factory-release</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="feedback">
+      <div class="container">
+        <div class="feedback-box">
+          <div>
+            <div class="section-kicker">Open Feedback</div>
+            <h2>Trying 0G FACTORY? Tell us what breaks or clicks.</h2>
+            <p>
+              We're actively looking for constructive feedback on the gated-autonomy workflow, stack detection, skill ergonomics, and Kaizen retro loop.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/toaster42/0g-factory/issues" target="_blank" rel="noopener noreferrer">Share Feedback</a>
+            <a class="btn btn-secondary" href="https://github.com/toaster42/0g-factory#readme" target="_blank" rel="noopener noreferrer">Read Full README</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span><strong>0G FACTORY</strong> — Build, Weightlessly.</span>
+      <span>Human-gated multi-agent software production.</span>
+    </div>
+  </footer>
+
+  <script>
+    // Accessible tab switching
+    const tabButtons = Array.from(document.querySelectorAll('[role="tab"]'));
+    const tabPanels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+
+    function activateTab(btn) {
+      tabButtons.forEach((b) => {
+        const selected = b === btn;
+        b.setAttribute('aria-selected', String(selected));
+        b.tabIndex = selected ? 0 : -1;
+      });
+      tabPanels.forEach((panel) => {
+        panel.hidden = panel.id !== btn.getAttribute('aria-controls');
+      });
+    }
+
+    tabButtons.forEach((btn, idx) => {
+      btn.addEventListener('click', () => activateTab(btn));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          const next = e.key === 'ArrowRight'
+            ? (idx + 1) % tabButtons.length
+            : (idx - 1 + tabButtons.length) % tabButtons.length;
+          tabButtons[next].focus();
+          activateTab(tabButtons[next]);
+        }
+      });
+    });
+
+    // Copy to clipboard
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = document.getElementById(btn.dataset.copy);
+        if (!target || !navigator.clipboard) return;
+        await navigator.clipboard.writeText(target.textContent.trim());
+        const prev = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = prev; }, 1600);
+      });
+    });
+  </script>
+</body>
+</html>
