@@ -152,18 +152,22 @@ def test_python_hooks(tmp_dir):
         "nested_secret_val_999",
     ):
         assert leaked not in raw_trace_text, f"Secret leaked into trace: {leaked}"
-    # Oversized metadata conversationId must still respect <= 16,384 byte cap
+    # Oversized metadata conversationId must still respect <= 16,384 byte cap + modelTier capture (SPEC-006 AC-1)
     run_py(
         post,
         stdin_text=json.dumps({
             "cwd": str(active_ws),
             "conversationId": "C" * 20000,
             "stepIdx": 8,
+            "modelTier": "flash",
             "toolCall": {"name": "run_command", "args": {"CommandLine": "echo hi"}},
         }),
     )
     trace_lines_2 = [ln for ln in trace_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(trace_lines_2[-1].encode("utf-8")) <= 16384, "Oversized conversationId exceeded 16KB trace cap"
+    assert json.loads(trace_lines_2[-1]).get("modelTier") == "flash"
+    audit_lines_trace = [json.loads(ln) for ln in (active_ws / "factory" / "runs" / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert audit_lines_trace[-1].get("modelTier") == "flash"
     gitignore_text = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "factory/runs/*/traces/" in gitignore_text
 
@@ -372,16 +376,113 @@ def test_python_skill_helpers_and_stats(tmp_dir):
     repo_snap = json.loads(snap_proc.stdout)
     assert repo_snap["git"]["isRepo"] is True and all(".git/" not in e and e != ".git/" for e in repo_snap["directoryTree"])
 
-    # append_lesson.py
+    # append_lesson.py (SPEC-006 AC-1: model_tier & trace_ref)
     les_script = PLUGIN_ROOT / "skills" / "record-lesson" / "scripts" / "append_lesson.py"
     (g1_ws / "factory" / "lessons" / "raw").mkdir(parents=True, exist_ok=True)
     les = run_py(les_script, [
         "--agent-role", "factory_builder", "--scope", "project", "--category", "tooling",
         "--severity", "low", "--symptom", "s", "--root-cause", "r", "--recommendation", "rec",
-        "--tags", "python,ci", "--workspace-root", str(g1_ws),
+        "--tags", "python,ci", "--model-tier", "flash",
+        "--trace-ref", "factory/runs/RUN-1/traces/events.jsonl",
+        "--workspace-root", str(g1_ws),
     ])
     assert les.returncode == 0, les.stderr
-    assert Path(json.loads(les.stdout)["path"]).is_file()
+    les_path = Path(json.loads(les.stdout)["path"])
+    assert les_path.is_file()
+    les_doc = json.loads(les_path.read_text(encoding="utf-8"))
+    assert les_doc["model_tier"] == "flash" and les_doc["trace_ref"] == "factory/runs/RUN-1/traces/events.jsonl"
+    les_bad = run_py(les_script, [
+        "--agent-role", "factory_builder", "--scope", "process", "--category", "tooling",
+        "--severity", "low", "--symptom", "s", "--root-cause", "r", "--recommendation", "rec",
+        "--tags", "ci", "--model-tier", "invalid_tier", "--workspace-root", str(g1_ws),
+    ])
+    assert les_bad.returncode != 0
+
+    # check_proposal_regularization.py (SPEC-006 AC-4)
+    reg_script = PLUGIN_ROOT / "skills" / "retro-synthesizer" / "scripts" / "check_proposal_regularization.py"
+    reg_dir = tmp_dir / "reg-proposals"
+    reg_dir.mkdir()
+    good_prop = reg_dir / "good.md"
+    good_prop.write_text(
+        "# Kaizen Promotion Proposal: RETRO-GOOD\n"
+        "- **Status**: `pending_review`\n\n"
+        "## 1. Qualifying Patterns for Promotion\n"
+        "| Pattern ID | Scope | Module | Category | Count / Max Severity | Supporting Lesson IDs | Trace Ref | Export Target |\n"
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+        "| `P-01` | `process` | `verification` | `testing` | `2 / high` | `L-20261208-001` | `factory/runs/RUN-1/traces/events.jsonl` | `hook_guard` |\n\n"
+        "## 2. Rules Budget & Regularization Check\n"
+        "- **Pareto Cost Justification**: Zero added prompt tokens; deterministic hook check (<10ms).\n\n"
+        "## 3. Proposed Diffs\n\n"
+        "### Change 1 — `.agents/plugins/software-factory/hooks/stop_quality_gate.py` (`P-01`)\n"
+        "```diff\n--- a/.agents/plugins/software-factory/hooks/stop_quality_gate.py\n"
+        "+++ b/.agents/plugins/software-factory/hooks/stop_quality_gate.py\n@@ -1 +1 @@\n-old\n+new\n```\n\n"
+        "## 4. Candidates to Prune / Simplify\n"
+        "- Reviewed audit telemetry: all 7 skills active; no dead skills to prune.\n",
+        encoding="utf-8",
+    )
+    reg_ok = run_py(reg_script, ["--proposal", str(good_prop), "--json"])
+    assert reg_ok.returncode == 0, reg_ok.stdout + reg_ok.stderr
+    assert json.loads(reg_ok.stdout)["status"] == "PASS"
+
+    # 4 edits > max-edits=3 -> FAIL
+    cap_prop = reg_dir / "overcap.md"
+    cap_prop.write_text(
+        good_prop.read_text(encoding="utf-8").replace(
+            "## 4. Candidates to Prune / Simplify",
+            "### Change 2 — `a.py` (`P-01`)\n```diff\n+++ b/a.py\n+x\n```\n\n"
+            "### Change 3 — `b.py` (`P-01`)\n```diff\n+++ b/b.py\n+x\n```\n\n"
+            "### Change 4 — `c.py` (`P-01`)\n```diff\n+++ b/c.py\n+x\n```\n\n"
+            "## 4. Candidates to Prune / Simplify",
+        ),
+        encoding="utf-8",
+    )
+    reg_cap = run_py(reg_script, ["--proposal", str(cap_prop), "--max-edits", "3", "--json"])
+    assert reg_cap.returncode == 1 and json.loads(reg_cap.stdout)["editCount"] == 4
+
+    # Process leakage (projects/GlidePad + projects\win-app + C:/Users/... + plugin-relative skills/ in mixed proposal) -> FAIL
+    leak_prop = reg_dir / "leak.md"
+    leak_prop.write_text(
+        good_prop.read_text(encoding="utf-8").replace(
+            "+new",
+            "+# Check projects/GlidePad and projects\\win-app and C:/Users/micha/secret.txt",
+        ),
+        encoding="utf-8",
+    )
+    reg_leak = run_py(reg_script, ["--proposal", str(leak_prop), "--json"])
+    assert reg_leak.returncode == 1 and len(json.loads(reg_leak.stdout)["leakageFindings"]) >= 2
+
+    mixed_leak = reg_dir / "mixed-leak.md"
+    mixed_leak.write_text(
+        "# Kaizen Promotion Proposal: RETRO-MIX\n"
+        "## 1. Qualifying Patterns\n"
+        "| Pattern ID | Scope | Module |\n| :--- | :--- | :--- |\n"
+        "| `P-01` | `project` | `verification` |\n"
+        "| `P-02` | `process` | `verification` |\n"
+        "Lesson `L-20261208-001`.\n"
+        "- **Pareto Cost Justification**: Zero added tokens.\n"
+        "## 3. Proposed Diffs\n"
+        "### Change 1 — `skills/factory-qa-gate/SKILL.md`\n"
+        "```diff\n+++ b/skills/factory-qa-gate/SKILL.md\n+Check projects\\secret-app\\tests\n```\n"
+        "## 4. Candidates to Prune / Simplify\n- None.\n",
+        encoding="utf-8",
+    )
+    reg_mixed = run_py(reg_script, ["--proposal", str(mixed_leak), "--json"])
+    assert reg_mixed.returncode == 1 and any(
+        f["pattern"] == "hardcoded_project_path" for f in json.loads(reg_mixed.stdout)["leakageFindings"]
+    )
+
+    # Missing Candidates to Prune / Simplify (even if Prune / Rollback Criteria is present) -> FAIL
+    miss_prop = reg_dir / "missing.md"
+    miss_prop.write_text(
+        "# Kaizen Promotion Proposal: RETRO-MISS\n"
+        "## 1. Qualifying Patterns\n`P-01` `process` `verification` `L-20261208-001`\n"
+        "- **Prune / Rollback Criteria**: Revert if zero-lift.\n"
+        "## 3. Proposed Diffs\n### Change 1 — `.agents/plugins/software-factory/hooks/stop_quality_gate.py` (`P-01`)\n"
+        "```diff\n+++ b/.agents/plugins/software-factory/hooks/stop_quality_gate.py\n+clean\n```\n",
+        encoding="utf-8",
+    )
+    reg_miss = run_py(reg_script, ["--proposal", str(miss_prop), "--json"])
+    assert reg_miss.returncode == 1 and len(json.loads(reg_miss.stdout)["missingSections"]) >= 2
 
     # factory_stats.py (live workspace + synthetic efficiency metrics aggregation, SPEC-005 AC-6)
     stats = run_py(REPO_ROOT / "scripts" / "factory_stats.py", ["--workspace-root", str(REPO_ROOT), "--json"])

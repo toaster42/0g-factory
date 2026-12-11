@@ -26,7 +26,7 @@ Capture high-signal lessons into `factory/lessons/raw/` as individual timestampe
 
 ## Steps
 
-1. Run [scripts/append_lesson.ps1](./scripts/append_lesson.ps1) with all required fields (plus `-Outcome`, `-VerifiedPattern`, `-EvidenceRef`, and optional `-GlobalLedger` for global process lessons outside a factory workspace):
+1. Run [scripts/append_lesson.ps1](./scripts/append_lesson.ps1) (or cross-platform [scripts/append_lesson.py](./scripts/append_lesson.py) with `--kebab-case` flags) including all required fields plus optional `-Outcome`, `-VerifiedPattern`, `-EvidenceRef`, `-ModelTier` / `--model-tier` (`flash_lite`, `flash`, `pro`, `inherit`, `unknown`), `-TraceRef` / `--trace-ref` (e.g., `factory/runs/<run-id>/traces/events.jsonl`), and `-GlobalLedger` / `--global-ledger`:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/record-lesson/scripts/append_lesson.ps1" `
      -AgentRole "factory_builder" `
@@ -39,8 +39,18 @@ Capture high-signal lessons into `factory/lessons/raw/` as individual timestampe
      -Recommendation "Use PowerShell (.ps1) handlers for Windows hooks.json commands" `
      -VerifiedPattern "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./hooks/pre_tool_safety.ps1" `
      -EvidenceRef "Pester hook harness exit 0" `
+     -ModelTier "flash" `
+     -TraceRef "factory/runs/RUN-20261123-001/traces/events.jsonl" `
      -Tags "windows,hooks,powershell" `
      -RunId "RUN-20261123-001"
+   ```
+   On macOS/Linux (or directly via Python):
+   ```bash
+   python3 -B "<plugin-root>/skills/record-lesson/scripts/append_lesson.py" \
+     --agent-role factory_builder --scope process --category tooling --severity high \
+     --outcome verified_fix --symptom "..." --root-cause "..." --recommendation "..." \
+     --model-tier flash --trace-ref "factory/runs/RUN-20261123-001/traces/events.jsonl" \
+     --tags "windows,hooks,powershell" --run-id "RUN-20261123-001"
    ```
 2. Verify the script prints the written file path under `factory/lessons/raw/` and exits `0`.
 

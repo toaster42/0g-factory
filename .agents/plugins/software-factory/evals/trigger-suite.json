@@ -1,6 +1,11 @@
 {
-  "schema_version": "1.0",
-  "description": "Trigger precision/recall evaluation suite for the 7 core software-factory skills (20 queries per skill: 10 positive + 10 near-miss negatives, 60% train / 40% val split).",
+  "schema_version": "2.0",
+  "description": "Trigger precision/recall evaluation suite for the 7 core software-factory skills (28 queries per skill: 14 positive + 14 near-miss negatives across train, val, and locked pre-promotion test holdout splits).",
+  "split_policy": {
+    "train": "tuning",
+    "val": "selection",
+    "test": "locked_pre_promotion_holdout"
+  },
   "skills": {
     "factory-intake": [
       { "id": "FI-P01", "split": "train", "should_trigger": true, "query": "I want to build a new CLI tool under projects/log-slicer to filter JSONL logs. Let's spec it out." },
@@ -22,7 +27,15 @@
       { "id": "FI-N07", "split": "val", "should_trigger": false, "query": "Record a lesson about Gradle parallel file locks on Windows." },
       { "id": "FI-N08", "split": "val", "should_trigger": false, "query": "Audit projects/md-link-doctor for security issues without modifying files." },
       { "id": "FI-N09", "split": "val", "should_trigger": false, "query": "Build and ship SPEC-001 using ship_feature.py." },
-      { "id": "FI-N10", "split": "val", "should_trigger": false, "query": "Assemble release-packet.md for Gate 2 review." }
+      { "id": "FI-N10", "split": "val", "should_trigger": false, "query": "Assemble release-packet.md for Gate 2 review." },
+      { "id": "FI-TP01", "split": "test", "should_trigger": true, "query": "We want to add cross-platform macOS and Linux support to a new Python telemetry daemon in projects/pulse-agent; walk me through requirements and draft a spec." },
+      { "id": "FI-TP02", "split": "test", "should_trigger": true, "query": "Before touching any code, turn this rough idea for a static site link checker into SPEC-007 with clear non-goals and testable AC-1..N." },
+      { "id": "FI-TP03", "split": "test", "should_trigger": true, "query": "Help me scope out a local MCP server under projects/schema-lens and prepare the PRD for Gate 1 sign-off." },
+      { "id": "FI-TP04", "split": "test", "should_trigger": true, "query": "Ask me design questions one by one to pin down the architecture and acceptance criteria for an offline CSV export feature." },
+      { "id": "FI-TN01", "split": "test", "should_trigger": false, "query": "Gate 1 is already approved in gate1-approved.json; spin up the parallel builder waves for SPEC-006." },
+      { "id": "FI-TN02", "split": "test", "should_trigger": false, "query": "Detect the Python version, pytest command, and linter configuration inside projects/pulse-agent." },
+      { "id": "FI-TN03", "split": "test", "should_trigger": false, "query": "Execute check_proposal_regularization.py and check_rules_budget.py before our Retro Gate check." },
+      { "id": "FI-TN04", "split": "test", "should_trigger": false, "query": "Reproduce why snapshot_env.py hangs on Linux CI and write a failing regression test first." }
     ],
     "factory-orchestrator": [
       { "id": "FO-P01", "split": "train", "should_trigger": true, "query": "SPEC-002 is approved; execute the build, review, and QA pipeline for projects/GlidePad." },
@@ -44,7 +57,15 @@
       { "id": "FO-N07", "split": "val", "should_trigger": false, "query": "Write a technical spec and ask me clarifying questions before we approve Gate 1." },
       { "id": "FO-N08", "split": "val", "should_trigger": false, "query": "Check whether AGENTS.md exceeds the 20,000-token rules budget." },
       { "id": "FO-N09", "split": "val", "should_trigger": false, "query": "Only re-verify AC-1..5 and update verification-passed.json." },
-      { "id": "FO-N10", "split": "val", "should_trigger": false, "query": "Apply the approved promotion proposal retro-RUN-20261124-002.md." }
+      { "id": "FO-N10", "split": "val", "should_trigger": false, "query": "Apply the approved promotion proposal retro-RUN-20261124-002.md." },
+      { "id": "FO-TP01", "split": "test", "should_trigger": true, "query": "SPEC-006 has gate1-approved.json recorded — orchestrate the wave plan and ship_feature.py execution across the repo." },
+      { "id": "FO-TP02", "split": "test", "should_trigger": true, "query": "Triage this intermittent Windows vs. Linux path-separator test failure in projects/pulse-agent and fix it with TDD." },
+      { "id": "FO-TP03", "split": "test", "should_trigger": true, "query": "Launch a read-only multi-file security and architecture audit across projects/hook-hub to identify defects without editing code." },
+      { "id": "FO-TP04", "split": "test", "should_trigger": true, "query": "Route this approved 3-file bugfix spec through a fast-path subagent instead of spinning up a full multi-wave run." },
+      { "id": "FO-TN01", "split": "test", "should_trigger": false, "query": "I have a brand-new product idea for a Rust log tailer — help me write the PRD and get Gate 1 approval." },
+      { "id": "FO-TN02", "split": "test", "should_trigger": false, "query": "Inspect projects/pulse-agent and populate stack_profile using detect_stack.py without modifying or building anything." },
+      { "id": "FO-TN03", "split": "test", "should_trigger": false, "query": "All tests pass; verify the final AC-1..4 checklist against the diff and emit verification-passed.json." },
+      { "id": "FO-TN04", "split": "test", "should_trigger": false, "query": "Gather the verified run artifacts and assemble release-packet.md for my Gate 2 merge review." }
     ],
     "factory-qa-gate": [
       { "id": "FQ-P01", "split": "train", "should_trigger": true, "query": "Verify all AC-1..6 acceptance criteria for projects/md-link-doctor and write verification-passed.json." },
@@ -66,7 +87,15 @@
       { "id": "FQ-N07", "split": "val", "should_trigger": false, "query": "Compile release-packet.md and ask for Gate 2 human approval." },
       { "id": "FQ-N08", "split": "val", "should_trigger": false, "query": "Ask me clarifying questions about non-goals for a proposed feature." },
       { "id": "FQ-N09", "split": "val", "should_trigger": false, "query": "Move promoted lessons from factory/lessons/raw/ to factory/lessons/promoted/." },
-      { "id": "FQ-N10", "split": "val", "should_trigger": false, "query": "Write initial Wave 1 scaffolding for projects/api-gateway." }
+      { "id": "FQ-N10", "split": "val", "should_trigger": false, "query": "Write initial Wave 1 scaffolding for projects/api-gateway." },
+      { "id": "FQ-TP01", "split": "test", "should_trigger": true, "query": "Run the macOS and Linux verification commands for RUN-20261208-002, verify AC-1..6, and write verification-passed.json." },
+      { "id": "FQ-TP02", "split": "test", "should_trigger": true, "query": "Perform an adversarial code review of the new auth middleware diff for command injection, symlink escapes, and missing edge-case tests." },
+      { "id": "FQ-TP03", "split": "test", "should_trigger": true, "query": "Inspect the freshly captured desktop and mobile viewport screenshots with fresh eyes to catch any clipped buttons or layout overlap." },
+      { "id": "FQ-TP04", "split": "test", "should_trigger": true, "query": "Validate that snapshot_env.py and the full pytest suite pass after Round 2 remediation so we can sign off QA." },
+      { "id": "FQ-TN01", "split": "test", "should_trigger": false, "query": "Create a feature branch inside nested repo projects/GlidePad, commit the changes, and push to origin." },
+      { "id": "FQ-TN02", "split": "test", "should_trigger": false, "query": "Mine the raw failure traces in factory/runs/RUN-20261208-001/traces/ and draft a Kaizen proposal." },
+      { "id": "FQ-TN03", "split": "test", "should_trigger": false, "query": "Start implementing Wave 2 Task T-04 for approved SPEC-006." },
+      { "id": "FQ-TN04", "split": "test", "should_trigger": false, "query": "Record a lesson into factory/lessons/raw/ about pytest hanging when stdin is left open." }
     ],
     "factory-release": [
       { "id": "FR-P01", "split": "train", "should_trigger": true, "query": "QA and reviewer both passed — assemble release-packet.md for Gate 2 approval on RUN-20261124-002." },
@@ -88,7 +117,15 @@
       { "id": "FR-N07", "split": "val", "should_trigger": false, "query": "Fix a failing unit test in projects/md-link-doctor." },
       { "id": "FR-N08", "split": "val", "should_trigger": false, "query": "Audit projects/GlidePad for hardcoded secrets and race conditions." },
       { "id": "FR-N09", "split": "val", "should_trigger": false, "query": "Approve Gate 1 and create gate1-approved.json for SPEC-005." },
-      { "id": "FR-N10", "split": "val", "should_trigger": false, "query": "Run check_rules_budget.ps1 to check AGENTS.md token usage." }
+      { "id": "FR-N10", "split": "val", "should_trigger": false, "query": "Run check_rules_budget.ps1 to check AGENTS.md token usage." },
+      { "id": "FR-TP01", "split": "test", "should_trigger": true, "query": "Verification-passed.json is signed and clean — build release-packet.md with rollback instructions and diff stats for Gate 2." },
+      { "id": "FR-TP02", "split": "test", "should_trigger": true, "query": "Gate 2 is approved for RUN-20261208-002; commit inside nested repo projects/GlidePad, push the branch, and open the PR." },
+      { "id": "FR-TP03", "split": "test", "should_trigger": true, "query": "Audit git status for untracked scratch files on Linux, record gate2-approved.json, and finalize the release handoff." },
+      { "id": "FR-TP04", "split": "test", "should_trigger": true, "query": "I'm ready to merge the verified Python CLI changes — package the Gate 2 packet linking raw lessons and test receipts." },
+      { "id": "FR-TN01", "split": "test", "should_trigger": false, "query": "Run an adversarial security review on the diff and generate verification-passed.json first." },
+      { "id": "FR-TN02", "split": "test", "should_trigger": false, "query": "Draft SPEC-008 for a new release-notes generator before we write any implementation code." },
+      { "id": "FR-TN03", "split": "test", "should_trigger": false, "query": "Check what build and lint tools projects/hook-hub uses via detect_stack.py." },
+      { "id": "FR-TN04", "split": "test", "should_trigger": false, "query": "Retro Gate is approved — apply the approved diffs from retro-RUN-20261208-001.md to SKILL.md." }
     ],
     "factory-stack-detect": [
       { "id": "FS-P01", "split": "train", "should_trigger": true, "query": "Inspect projects/GlidePad and detect its languages, package manager, and build/test commands." },
@@ -110,7 +147,15 @@
       { "id": "FS-N07", "split": "val", "should_trigger": false, "query": "Perform a security code review on projects/GlidePad." },
       { "id": "FS-N08", "split": "val", "should_trigger": false, "query": "Launch ship_feature.py for SPEC-002." },
       { "id": "FS-N09", "split": "val", "should_trigger": false, "query": "Assemble release-packet.md for Gate 2." },
-      { "id": "FS-N10", "split": "val", "should_trigger": false, "query": "Refactor MainActivity.kt to fix window insets." }
+      { "id": "FS-N10", "split": "val", "should_trigger": false, "query": "Refactor MainActivity.kt to fix window insets." },
+      { "id": "FS-TP01", "split": "test", "should_trigger": true, "query": "Scan projects/pulse-agent on macOS and Linux to detect Poetry vs. uv and normalize its lint, typecheck, and pytest commands." },
+      { "id": "FS-TP02", "split": "test", "should_trigger": true, "query": "Run detect_stack.py against nested repo projects/GlidePad to see its Gradle wrapper and Android test invocations." },
+      { "id": "FS-TP03", "split": "test", "should_trigger": true, "query": "Inspect projects/hook-hub and tell me whether it uses npm, pnpm, or bun and what its typecheck command is." },
+      { "id": "FS-TP04", "split": "test", "should_trigger": true, "query": "Check projects/log-slicer for Cargo.toml, pyproject.toml, or go.mod so we have an accurate stack_profile before planning." },
+      { "id": "FS-TN01", "split": "test", "should_trigger": false, "query": "Run the full test suite in projects/pulse-agent and verify AC-1..4 for verification-passed.json." },
+      { "id": "FS-TN02", "split": "test", "should_trigger": false, "query": "Fix the failing unit test in projects/hook-hub where webhook signatures fail validation." },
+      { "id": "FS-TN03", "split": "test", "should_trigger": false, "query": "Write a Gate 1 spec for migrating projects/log-slicer from pip to uv." },
+      { "id": "FS-TN04", "split": "test", "should_trigger": false, "query": "Append a lesson to factory/lessons/raw/ noting that uv requires --frozen in CI." }
     ],
     "record-lesson": [
       { "id": "RL-P01", "split": "train", "should_trigger": true, "query": "Capture a lesson about Pop-Location resetting LASTEXITCODE on Windows into factory/lessons/raw/." },
@@ -132,7 +177,15 @@
       { "id": "RL-N07", "split": "val", "should_trigger": false, "query": "Push our branch and create a pull request." },
       { "id": "RL-N08", "split": "val", "should_trigger": false, "query": "Run check_rules_budget.ps1 and validate_skills.ps1 across the plugin." },
       { "id": "RL-N09", "split": "val", "should_trigger": false, "query": "Detect the build commands for projects/md-link-doctor." },
-      { "id": "RL-N10", "split": "val", "should_trigger": false, "query": "We are inside a run_workflow builder agent — return lessons directly in finish.lessons[] instead." }
+      { "id": "RL-N10", "split": "val", "should_trigger": false, "query": "We are inside a run_workflow builder agent — return lessons directly in finish.lessons[] instead." },
+      { "id": "RL-TP01", "split": "test", "should_trigger": true, "query": "Log a cross-platform lesson in factory/lessons/raw/ explaining why tempfile cleanup failed on Windows due to open file handles." },
+      { "id": "RL-TP02", "split": "test", "should_trigger": true, "query": "Record a high-signal process lesson with model_tier and trace_ref pointing to factory/runs/RUN-20261208-001/traces/events.jsonl." },
+      { "id": "RL-TP03", "split": "test", "should_trigger": true, "query": "During our interactive debugging session we found snapshot_env.py omitted VIRTUAL_ENV — save this fix via append_lesson.py." },
+      { "id": "RL-TP04", "split": "test", "should_trigger": true, "query": "Capture the root cause of that nested-repo worktree mismatch in projects/GlidePad into the raw Kaizen ledger." },
+      { "id": "RL-TN01", "split": "test", "should_trigger": false, "query": "Cluster all raw lessons from RUN-20261208-001, inspect raw traces, and draft a Promotion Proposal." },
+      { "id": "RL-TN02", "split": "test", "should_trigger": false, "query": "Run check_proposal_regularization.py on factory/proposals/retro-RUN-20261208-001.md." },
+      { "id": "RL-TN03", "split": "test", "should_trigger": false, "query": "Fix that typo in README.md line 14 — no need to document anything." },
+      { "id": "RL-TN04", "split": "test", "should_trigger": false, "query": "Emit this lesson inside our run_workflow worker's structured finish.lessons[] payload instead of calling append_lesson." }
     ],
     "retro-synthesizer": [
       { "id": "RS-P01", "split": "train", "should_trigger": true, "query": "Run a Kaizen retrospective over factory/lessons/raw/ and draft a Promotion Proposal." },
@@ -154,7 +207,15 @@
       { "id": "RS-N07", "split": "val", "should_trigger": false, "query": "Triage and fix a NullPointerException crash in projects/GlidePad." },
       { "id": "RS-N08", "split": "val", "should_trigger": false, "query": "Perform a read-only security audit of projects/md-link-doctor." },
       { "id": "RS-N09", "split": "val", "should_trigger": false, "query": "Capture a verified working fix via append_lesson.ps1." },
-      { "id": "RS-N10", "split": "val", "should_trigger": false, "query": "Review this PR diff for SQL injection and race conditions." }
+      { "id": "RS-N10", "split": "val", "should_trigger": false, "query": "Review this PR diff for SQL injection and race conditions." },
+      { "id": "RS-TP01", "split": "test", "should_trigger": true, "query": "Inspect raw failure traces alongside factory/lessons/raw/, check past rejected proposals, and synthesize a regularized Promotion Proposal." },
+      { "id": "RS-TP02", "split": "test", "should_trigger": true, "query": "Run check_proposal_regularization.py, check_rules_budget.py, and validate_skills.py before submitting retro-RUN-20261208-001.md for Retro Gate." },
+      { "id": "RS-TP03", "split": "test", "should_trigger": true, "query": "Identify zero-load skills from audit telemetry as pruning candidates and draft a simplification proposal in factory/proposals/." },
+      { "id": "RS-TP04", "split": "test", "should_trigger": true, "query": "Human approved the Retro Gate — apply retro-RUN-20261208-001.md, move processed lessons to promoted/, and archive one-offs." },
+      { "id": "RS-TN01", "split": "test", "should_trigger": false, "query": "Just record this single Python subprocess encoding bug I hit during an interactive turn using append_lesson.py." },
+      { "id": "RS-TN02", "split": "test", "should_trigger": false, "query": "Verify AC-1..6 for SPEC-006 and write factory/runs/RUN-20261208-002/verification-passed.json." },
+      { "id": "RS-TN03", "split": "test", "should_trigger": false, "query": "Package release-packet.md and open the Gate 2 pull request for projects/GlidePad." },
+      { "id": "RS-TN04", "split": "test", "should_trigger": false, "query": "Orchestrate the Wave 1 and Wave 2 builders for approved SPEC-006 using ship_feature.py." }
     ]
   }
 }

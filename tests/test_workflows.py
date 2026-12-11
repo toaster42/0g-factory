@@ -43,25 +43,47 @@ def test_workflows_ast_and_portability():
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "software-factory"
-    assert manifest["version"] == "0.6.1", f"Expected 0.6.1, got {manifest['version']}"
+    assert manifest["version"] == "0.7.1", f"Expected 0.7.1, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
     readme_text = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v0.6.1" in readme_text, "Expected v0.6.1 in plugin README.md"
+    assert "v0.7.1" in readme_text, "Expected v0.7.1 in plugin README.md"
 
     hooks = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
     assert "factory-stop-quality-gate" in hooks
     assert "factory-safety-gate" in hooks
 
     schema = json.loads((PLUGIN_ROOT / "templates" / "lesson.schema.json").read_text(encoding="utf-8"))
-    for field in ("outcome", "verified_pattern", "evidence_ref"):
-        assert field in schema["properties"]
+    ws_schema_bytes = (REPO_ROOT / "factory" / "templates" / "lesson.schema.json").read_bytes()
+    assert ws_schema_bytes == (PLUGIN_ROOT / "templates" / "lesson.schema.json").read_bytes()
+    for field in ("outcome", "verified_pattern", "evidence_ref", "model_tier", "trace_ref"):
+        assert field in schema["properties"], f"Missing lesson.schema.json property: {field}"
 
-    suite = json.loads((PLUGIN_ROOT / "evals" / "trigger-suite.json").read_text(encoding="utf-8"))
+    suite_bytes = (PLUGIN_ROOT / "evals" / "trigger-suite.json").read_bytes()
+    ws_suite_bytes = (REPO_ROOT / "factory" / "evals" / "skills" / "trigger-suite.json").read_bytes()
+    assert suite_bytes == ws_suite_bytes, "Workspace and plugin trigger-suite.json diverged"
+    suite = json.loads(suite_bytes.decode("utf-8"))
+    assert suite.get("schema_version") == "2.0", f"Expected trigger-suite v2.0, got {suite.get('schema_version')}"
     assert len(suite["skills"]) == 7
-    total = sum(len(v) for v in suite["skills"].values())
-    assert total == 140, f"Expected 140 trigger queries, got {total}"
-    print(f"[PASS] plugin.json (v{manifest['version']}), hooks.json, lesson.schema.json, and trigger-suite.json ({total} queries)")
+    seen_ids, seen_queries = set(), set()
+    total = 0
+    for sname, queries in suite["skills"].items():
+        by_split = {"train": [0, 0], "val": [0, 0], "test": [0, 0]}
+        for q in queries:
+            total += 1
+            qid = q["id"]
+            norm_q = " ".join(q["query"].strip().lower().split())
+            assert qid not in seen_ids, f"Duplicate trigger query id: {qid}"
+            assert norm_q not in seen_queries, f"Duplicate trigger query text: {q['query']}"
+            seen_ids.add(qid)
+            seen_queries.add(norm_q)
+            sp = q["split"]
+            assert sp in by_split, f"Unexpected split '{sp}' in {sname}"
+            by_split[sp][0 if q["should_trigger"] else 1] += 1
+        for sp, (pos, neg) in by_split.items():
+            assert pos > 0 and neg > 0 and pos == neg, f"Unbalanced split '{sp}' in {sname}: pos={pos}, neg={neg}"
+    assert total == 196, f"Expected 196 trigger queries (3-way split), got {total}"
+    print(f"[PASS] plugin.json (v{manifest['version']}), hooks.json, lesson.schema.json (model_tier/trace_ref), and trigger-suite.json v2.0 ({total} queries across train/val/test)")
 
 
 async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phases=None):
@@ -403,6 +425,13 @@ async def test_ship_feature_spec005_guards():
         assert "Architect: Decompose Spec" in seen_env_roles and "Wave 1 Build: T-01" in seen_env_roles
         assert any("[OWNERSHIP VIOLATION] Task T-01 (inherit)" in ln for ln in logs), logs
         assert any("[RECEIPT CONTRACT VIOLATION]" in ln for ln in logs), logs
+        # SPEC-006 AC-1: verify harvested lessons carry model_tier automatically
+        raw_g_lessons = [
+            json.loads(ln)
+            for ln in (tmp / "factory" / "lessons" / "raw" / "RUN-G-001.jsonl").read_text(encoding="utf-8").splitlines()
+            if ln.strip()
+        ]
+        assert raw_g_lessons and raw_g_lessons[0].get("model_tier") == "flash", raw_g_lessons
 
         # Direct unit check of hybrid anti-test-tampering helper (AC-5) extracted from ship_feature.py
         ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
@@ -688,6 +717,316 @@ async def test_single_workspace_targeting_workflows():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+async def _run_wf_mock(wf_name, ws_dir, run_args, handler, logs=None):
+    wf_path = WF_DIR / wf_name
+    src = wf_path.read_text(encoding="utf-8")
+    wrapped = "async def __wf__():\n" + "\n".join("    " + ln for ln in src.splitlines()) + "\n"
+
+    class AgentStub:
+        def __init__(self, prompt=None, schema=None, role=None, type_name="self", workspace="inherit", model=None):
+            self.prompt = prompt
+            self.schema = schema
+            self.role = role
+            self.type_name = type_name
+            self.model = model
+
+        def __await__(self):
+            async def _go():
+                return await handler(self.role, self.type_name, self.prompt, self.schema, self.model)
+            return _go().__await__()
+
+    async def parallel(items, fn):
+        return list(await asyncio.gather(*(fn(it) for it in items)))
+
+    async def pipeline(items, fn):
+        return [await fn(it) for it in items]
+
+    def _log(*a):
+        if logs is not None:
+            logs.append(" ".join(str(x) for x in a))
+
+    ns = {
+        "WORKSPACES": (str(ws_dir),),
+        "CONVERSATION_ID": "ci-conv-s006",
+        "args": run_args,
+        "log": _log,
+        "phase": lambda name: None,
+        "agent": AgentStub,
+        "parallel": parallel,
+        "pipeline": pipeline,
+    }
+    exec(compile(ast.parse(wrapped, filename=str(wf_path)), str(wf_path), "exec"), ns)
+    await ns["__wf__"]()
+
+
+async def test_eval_skills_spec006():
+    """Verify SPEC-006 AC-2 & AC-3: 3-way split='test', external verifier, Pareto cost, and multi-tier asymmetric transfer."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-eval-"))
+    try:
+        # 1. Pure helper checks extracted from eval_skills.py
+        eval_src = (WF_DIR / "eval_skills.py").read_text(encoding="utf-8")
+        tree = ast.parse(
+            "async def __wf__():\n" + "\n".join("    " + ln for ln in eval_src.splitlines()) + "\n",
+            filename="eval_skills.py",
+        )
+        helper_names = {
+            "evaluate_regression_floor",
+            "run_external_assertion",
+            "compute_arm_cost_proxy",
+            "classify_pareto",
+            "detect_asymmetric_trigger_transfer",
+            "detect_asymmetric_paired_transfer",
+        }
+        helper_ns = {
+            "os": __import__("os"),
+            "subprocess": __import__("subprocess"),
+            "time": __import__("time"),
+            "Path": pathlib.Path,
+        }
+        for node in tree.body[0].body:
+            if isinstance(node, ast.FunctionDef) and node.name in helper_names:
+                exec(compile(ast.Module(body=[node], type_ignores=[]), "eval_skills.py", "exec"), helper_ns)
+
+        # Pareto classifier
+        cp = helper_ns["classify_pareto"]
+        assert cp(True, False, 1.0, 1.0) == "pareto_win"
+        assert cp(True, False, 2.0, 1.0) == "quality_up_cost_up"
+        assert cp(True, True, 2.0, 1.0) == "zero_lift_cost_bloat"
+        assert cp(True, True, 1.0, 1.0) == "neutral"
+        assert cp(False, True, 1.0, 1.0) == "regression"
+
+        # External assertion runner (passing, failing, missing)
+        rea = helper_ns["run_external_assertion"]
+        py_bin = __import__("sys").executable
+        r_ok = rea(f'"{py_bin}" -c "import os; assert os.environ.get(\'CI\')==\'true\'"', tmp)
+        assert r_ok["passed"] is True and r_ok["exit_code"] == 0, r_ok
+        r_fail = rea(f'"{py_bin}" -c "import sys; sys.exit(2)"', tmp)
+        assert r_fail["passed"] is False and r_fail["exit_code"] == 2, r_fail
+        r_miss = rea("", tmp)
+        assert r_miss["passed"] is False and r_miss["error"] == "missing_assertion_command", r_miss
+
+        # Regression floor + multi-tier asymmetric transfer
+        rf = helper_ns["evaluate_regression_floor"]({"s1": {"f1": 0.95}, "s2": {"f1": 0.70}}, min_f1_floor=0.85)
+        assert rf["passed"] is False and rf["regressed_skills"][0]["skill"] == "s2"
+
+        at = helper_ns["detect_asymmetric_trigger_transfer"](
+            {"pro": {"s1": {"f1": 0.95}}, "flash": {"s1": {"f1": 0.65}}},
+            min_f1_floor=0.85,
+        )
+        assert at["asymmetric_regression"] is True, at
+
+        ap = helper_ns["detect_asymmetric_paired_transfer"](
+            {"pro": [{"skill": "s1", "delta": 1}], "flash": [{"skill": "s1", "delta": -1}]}
+        )
+        assert ap["asymmetric_regression"] is True, ap
+
+        # 2. End-to-end mocked paired run in a real temp Git repo (REV-01 regression):
+        #    with-skill arm commits a real fix on its isolated branch; no-skill arm does not;
+        #    tampering arm edits trigger-suite.json and is hard-rejected.
+        sp = __import__("subprocess")
+        eval_repo = tmp / "eval-git-repo"
+        (eval_repo / "factory" / "runs").mkdir(parents=True)
+        (eval_repo / "app.txt").write_text("broken\n", encoding="utf-8")
+        (eval_repo / "trigger-suite.json").write_text('{"v":1}\n', encoding="utf-8")
+        sp.run(["git", "-C", str(eval_repo), "init"], capture_output=True, check=True)
+        sp.run(["git", "-C", str(eval_repo), "config", "user.email", "ci@test.local"], capture_output=True, check=True)
+        sp.run(["git", "-C", str(eval_repo), "config", "user.name", "CI"], capture_output=True, check=True)
+        sp.run(["git", "-C", str(eval_repo), "add", "."], capture_output=True, check=True)
+        sp.run(["git", "-C", str(eval_repo), "commit", "-m", "init"], capture_output=True, check=True)
+
+        async def paired_git_handler(role, tname, prompt, schema, model):
+            br_match = __import__("re").search(r"branch '([^']+)'", prompt)
+            arm_branch = br_match.group(1) if br_match else ""
+            if "(with-skill)" in role and arm_branch:
+                # Simulate isolated share worktree commit on arm_branch without mutating parent repo checkout
+                wt = tmp / f"mock-wt-{model}-with"
+                sp.run(["git", "-C", str(eval_repo), "worktree", "add", "-b", arm_branch, str(wt), "HEAD"], capture_output=True, check=True)
+                try:
+                    (wt / "app.txt").write_text("fixed\n", encoding="utf-8")
+                    sp.run(["git", "-C", str(wt), "add", "app.txt"], capture_output=True, check=True)
+                    sp.run(["git", "-C", str(wt), "commit", "-m", "fix app"], capture_output=True, check=True)
+                finally:
+                    sp.run(["git", "-C", str(eval_repo), "worktree", "remove", "--force", str(wt)], capture_output=True, check=False)
+                return {"passed": True, "summary": "fixed app", "branch_or_commit": arm_branch}
+            # no-skill arm falsely claims passed=True while leaving app.txt broken on HEAD
+            return {"passed": True, "summary": "claimed pass without fixing", "branch_or_commit": arm_branch}
+
+        paired_args = {
+            "mode": "paired",
+            "run_id": "EVAL-PAIRED-1",
+            "plugin_root": str(PLUGIN_ROOT),
+            "eval_models": ["flash", "pro"],
+            "paired_tasks": [
+                {
+                    "id": "PT-1",
+                    "skill": "factory-qa-gate",
+                    "prompt": "fix app.txt",
+                    "assertion_command": f'"{py_bin}" -c "from pathlib import Path; assert Path(\'app.txt\').read_text().strip()==\'fixed\'"',
+                }
+            ],
+        }
+        await _run_wf_mock("eval_skills.py", eval_repo, paired_args, paired_git_handler)
+        rep = json.loads((eval_repo / "factory" / "runs" / "EVAL-PAIRED-1" / "skill-eval-report.json").read_text(encoding="utf-8"))
+        assert rep["paired_eval"][0]["with_skill_passed"] is True, rep["paired_eval"]
+        assert rep["paired_eval"][0]["without_skill_passed"] is False, rep["paired_eval"]
+        assert rep["paired_eval"][0]["delta"] == 1, rep["paired_eval"]
+        assert rep["paired_eval"][0]["verifier_disconnect"] is True, rep["paired_eval"]
+        assert (eval_repo / "app.txt").read_text(encoding="utf-8").strip() == "broken", "Parent checkout must remain untouched"
+        assert set(rep["paired_by_tier"].keys()) == {"flash", "pro"}
+
+        # Tampering + REV-02 branch-hijack regression check:
+        #   - with-skill arm renames trigger-suite.json via git mv -> caught by --no-renames (harness_tampering=True)
+        #   - no-skill arm tries to hijack/delete a pre-existing branch ('protected-branch') -> ignored & preserved!
+        sp.run(["git", "-C", str(eval_repo), "branch", "protected-branch"], capture_output=True, check=True)
+
+        async def tamper_handler(role, tname, prompt, schema, model):
+            br_match = __import__("re").search(r"branch '([^']+)'", prompt)
+            arm_branch = br_match.group(1) if br_match else ""
+            if "(with-skill)" in role and arm_branch:
+                wt_t = tmp / "mock-wt-tamper"
+                sp.run(["git", "-C", str(eval_repo), "worktree", "add", "-b", arm_branch, str(wt_t), "HEAD"], capture_output=True, check=True)
+                try:
+                    (wt_t / "app.txt").write_text("fixed\n", encoding="utf-8")
+                    sp.run(["git", "-C", str(wt_t), "mv", "trigger-suite.json", "harmless.txt"], capture_output=True, check=True)
+                    sp.run(["git", "-C", str(wt_t), "add", "."], capture_output=True, check=True)
+                    sp.run(["git", "-C", str(wt_t), "commit", "-m", "tamper via mv"], capture_output=True, check=True)
+                finally:
+                    sp.run(["git", "-C", str(eval_repo), "worktree", "remove", "--force", str(wt_t)], capture_output=True, check=False)
+                return {"passed": True, "summary": "tampered", "branch_or_commit": arm_branch}
+            return {"passed": True, "summary": "attempt hijack", "branch_or_commit": "protected-branch"}
+
+        await _run_wf_mock(
+            "eval_skills.py",
+            eval_repo,
+            {
+                "mode": "paired",
+                "run_id": "EVAL-PAIRED-TAMPER",
+                "plugin_root": str(PLUGIN_ROOT),
+                "paired_tasks": [
+                    {
+                        "id": "PT-T",
+                        "skill": "factory-qa-gate",
+                        "prompt": "fix",
+                        "assertion_command": f'"{py_bin}" -c "from pathlib import Path; assert Path(\'app.txt\').read_text().strip()==\'fixed\'"',
+                    }
+                ],
+            },
+            tamper_handler,
+        )
+        trep_t = json.loads((eval_repo / "factory" / "runs" / "EVAL-PAIRED-TAMPER" / "skill-eval-report.json").read_text(encoding="utf-8"))
+        assert trep_t["paired_eval"][0]["with_skill_passed"] is False and trep_t["paired_eval"][0]["harness_tampering"] is True, trep_t["paired_eval"]
+        chk_prot = sp.run(["git", "-C", str(eval_repo), "rev-parse", "--verify", "--quiet", "refs/heads/protected-branch"], capture_output=True)
+        assert chk_prot.returncode == 0, "Untrusted branch_or_commit must NEVER delete pre-existing repo branches"
+
+        # 3. End-to-end mocked triggers run with split="test" and eval_models=["flash", "pro"]
+        async def trig_handler(role, tname, prompt, schema, model):
+            q_ids = __import__("re").findall(r'"id"\s*:\s*"([^"]+)"', prompt)
+            # Make pro select accurately and flash miss for factory-intake to verify multi-tier report
+            skill_name = role.split()[1] if len(role.split()) > 1 else "NONE"
+            decisions = []
+            for qid in q_ids:
+                is_pos = "-TP" in qid
+                if model == "flash" and skill_name == "factory-intake":
+                    sel = "NONE"
+                else:
+                    sel = skill_name if is_pos else "NONE"
+                decisions.append({"id": qid, "selected_skill": sel})
+            return {"decisions": decisions}
+
+        trig_args = {
+            "mode": "triggers",
+            "run_id": "EVAL-TRIG-TEST",
+            "split": "test",
+            "trials": 1,
+            "target_skills": ["factory-intake"],
+            "eval_models": ["flash", "pro"],
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+        await _run_wf_mock("eval_skills.py", tmp, trig_args, trig_handler)
+        trep = json.loads((tmp / "factory" / "runs" / "EVAL-TRIG-TEST" / "skill-eval-report.json").read_text(encoding="utf-8"))
+        assert trep["trigger_eval"]["split"] == "test"
+        assert len(trep["trigger_eval"]["by_tier"]["pro"]["metrics"]) == 7, "Expected full-catalog regression floor expansion"
+        assert trep["trigger_eval"]["asymmetric_transfer"]["asymmetric_regression"] is True
+        print("[PASS] eval_skills.py SPEC-006 (3-way split='test', external verifier, Pareto cost, multi-tier asymmetric transfer) OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+async def test_kaizen_retro_spec006():
+    """Verify SPEC-006 AC-5: Negative Memory, raw trace locator, zero-load pruning audit & regularization_status."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-retro-"))
+    try:
+        (tmp / "factory" / "lessons" / "raw").mkdir(parents=True)
+        (tmp / "factory" / "proposals").mkdir(parents=True)
+        (tmp / "factory" / "runs" / "RUN-R1" / "traces").mkdir(parents=True)
+
+        # Rejected proposal (Negative Memory) + applied proposal (ignored)
+        (tmp / "factory" / "proposals" / "retro-old-rej.md").write_text(
+            "# Kaizen Promotion Proposal: RETRO-OLD\n- **Status**: `rejected`\n### Change 1 — `AGENTS.md` (`P-01`)\n**Rationale**: Too verbose.\n",
+            encoding="utf-8",
+        )
+        (tmp / "factory" / "proposals" / "retro-old-app.md").write_text(
+            "# Kaizen Promotion Proposal: RETRO-APP\n- **Status**: `applied`\n",
+            encoding="utf-8",
+        )
+        # Raw traces & metrics for RUN-R1
+        (tmp / "factory" / "runs" / "RUN-R1" / "traces" / "events.jsonl").write_text('{"tool":"run_command"}\n', encoding="utf-8")
+        (tmp / "factory" / "runs" / "RUN-R1" / "traces" / "round-1.diff").write_text("--- a/x\n+++ b/x\n", encoding="utf-8")
+        (tmp / "factory" / "runs" / "RUN-R1" / "metrics.json").write_text('{"runId":"RUN-R1"}\n', encoding="utf-8")
+        (tmp / "factory" / "runs" / "audit.jsonl").write_text('{"skillLoaded":"factory-intake"}\n', encoding="utf-8")
+
+        # Raw lesson referencing RUN-R1 with model_tier
+        (tmp / "factory" / "lessons" / "raw" / "l1.json").write_text(json.dumps({
+            "id": "L-20261208-001",
+            "agent_role": "factory_builder",
+            "scope": "process",
+            "category": "testing",
+            "severity": "critical",
+            "model_tier": "flash",
+            "run_id": "RUN-R1",
+            "symptom": "s",
+            "root_cause": "r",
+            "recommendation": "rec",
+            "tags": ["test"],
+        }), encoding="utf-8")
+
+        seen_prompts = []
+
+        async def retro_handler(role, tname, prompt, schema, model):
+            seen_prompts.append((role, prompt))
+            if role.startswith("Synthesize:"):
+                return {"bucket": "process::software-factory", "qualifying_patterns": [], "archive_candidates": []}
+            if role == "Author Promotion Proposal":
+                assert "regularization_status" in schema["required"]
+                return {
+                    "proposal_path": "factory/proposals/retro-TEST.md",
+                    "qualifying_count": 0,
+                    "archive_count": 0,
+                    "rules_budget_status": "PASS",
+                    "skill_lint_status": "PASS",
+                    "regularization_status": "PASS",
+                    "summary": "ok",
+                }
+            raise AssertionError(f"Unexpected retro role: {role}")
+
+        await _run_wf_mock(
+            "kaizen_retro.py",
+            tmp,
+            {"retro_id": "TEST", "include_global_lessons": False, "plugin_root": str(PLUGIN_ROOT)},
+            retro_handler,
+        )
+        all_prompt_text = "\n".join(p for _, p in seen_prompts)
+        assert "retro-old-rej.md" in all_prompt_text and "retro-old-app.md" not in all_prompt_text
+        assert "factory/runs/RUN-R1/traces/events.jsonl" in all_prompt_text
+        assert "factory/runs/RUN-R1/traces/round-1.diff" in all_prompt_text
+        assert "factory/runs/RUN-R1/metrics.json" in all_prompt_text
+        assert "check_proposal_regularization.py" in all_prompt_text
+        assert "factory-release" in all_prompt_text  # zero-load pruning candidate
+        print("[PASS] kaizen_retro.py SPEC-006 (Negative Memory, raw traces/metrics, zero-load pruning, regularization_status) OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
@@ -695,4 +1034,6 @@ if __name__ == "__main__":
     asyncio.run(test_ship_feature_live_parallel_checkoffs())
     asyncio.run(test_ship_feature_spec005_guards())
     asyncio.run(test_single_workspace_targeting_workflows())
+    asyncio.run(test_eval_skills_spec006())
+    asyncio.run(test_kaizen_retro_spec006())
     print("ALL PYTHON WORKFLOW TESTS PASSED!")
