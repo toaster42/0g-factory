@@ -2,7 +2,7 @@
 
 Args:
     bug_description (str, required): Description, error output, or issue link.
-    target_project (str, optional): Target project directory ("." for single-repo workspaces, or "projects/my-app"; default: ".").
+    target_project (str, optional): Target project directory ("." for workspace root, or an optional workspace subdirectory; default: ".").
     run_id (str, optional): Run identifier under factory/runs/<run_id>/.
     plugin_root (str, optional): Explicit software-factory plugin directory (auto-resolved if omitted).
     max_fix_rounds (int, optional): Max verification/fix iterations (default: 2).
@@ -86,11 +86,6 @@ def resolve_plugin_root(ws_root):
 
 plugin_root = resolve_plugin_root(workspace_root)
 detect_stack_script = (plugin_root / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.ps1").as_posix()
-target_project_path = (workspace_root / target_project).resolve()
-is_nested_git_repo = (
-    target_project_path != workspace_root.resolve()
-    and (target_project_path / ".git").exists()
-)
 run_dir = workspace_root / "factory" / "runs" / run_id
 raw_lessons_dir = workspace_root / "factory" / "lessons" / "raw"
 run_dir.mkdir(parents=True, exist_ok=True)
@@ -291,13 +286,8 @@ Requirements:
     # Phase 3: Parallel Review & Full Suite QA (+ Bounded Fix Loop)
     phase("3. Review & Full Suite QA")
     update_active_run("verifying")
-    reviewer_nested_note = (
-        f" Inspect diffs via `git -C \"{target_project}\" status` and `git -C \"{target_project}\" diff` (standalone nested Git repo)."
-        if is_nested_git_repo
-        else ""
-    )
     reviewer = agent(
-        f"You are the adversarial read-only Reviewer for bug fix run {run_id} in '{target_project}'.{reviewer_nested_note}",
+        f"You are the adversarial read-only Reviewer for bug fix run {run_id} in '{target_project}'.",
         role="Reviewer (Stateful)",
         type_name="factory_reviewer",
         workspace="inherit",
@@ -356,11 +346,6 @@ Requirements:
     flush_lessons()
 
     all_approved = bool(review_verdict["approved"] and qa_verdict["approved"])
-    release_vcs_note = (
-        f"\nNote: '{target_project}' is a standalone nested Git repo — gather VCS status/diff/branch via `git -C \"{target_project}\" ...` and target its own remote at Gate 2."
-        if is_nested_git_repo
-        else ""
-    )
     release = await agent(
         f"""Compile Gate 2 release packet for bug fix run '{run_id}'.
 Target Project: {target_project}
@@ -369,7 +354,7 @@ All Approved: {all_approved}
 Diagnosis: {json.dumps(diagnosis, indent=2)}
 Review Verdict: {json.dumps(review_verdict, indent=2)}
 QA Verdict: {json.dumps(qa_verdict, indent=2)}
-Write 'factory/runs/{run_id}/release-packet.md' if approved (or 'escalation-report.md' if not). Do NOT push or merge.{release_vcs_note}""",
+Write 'factory/runs/{run_id}/release-packet.md' if approved (or 'escalation-report.md' if not). Do NOT push or merge.""",
         schema=RELEASE_SCHEMA,
         role="Release Manager: Gate 2 Packet",
         type_name="factory_release_manager",
