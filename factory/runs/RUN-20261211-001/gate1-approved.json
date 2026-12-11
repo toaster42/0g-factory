@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261211-001",
+    "specPath":  "factory/specs/SPEC-006-single-workspace-targeting.md",
+    "specSha256":  "85cd6eb7788baabe5bbb8b0d1424d094c4e676a1e15e16c4c60f167d52f247be",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-11T19:16:34Z",
+    "approvedBy":  "user"
+}

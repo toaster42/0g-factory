@@ -1,6 +1,6 @@
 # SPEC-006: Single-Workspace Targeting (Retire `projects/` Monorepo Layout)
 
-- **Status**: `draft`
+- **Status**: `shipped`
 - **Target Project**: `.` (Software Factory repository & bundled `software-factory` plugin)
 - **Owner / Requester**: Michael Troester
 - **Created**: `2026-12-11`

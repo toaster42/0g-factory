@@ -1,6 +1,6 @@
 ﻿# Software Factory Roadmap (Now / Next / Later)
 
-_Status: DRAFT for review - 2026-12-11. Current plugin version: **v0.6.0** (SPEC-005 shipped). The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
+_Status: DRAFT for review - 2026-12-11. Current plugin version: **v0.6.1** (SPEC-006 shipped). The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
 
 ## Shipped (for context)
 
@@ -10,15 +10,15 @@ _Status: DRAFT for review - 2026-12-11. Current plugin version: **v0.6.0** (SPEC
 | v0.4.0 | SPEC-003 | Hardening, Gate 1 stamper, telemetry, CI |
 | v0.5.0 | SPEC-004 | Cross-platform Python parity, multi-OS CI |
 | v0.6.0 | SPEC-005 | Runtime harness: traces, env snapshot, verifier guards |
+| v0.6.1 | SPEC-006 | Single-workspace targeting (retire `projects/`) |
 
 ## Now (next 1-2 weeks)
 
-1. **SPEC-006 / v0.6.1 - Single-workspace targeting (remove `projects/`)**: see `factory/proposals/retro-remove-projects-dir.md`. `target_project` is always `.`; `md-link-doctor` kept in `factory/examples/`; GlidePad lives in its own repo.
-2. **SPEC-007 / v0.7.0 - Regularized Kaizen & Eval Harness** (SPEC-005 called it SPEC-006; renumbered)
+1. **SPEC-007 / v0.7.0 - Regularized Kaizen & Eval Harness** (SPEC-005 called it SPEC-006; renumbered)
    - `kaizen_retro.py` upgrade, `model_tier` in `lesson.schema.json`, multi-tier evals, expanded `trigger-suite.json`, `eval_skills.py`.
    - Exit: eval suite runs deterministically in CI; retro output is reproducible.
-3. **Clear the Kaizen backlog** - run `retro-synthesizer` on the 3 unclustered raw lessons (PS 5.1 `.ToArray()`, secret-redaction parity, test-tamper/owned_paths guard gaps). Feeds SPEC-007 design.
-4. **Close open proposals** - `retro-remove-projects-dir` and `retro-RUN-20261124-001/002`.
+2. **Clear the Kaizen backlog** - run `retro-synthesizer` on any new raw lessons (`RUN-20261211-001.jsonl`). Feeds SPEC-007 design.
+3. **Close open proposals** - `retro-RUN-20261124-001/002`.
 
 ## Next (1-2 months)
 

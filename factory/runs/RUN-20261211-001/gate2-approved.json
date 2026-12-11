@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261211-001",
+  "specPath": "factory/specs/SPEC-006-single-workspace-targeting.md",
+  "branch": "factory/spec-006-single-workspace-targeting",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-11T19:52:37Z",
+  "deliveryAction": "commit_push_pr_and_global_sync"
+}

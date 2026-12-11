@@ -1,0 +1,66 @@
+{
+  "runId": "RUN-20261211-001",
+  "specPath": "factory/specs/SPEC-006-single-workspace-targeting.md",
+  "verifiedAtUtc": "2026-12-11T19:34:01Z",
+  "commands": [
+    {
+      "name": "test",
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "name": "test_workflows",
+      "command": "python3 -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "name": "test_cross_platform",
+      "command": "python3 -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "name": "supply_chain_audit",
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.ps1 -TargetPath .agents/plugins/software-factory",
+      "exitCode": 0
+    },
+    {
+      "name": "ac1_reference_scan",
+      "command": "python -B - (regex scan for projects/ and is_nested_git_repo across workflows/, hooks/, scripts/install.ps1, tests/)",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Regex scan across .agents/plugins/software-factory/workflows/, .agents/plugins/software-factory/hooks/, scripts/install.ps1, and tests/ returned MATCH_COUNT=0 (exit 0); also verified by test_workflows_ast_and_portability() and test_python_hooks()."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "tests/test_workflows.py::test_single_workspace_targeting_workflows() ran ship_feature.py, bug_triage_and_fix.py, and quality_audit.py with target_project omitted, verified default '.', absence of nested_git_repo/git -C branching, and passed (exit 0)."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "tests/test_cross_platform.py::test_python_hooks() and tests/test_plugin_and_hooks.ps1 verified post_tool_audit.py/.ps1 editedProject=true for targetProject='.' and '', editedProject=false for factory/, .agents/, and .git/ meta paths, plus ship_feature.py audit_inherit_ownership and audit_test_tampering on workspace_root (exit 0)."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "tests/test_plugin_and_hooks.ps1 executed scripts/install.ps1 -Mode Workspace -TargetWorkspace <tmp>, confirming exit 0, factory\\specs\\.gitkeep created, and no retired projects directory created."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "tests/run_all_tests.ps1 (exit 0), python3 -B tests/test_workflows.py (10/10 PASS, exit 0), and python3 -B tests/test_cross_platform.py (3 PASS, 1 Windows-expected install-plugin.sh SKIP, exit 0) all succeeded, including SPEC-006 target_project='.' regression tests."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": ".agents/plugins/software-factory/plugin.json reports \"version\": \"0.6.1\", .agents/plugins/software-factory/README.md reflects v0.6.1, and test_json_manifests_and_eval_suite() verified both (exit 0)."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}

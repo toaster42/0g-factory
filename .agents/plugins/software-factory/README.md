@@ -1,6 +1,8 @@
-# Software Factory Plugin
+# Software Factory Plugin (v0.6.1)
 
 Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software Production House with a built-in **Capture → Synthesize → Promote (Kaizen)** loop.
+
+> **Release v0.6.1**: Single-workspace targeting (`target_project = "."` by default) across workflows, hooks, and `scripts/install.ps1`, retiring multi-project monorepo and nested-`.git` special-casing.
 
 ## Bundled Components
 

@@ -1,0 +1,129 @@
+{
+  "targetPath": "C:\\Users\\micha\\Documents\\Projects\\Software Factory",
+  "capturedAtUtc": "2026-12-11T19:16:45Z",
+  "os": {
+    "system": "Windows",
+    "release": "11",
+    "machine": "AMD64"
+  },
+  "shell": "powershell",
+  "pythonVersion": "3.13.18",
+  "runtimes": {
+    "python": {
+      "path": "C:\\Users\\micha\\AppData\\Local\\Python\\bin\\python.EXE",
+      "version": "Python 3.15.2"
+    },
+    "python3": {
+      "path": "C:\\Users\\micha\\AppData\\Local\\Python\\bin\\python3.EXE",
+      "version": "Python 3.15.2"
+    },
+    "git": {
+      "path": "C:\\Program Files\\Git\\cmd\\git.EXE",
+      "version": "git version 2.56.0.windows.4"
+    },
+    "java": {
+      "path": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.10002-hotspot\\bin\\java.EXE",
+      "version": "openjdk version \"21.0.13.1\" 2026-11-17 LTS"
+    },
+    "flutter": {
+      "path": "C:\\Users\\micha\\src\\flutter\\flutter\\bin\\flutter.BAT",
+      "version": "Flutter 3.50.1 \u2022 channel stable \u2022 https://github.com/flutter/flutter.git"
+    },
+    "dart": {
+      "path": "C:\\Users\\micha\\src\\flutter\\flutter\\bin\\dart.BAT",
+      "version": "Dart SDK version: 3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on \"windows_x64\""
+    },
+    "powershell": {
+      "path": "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.EXE",
+      "version": "5.1.26100.9818"
+    }
+  },
+  "commandAvailability": {
+    "install": {
+      "command": "",
+      "executable": "",
+      "available": false
+    },
+    "build": {
+      "command": "",
+      "executable": "",
+      "available": false
+    },
+    "lint": {
+      "command": "",
+      "executable": "",
+      "available": false
+    },
+    "typecheck": {
+      "command": "",
+      "executable": "",
+      "available": false
+    },
+    "test": {
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -Command '$ProgressPreference = ''SilentlyContinue''; $res = Invoke-Pester -PassThru; if (-not $res -or $res.TotalCount -eq 0 -or $res.FailedCount -gt 0) { exit 1 }'",
+      "executable": "powershell",
+      "available": true
+    }
+  },
+  "envFlags": {
+    "CI": false,
+    "JAVA_HOME": true,
+    "ANDROID_HOME": true,
+    "VIRTUAL_ENV": false,
+    "GITHUB_ACTIONS": false
+  },
+  "git": {
+    "isRepo": true,
+    "branch": "docs/0g-factory-branding",
+    "headShort": "1473118",
+    "dirtyCount": 7
+  },
+  "directoryTree": [
+    ".agents/",
+    ".agents/plugins/",
+    ".github/",
+    ".github/workflows/",
+    ".gitignore",
+    ".idea/",
+    ".idea/.gitignore",
+    ".idea/caches/",
+    ".idea/misc.xml",
+    ".idea/modules.xml",
+    ".idea/Software Factory.iml",
+    ".idea/vcs.xml",
+    ".idea/workspace.xml",
+    "AGENTS.md",
+    "docs/",
+    "docs/assets/",
+    "docs/index.html",
+    "docs/styles.css",
+    "factory/",
+    "factory/evals/",
+    "factory/examples/",
+    "factory/knowledge/",
+    "factory/lessons/",
+    "factory/proposals/",
+    "factory/README.md",
+    "factory/runs/",
+    "factory/specs/",
+    "factory/templates/",
+    "README.md",
+    "scripts/",
+    "scripts/factory_stats.ps1",
+    "scripts/factory_stats.py",
+    "scripts/install-android-studio.ps1",
+    "scripts/install-plugin.ps1",
+    "scripts/install-plugin.sh",
+    "scripts/install.ps1",
+    "tests/",
+    "tests/run_all_tests.ps1",
+    "tests/test_cross_platform.py",
+    "tests/test_plugin_and_hooks.ps1",
+    "tests/test_workflows.py",
+    "tmp/",
+    "tmp/android-user-home/",
+    "tmp/gradle-home/",
+    "tmp/robolectric-deps/",
+    "tmp/test-home/"
+  ]
+}

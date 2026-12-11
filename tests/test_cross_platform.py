@@ -237,7 +237,74 @@ def test_python_hooks(tmp_dir):
     ss_out = json.loads(run_py(ss, stdin_text=json.dumps({"cwd": str(REPO_ROOT)}), env={"FACTORY_GLOBAL_PLUGIN_DIR": str(fake_global)}).stdout)
     msg = ss_out["injectSteps"][0]["systemMessage"]["systemMessage"]
     assert "Global plugin copy is out of sync" in msg
-    print("[PASS] Python hooks (SessionStart, PreToolUse, PostToolUse, Stop dedup) OK")
+
+    # 4. SPEC-006 AC-1/AC-3: Single-workspace post_tool_audit.py editedProject & is_factory_meta regression
+    post_src = post.read_text(encoding="utf-8")
+    assert ("proj" + "ects/") not in post_src.lower(), "Retired monorepo path reference in post_tool_audit.py"
+
+    sw_ws = tmp_dir / "sw-hook-ws"
+    sw_runs = sw_ws / "factory" / "runs"
+    sw_run_dir = sw_runs / "RUN-SW-HOOK"
+    sw_run_dir.mkdir(parents=True)
+    (sw_ws / "factory" / "lessons" / "raw").mkdir(parents=True)
+    audit_log = sw_runs / "audit.jsonl"
+    last_edit_file = sw_run_dir / ".last_edit_utc"
+
+    def _run_edit(tool_name, path_val, step_idx):
+        r = run_py(
+            post,
+            stdin_text=json.dumps({
+                "cwd": str(sw_ws),
+                "conversationId": "sw-conv",
+                "stepIdx": step_idx,
+                "toolCall": {"name": tool_name, "args": {"Path": path_val}},
+            }),
+        )
+        assert r.returncode == 0, r.stderr
+        return json.loads([ln for ln in audit_log.read_text(encoding="utf-8").splitlines() if ln.strip()][-1])
+
+    # 4a. targetProject: "." -> relative src/app.py & root README.md set editedProject=True and write .last_edit_utc
+    (sw_runs / ".active_run").write_text(
+        json.dumps({"runId": "RUN-SW-HOOK", "targetProject": ".", "status": "implementing"}),
+        encoding="utf-8",
+    )
+    assert _run_edit("edit_file", "src/app.py", 1)["editedProject"] is True
+    assert last_edit_file.is_file()
+    last_edit_file.unlink()
+    assert _run_edit("write_file", "README.md", 2)["editedProject"] is True
+    assert last_edit_file.is_file()
+
+    # 4b. is_factory_meta exclusions preserve editedProject=False and do not touch .last_edit_utc
+    for idx, meta_path in enumerate(
+        ("factory/specs/SPEC-1.md", ".agents/x.py", ".git/HEAD", str(sw_ws / ".agents" / "y.py"), str(sw_ws / ".git" / "config")),
+        start=3,
+    ):
+        last_edit_file.unlink(missing_ok=True)
+        rec = _run_edit("edit_file", meta_path, idx)
+        assert rec["editedProject"] is False, f"Expected editedProject=False for meta path {meta_path}: {rec}"
+        assert not last_edit_file.exists(), f"Meta edit {meta_path} should not write .last_edit_utc"
+
+    # 4c. targetProject omitted or empty "" -> still tracks non-meta workspace edits
+    for idx, active_payload in enumerate(
+        ({"runId": "RUN-SW-HOOK", "status": "implementing"}, {"runId": "RUN-SW-HOOK", "targetProject": "", "status": "implementing"}),
+        start=10,
+    ):
+        last_edit_file.unlink(missing_ok=True)
+        (sw_runs / ".active_run").write_text(json.dumps(active_payload), encoding="utf-8")
+        assert _run_edit("edit_file", "src/app.py", idx * 2)["editedProject"] is True
+        assert last_edit_file.is_file()
+        last_edit_file.unlink()
+        assert _run_edit("write_file", "README.md", idx * 2 + 1)["editedProject"] is True
+        assert last_edit_file.is_file()
+
+    # 4d. No .active_run -> editedProject=False for non-meta workspace files
+    (sw_runs / ".active_run").unlink()
+    last_edit_file.unlink(missing_ok=True)
+    assert _run_edit("edit_file", "src/app.py", 30)["editedProject"] is False
+    assert _run_edit("write_file", "README.md", 31)["editedProject"] is False
+    assert not last_edit_file.exists()
+
+    print("[PASS] Python hooks (SessionStart, PreToolUse, PostToolUse, Stop dedup, SPEC-006 single-workspace) OK")
 
 
 def test_python_skill_helpers_and_stats(tmp_dir):

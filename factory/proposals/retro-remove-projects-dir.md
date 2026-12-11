@@ -1,6 +1,6 @@
 # Kaizen Promotion Proposal: RETRO-remove-projects-dir
 
-- **Status**: `approved` (Section 3A applied 2026-12-11; Section 3B tracked in `SPEC-006`)
+- **Status**: `applied` (Section 3A applied 2026-12-11; Section 3B shipped in `SPEC-006` / `RUN-20261211-001`)
 - **Generated At**: 2026-12-11T18:45:00Z
 - **Trigger**: `on_demand` (user directive: the factory runs as an installed plugin; `projects/` is obsolete)
 - **Raw Lessons Reviewed**: `0` (direction change, not lesson-driven)
