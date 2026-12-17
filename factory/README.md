@@ -48,11 +48,11 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
 - **Inspect cross-run telemetry, efficiency & dead-skill stats**:
   ```powershell
   .\scripts\factory_stats.ps1
-  .\scripts\factory_stats.ps1 -Json
+  .\scripts\factory_stats.ps1 -Json -Baseline RUN-20261211-001
   ```
   ```bash
   python3 ./scripts/factory_stats.py
-  python3 ./scripts/factory_stats.py --json
+  python3 ./scripts/factory_stats.py --json --baseline RUN-20261211-001
   ```
 
 ## Gate Lifecycle
@@ -67,7 +67,31 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
 Each active workflow run under `factory/runs/<run-id>/` records structured runtime diagnostics:
 
 - `env-snapshot.json` — Pre-Turn-1 environment snapshot (OS, shell, Python/toolchain versions, `PATH` command availability, boolean SDK env var flags, bounded directory tree, and git status) injected into workflow prompts to eliminate repeated environment rediscovery.
-- `metrics.json` — Per-run efficiency telemetry capturing `totalDurationSec`, `phaseDurationsSec`, `toolCalls`, `toolFailures`, `timeoutEvents`, `remediationRounds`, `firstPassApproved`, `readiness`, and `models`.
+- `metrics.json` — Per-run efficiency telemetry capturing `totalDurationSec`, `phaseDurationsSec`, `toolCalls`, `toolFailures`, `timeoutEvents`, `remediationRounds`, `firstPassApproved`, `readiness`, `models`, plus token/cost efficiency and cap tracking:
+  - `acTotal` / `acPassed`, `tokenSource`, `conversationsTotal` / `conversationsReadable`, `turns`, `agentConversations[]`, `byPhase`, and `byModel`.
+  - `tokens` (`input`, `cacheRead`, `output`, `total`, and `cacheHitRatePct`) and `estimatedCostUsd`.
+  - `efficiencyRatios` (`costPerAcUsd` / `$/AC`, `tokensPerAc` / `tokens/AC`, `durationPerAcSec`, `toolCallsPerAc`).
+  - `budgetCaps` (`maxSpendUsd`, `maxToolCalls`, `exceeded`, `reason`, `triggeredAtPhase`, `spendCheckSkipped`).
 - `traces/` *(gitignored)* — Local redacted raw execution trace archive (`events.jsonl` capped at 16 KB per event with secret-pattern redaction, per-round remediation diffs `round-<N>.diff`, and `test-diff-audit.json` for pre-existing test change auditing).
 
-`scripts/factory_stats.py` (with `scripts/factory_stats.ps1` delegating to Python when available) aggregates `metrics.json` and fallback `traces/events.jsonl` timeout events across non-`EVAL-*` runs into the `efficiency` summary block (`runsWithMetrics`, `avgDurationSec`, `avgToolCalls`, `totalToolCalls`, `timeoutEvents`, `firstPassApprovedRuns`, `firstPassApprovalRatePct`, and `avgPhaseDurationsSec`).
+### Configurable Model Pricing & Opt-In Spend Caps
+
+- **Model Pricing Table**: Estimated USD spend (`estimatedCostUsd`, `$/AC`) resolves token rates from an optional workspace override at `factory/config/model-pricing.json` first, falling back to the plugin default `.agents/plugins/software-factory/templates/model-pricing.json` (`templates/model-pricing.json` inside `<plugin-root>`).
+- **Opt-In Per-Run Caps (`ship_feature.py`)**: Pass `max_spend_usd` (float USD) and/or `max_tool_calls` (int) as workflow arguments (both are unlimited by default when omitted). Caps are checked between phases, waves, and remediation rounds; when exceeded, `ship_feature.py` preserves `checkpoint.json`, records `budgetCaps.exceeded = true`, writes `factory/runs/<run-id>/escalation-report.md`, and exits cleanly with `readiness: "ESCALATED"`.
+
+### Cross-Run Aggregation & Trend Reporting (`factory_stats`)
+
+`scripts/factory_stats.py` (with `scripts/factory_stats.ps1` delegating to Python and forwarding flags) aggregates `metrics.json` and fallback `traces/events.jsonl` timeout events across non-`EVAL-*` runs into:
+
+- `efficiency` — `runsWithMetrics`, `avgDurationSec`, `avgToolCalls`, `totalToolCalls`, `timeoutEvents`, `firstPassApprovedRuns`, `firstPassApprovalRatePct`, `avgPhaseDurationsSec`, plus `avgCostPerAcUsd` (`$/AC`), `avgTokensPerAc` (`tokens/AC`), `avgCacheHitRatePct`, `totalEstimatedCostUsd`, and `totalTokens`.
+- `runsDetail[]` — Chronological per-run breakdown (including `$/AC`, `tokens/AC`, `cacheHitRatePct`, and `backfilled` status via read-only in-memory backfill from `traces/events.jsonl` + readable transcripts).
+- `trends` — Delta percentages (`costPerAcDeltaPct`, `tokensPerAcDeltaPct`, `durationPerAcDeltaPct`) comparing the latest comparable run against `--baseline` (or earliest run with `$/AC`).
+- `skillTelemetry` — Skill activation counts plus `deadSkillThresholdRuns` and `deadSkillCandidates` (zero-load skills are only flagged once `total_runs >= dead_skill_min_runs`).
+
+CLI options (`scripts/factory_stats.py` / `scripts/factory_stats.ps1`):
+- `--brain-dir` / `-BrainDir` — Override Antigravity brain directory for transcript token lookup.
+- `--pricing-config` / `-PricingConfig` — Override model pricing JSON path.
+- `--baseline` / `-Baseline` — Compare trends against a specific `<run-id>` or `<version>`.
+- `--dead-skill-min-runs` / `-DeadSkillMinRuns` — Minimum run count before flagging `deadSkillCandidates` (default `3`).
+- `--no-backfill` / `-NoBackfill` — Disable automatic in-memory backfill for historical runs.
+- `--write-backfill` / `-WriteBackfill` — Opt-in persistence of backfilled token/ratio fields to `metrics.json` (disabled by default to keep runs read-only).

@@ -1,0 +1,86 @@
+{
+  "runId": "RUN-20261217-001",
+  "specPath": "factory/specs/SPEC-007-efficiency-metrics-and-spend-caps.md",
+  "verifiedAtUtc": "2026-12-17T13:44:20Z",
+  "commands": [
+    {
+      "name": "test",
+      "command": "powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "name": "test_workflows",
+      "command": "python3 -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "name": "test_cross_platform",
+      "command": "python3 -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "name": "validate_skills",
+      "command": "python3 -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py",
+      "exitCode": 0
+    },
+    {
+      "name": "check_rules_budget",
+      "command": "python3 -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root \".\"",
+      "exitCode": 0
+    },
+    {
+      "name": "audit_skill_package",
+      "command": "python3 -B .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path \".agents/plugins/software-factory\"",
+      "exitCode": 0
+    },
+    {
+      "name": "factory_stats_py",
+      "command": "python3 -B scripts/factory_stats.py --workspace-root \".\" --json",
+      "exitCode": 0
+    },
+    {
+      "name": "factory_stats_ps1",
+      "command": "powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/factory_stats.ps1 -WorkspaceRoot \".\"",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "model-pricing.json schema validated in tests/test_workflows.py (test_json_manifests_and_eval_suite); telemetry_utils.py override precedence, regex ordering, PLANNER_RESPONSE parsing without text leaks, unreadable file handling, efficiency ratios (incl. acPassed==0 -> None), owner filtering, and worker dedup passed in tests/test_cross_platform.py (test_telemetry_utils_spec007)."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "ship_feature.py conversation tracking across phases/resume and backwards-compatible extended metrics.json (pluginVersion, acTotal, acPassed, tokenSource, conversationsTotal, conversationsReadable, turns, tokens, estimatedCostUsd, efficiencyRatios, byPhase, byModel, agentConversations, budgetCaps) passed in tests/test_workflows.py (test_ship_feature_spec007_telemetry_and_resume_conversations)."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "ship_feature.py opt-in max_spend_usd and max_tool_calls budget caps, checkpoint preservation, escalation-report.md generation, readiness='ESCALATED', resume=True recovery, and spendCheckSkipped=True on missing transcripts passed in tests/test_workflows.py (test_ship_feature_spec007_budget_caps_and_missing_transcripts)."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "scripts/factory_stats.py and scripts/factory_stats.ps1 read-only historical backfill, --write-backfill, --no-backfill, runsDetail[], efficiency aggregates, --baseline trends, and --dead-skill-min-runs gating passed in tests/test_cross_platform.py (test_factory_stats_spec007) and live CLI runs on '.' (exit code 0)."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": ".agents/plugins/software-factory/templates/release-packet.template.md and factory/templates/release-packet.template.md verified byte-for-byte identical with all required Section 5 rows (ACs Passed, Tokens, Cache Hit Rate, Estimated Spend (USD), Cost per AC ($/AC), Tokens per AC, Budget Cap Status) in tests/test_workflows.py."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "tests/run_all_tests.ps1, tests/test_workflows.py, tests/test_cross_platform.py, validate_skills.py, check_rules_budget.py, and audit_skill_package.py all exited 0 with zero .pyc/__pycache__ files inside .agents/plugins/software-factory/."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": ".agents/plugins/software-factory/plugin.json version is 0.8.0; .agents/plugins/software-factory/README.md and factory/README.md document $/AC telemetry and opt-in spend caps; validate_skills.py confirms skillCount=7 with 0 warnings and 0 violations."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}

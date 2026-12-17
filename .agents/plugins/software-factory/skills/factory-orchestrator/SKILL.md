@@ -65,8 +65,9 @@ When delegating directly with `invoke_subagent`, apply the same tier guidance (`
 
 - Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."`, `run_id`, plus any model tier overrides).
 - **Live progress & resumability**: `ship_feature.py` emits a compact `Plan (NW, MT)` wave/task list once, checks off tasks and waves live (`[x]`/`[!]`) via O(W+T) log lines, writes a zero-token live checklist to `factory/runs/<run-id>/progress.md`, and checkpoints to `factory/runs/<run-id>/checkpoint.json` after Phase 1, each completed task/wave, and Phases 3–6. If a run fails or times out mid-flight, re-run with the same `run_id` and `"resume": true` to skip already-completed phases/waves cleanly.
+- **Efficiency telemetry (`$/AC`) & opt-in spend caps**: `ship_feature.py` tracks worker `agentConversations[]` and writes token usage, estimated USD spend, `$/AC`, and `tokens/AC` (`efficiencyRatios`) to `factory/runs/<run-id>/metrics.json` (override pricing via `factory/config/model-pricing.json` or `pricing_config`, and transcript root via `brain_dir`). Pass optional `max_spend_usd` (float) or `max_tool_calls` (int) to enforce hard caps between phases/waves/remediation rounds (unlimited by default).
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
-- If `Output:` reports `ESCALATED` (remediation rounds exhausted), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance.
+- If `Output:` reports `ESCALATED` (remediation rounds exhausted or a `max_spend_usd` / `max_tool_calls` cap exceeded), present `factory/runs/<run-id>/escalation-report.md` to the user and ask for guidance (budget-cap escalations preserve `checkpoint.json` for `resume: true` after raising caps).
 
 ## 5. Clean Handoff to Gate 2
 

@@ -9,7 +9,10 @@ import json
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
+
+sys.dont_write_bytecode = True
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN_ROOT = REPO_ROOT / ".agents" / "plugins" / "software-factory"
@@ -43,11 +46,46 @@ def test_workflows_ast_and_portability():
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "software-factory"
-    assert manifest["version"] == "0.7.1", f"Expected 0.7.1, got {manifest['version']}"
+    assert manifest["version"] == "0.8.0", f"Expected 0.8.0, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
     readme_text = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v0.7.1" in readme_text, "Expected v0.7.1 in plugin README.md"
+    assert "v0.8.0" in readme_text, "Expected v0.8.0 in plugin README.md"
+
+    pricing = json.loads((PLUGIN_ROOT / "templates" / "model-pricing.json").read_text(encoding="utf-8"))
+    assert isinstance(pricing.get("schemaVersion"), str) and pricing["schemaVersion"]
+    assert isinstance(pricing.get("models"), dict) and pricing["models"]
+    for m_name, rate in pricing["models"].items():
+        for rk in ("inputPer1M", "cacheReadPer1M", "outputPer1M"):
+            assert isinstance(rate.get(rk), (int, float)) and not isinstance(rate.get(rk), bool) and rate[rk] >= 0, (m_name, rate)
+    assert isinstance(pricing.get("modelPatterns"), list) and pricing["modelPatterns"]
+    for item in pricing["modelPatterns"]:
+        assert isinstance(item.get("pattern"), str) and item["pattern"]
+        for rk in ("inputPer1M", "cacheReadPer1M", "outputPer1M"):
+            assert isinstance(item.get(rk), (int, float)) and not isinstance(item.get(rk), bool) and item[rk] >= 0, item
+    assert isinstance(pricing.get("tierFallbacks"), dict)
+    for tier in ("pro", "flash", "flash_lite", "inherit", "unknown"):
+        rate = pricing["tierFallbacks"].get(tier)
+        assert isinstance(rate, dict), f"Missing tierFallbacks['{tier}']"
+        for rk in ("inputPer1M", "cacheReadPer1M", "outputPer1M"):
+            assert isinstance(rate.get(rk), (int, float)) and not isinstance(rate.get(rk), bool) and rate[rk] >= 0, (tier, rate)
+
+    plugin_rp_bytes = (PLUGIN_ROOT / "templates" / "release-packet.template.md").read_bytes()
+    ws_rp_bytes = (REPO_ROOT / "factory" / "templates" / "release-packet.template.md").read_bytes()
+    assert plugin_rp_bytes == ws_rp_bytes, "Workspace and plugin release-packet.template.md diverged"
+    rp_text = plugin_rp_bytes.decode("utf-8")
+    assert "## 5. Efficiency & Cost Telemetry" in rp_text
+    sec5 = rp_text.split("## 5. Efficiency & Cost Telemetry", 1)[1].split("## 6.", 1)[0]
+    for marker in (
+        "ACs Passed",
+        "Tokens",
+        "Cache Hit Rate",
+        "Estimated Spend (USD)",
+        "Cost per AC ($/AC)",
+        "Tokens per AC",
+        "Budget Cap Status",
+    ):
+        assert marker in sec5, f"Missing '{marker}' in release-packet.template.md Section 5"
 
     hooks = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
     assert "factory-stop-quality-gate" in hooks
@@ -86,7 +124,7 @@ def test_json_manifests_and_eval_suite():
     print(f"[PASS] plugin.json (v{manifest['version']}), hooks.json, lesson.schema.json (model_tier/trace_ref), and trigger-suite.json v2.0 ({total} queries across train/val/test)")
 
 
-async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phases=None):
+async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phases=None, conv_id_fn=None):
     wf_path = WF_DIR / wf_name
     src = wf_path.read_text(encoding="utf-8")
     wrapped = "async def __wf__():\n" + "\n".join("    " + ln for ln in src.splitlines()) + "\n"
@@ -97,7 +135,10 @@ async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phas
             self.schema = schema
             self.role = role
             self.type_name = type_name
+            self.model = model
             self.turns = 0
+            if conv_id_fn is not None:
+                self.conversation_id = conv_id_fn(role, type_name, model)
 
         def __await__(self):
             async def _go():
@@ -143,8 +184,10 @@ async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phas
     return buf.getvalue()
 
 
-async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None):
-    return await _run_workflow_mock("ship_feature.py", ws_dir, run_args, handler, logs=logs, phases=phases)
+async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None, conv_id_fn=None):
+    return await _run_workflow_mock(
+        "ship_feature.py", ws_dir, run_args, handler, logs=logs, phases=phases, conv_id_fn=conv_id_fn
+    )
 
 
 def _write_valid_receipt(run_dir, run_id, spec_rel, ac_ids):
@@ -1027,6 +1070,384 @@ async def test_kaizen_retro_spec006():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _write_synthetic_transcript(brain_dir, conv_id, entries):
+    log_dir = brain_dir / conv_id / ".system_generated" / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(e) for e in entries]
+    (log_dir / "transcript.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+async def test_ship_feature_spec007_telemetry_and_resume_conversations():
+    """Verify SPEC-007 AC-2: agentConversations[] tracking across phases & resume, and extended metrics.json."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-s007-tel-"))
+    try:
+        (tmp / "factory" / "specs").mkdir(parents=True)
+        run_dir = tmp / "factory" / "runs" / "RUN-S007-TEL"
+        run_dir.mkdir(parents=True)
+        (tmp / "factory" / "lessons" / "raw").mkdir(parents=True)
+        brain_dir = tmp / "brain"
+        brain_dir.mkdir()
+
+        spec = tmp / "factory" / "specs" / "SPEC-007-tel.md"
+        spec.write_text("# SPEC-007 Telemetry\n- **AC-1**: one\n- **AC-2**: two\n", encoding="utf-8")
+        sha = hashlib.sha256(spec.read_bytes()).hexdigest()
+        (run_dir / "gate1-approved.json").write_text(
+            json.dumps({"runId": "RUN-S007-TEL", "specSha256": sha, "acceptanceCriteria": ["AC-1", "AC-2"]}),
+            encoding="utf-8",
+        )
+
+        # Write synthetic transcripts with canary prompt/thinking text that must NOT leak into metrics.json
+        _write_synthetic_transcript(brain_dir, "conv-arch", [
+            {"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 100000, "cache_read_tokens": 200000, "output_tokens": 5000, "text": "CANARY_SECRET_TEXT_DO_NOT_LEAK"}
+        ])
+        _write_synthetic_transcript(brain_dir, "conv-w1-t1", [
+            {"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 50000, "cache_read_tokens": 100000, "output_tokens": 2000}
+        ])
+        _write_synthetic_transcript(brain_dir, "conv-w2-t2", [
+            {"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 40000, "cache_read_tokens": 60000, "output_tokens": 1000}
+        ])
+        _write_synthetic_transcript(brain_dir, "conv-rev", [
+            {"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 20000, "cache_read_tokens": 40000, "output_tokens": 1000}
+        ])
+        _write_synthetic_transcript(brain_dir, "conv-qa", [
+            {"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 10000, "cache_read_tokens": 0, "output_tokens": 1000}
+        ])
+        _write_synthetic_transcript(brain_dir, "conv-rel", [
+            {"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash-lite", "input_tokens": 10000, "cache_read_tokens": 0, "output_tokens": 500}
+        ])
+
+        def cid_mapper(role, tname, model):
+            if role == "Architect: Decompose Spec":
+                return "conv-arch"
+            if role == "Wave 1 Build: T-01":
+                return "conv-w1-t1"
+            if role == "Wave 2 Build: T-02":
+                return "conv-w2-t2"
+            if role == "Reviewer (Stateful)":
+                return "conv-rev"
+            if role == "QA Engineer (Stateful)":
+                return "conv-qa"
+            if role == "Release Manager: Gate 2 Packet":
+                return "conv-rel"
+            return f"conv-other-{role}"
+
+        base_args = {
+            "spec_path": "factory/specs/SPEC-007-tel.md",
+            "target_project": ".",
+            "run_id": "RUN-S007-TEL",
+            "builder_workspace": "inherit",
+            "brain_dir": str(brain_dir),
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+
+        async def h_fail_p3(role, tname, prompt, schema, turn):
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-007",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {"wave_index": 1, "tasks": [{"id": "T-01", "title": "One", "owned_paths": ["a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"}]},
+                        {"wave_index": 2, "tasks": [{"id": "T-02", "title": "Two", "owned_paths": ["b.py"], "acceptance_criteria": ["AC-2"], "instructions": "do"}]},
+                    ],
+                }
+            if role == "Wave 1 Build: T-01":
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["a.py"], "verification_summary": "ok"}
+            if role == "Wave 2 Build: T-02":
+                raise RuntimeError("Simulated interruption in W2")
+            if role in ("Reviewer (Stateful)", "QA Engineer (Stateful)"):
+                raise RuntimeError("Abort before Phase 3")
+            raise AssertionError(f"Unexpected role in pass 1: {role}")
+
+        try:
+            await _run_ship_mock(tmp, base_args, h_fail_p3, conv_id_fn=cid_mapper)
+            raise AssertionError("Expected pass 1 abort before Phase 3")
+        except RuntimeError:
+            pass
+        cp1 = json.loads((run_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        cp1_cids = [c["conversationId"] for c in cp1["agent_conversations"]]
+        assert "conv-arch" in cp1_cids and "conv-w1-t1" in cp1_cids and "conv-w2-t2" in cp1_cids, cp1_cids
+
+        async def h_resume(role, tname, prompt, schema, turn):
+            if role == "Wave 2 Build: T-02":
+                return {"task_id": "T-02", "status": "completed", "changed_files": ["b.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run_dir, "RUN-S007-TEL", "factory/specs/SPEC-007-tel.md", ["AC-1", "AC-2"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-S007-TEL/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role on resume: {role}")
+
+        out2 = await _run_ship_mock(tmp, {**base_args, "resume": True}, h_resume, conv_id_fn=cid_mapper)
+        summary2 = json.loads(out2)
+        assert summary2["readiness"] == "READY_FOR_GATE_2", summary2
+
+        metrics_text = (run_dir / "metrics.json").read_text(encoding="utf-8")
+        assert "CANARY_SECRET_TEXT_DO_NOT_LEAK" not in metrics_text
+        m = json.loads(metrics_text)
+        # SPEC-005 backwards-compatible keys + SPEC-007 keys
+        for req_k in (
+            "runId", "specPath", "targetProject", "totalDurationSec", "phaseDurationsSec",
+            "toolCalls", "toolFailures", "timeoutEvents", "remediationRounds", "firstPassApproved",
+            "readiness", "models", "pluginVersion", "acTotal", "acPassed", "tokenSource",
+            "conversationsTotal", "conversationsReadable", "turns", "tokens", "estimatedCostUsd",
+            "efficiencyRatios", "byPhase", "byModel", "agentConversations", "budgetCaps",
+        ):
+            assert req_k in m, f"Missing metrics.json key: {req_k}"
+
+        assert m["pluginVersion"] == "0.8.0"
+        assert m["acTotal"] == 2 and m["acPassed"] == 2
+        assert m["tokenSource"] == "transcripts"
+        assert m["conversationsTotal"] == 6 and m["conversationsReadable"] == 6
+        assert m["turns"] == 6
+        # input: 100k+50k+40k+20k+10k+10k = 230k; cacheRead: 200k+100k+60k+40k = 400k; output: 5k+2k+1k+1k+1k+500 = 10.5k
+        assert m["tokens"]["input"] == 230000
+        assert m["tokens"]["cacheRead"] == 400000
+        assert m["tokens"]["output"] == 10500
+        assert m["tokens"]["total"] == 640500
+        assert m["tokens"]["cacheHitRatePct"] == round(400000 / 630000 * 100, 1)
+        # cost: 0.30 + 0.023 + 0.0163 + 0.06 + 0.0055 + 0.0012 = 0.406
+        assert abs(m["estimatedCostUsd"] - 0.406) < 1e-6, m["estimatedCostUsd"]
+        assert abs(m["efficiencyRatios"]["costPerAcUsd"] - 0.203) < 1e-4, m["efficiencyRatios"]
+        assert m["efficiencyRatios"]["tokensPerAc"] == 320250.0
+        assert set(m["byPhase"].keys()) == {"phase1_architect", "phase2_waves", "phase3_verify", "phase5_release"}
+        assert set(m["byModel"].keys()) == {"gemini-3-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"}
+        conv_ids_in_metrics = [c["conversationId"] for c in m["agentConversations"]]
+        assert set(conv_ids_in_metrics) == {"conv-arch", "conv-w1-t1", "conv-w2-t2", "conv-rev", "conv-qa", "conv-rel"}
+        assert m["budgetCaps"]["exceeded"] is False and m["budgetCaps"]["spendCheckSkipped"] is False
+        print("[PASS] ship_feature.py SPEC-007 conversation tracking (incl. resume) & extended metrics.json OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+async def test_ship_feature_spec007_budget_caps_and_missing_transcripts():
+    """Verify SPEC-007 AC-3: max_spend_usd / max_tool_calls escalation, resume, and missing-transcript warning."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-s007-cap-"))
+    try:
+        # 1. max_spend_usd breach after Wave 1 + clean resume with higher cap
+        ws1 = tmp / "ws-spend"
+        (ws1 / "factory" / "specs").mkdir(parents=True)
+        run1 = ws1 / "factory" / "runs" / "RUN-CAP-SPEND"
+        (run1 / "traces").mkdir(parents=True)
+        (ws1 / "factory" / "lessons" / "raw").mkdir(parents=True)
+        brain1 = tmp / "brain-spend"
+        brain1.mkdir()
+
+        spec1 = ws1 / "factory" / "specs" / "SPEC-CAP.md"
+        spec1.write_text("# SPEC-CAP\n- **AC-1**: one\n- **AC-2**: two\n", encoding="utf-8")
+        sha1 = hashlib.sha256(spec1.read_bytes()).hexdigest()
+        (run1 / "gate1-approved.json").write_text(
+            json.dumps({"runId": "RUN-CAP-SPEND", "specSha256": sha1, "acceptanceCriteria": ["AC-1", "AC-2"]}),
+            encoding="utf-8",
+        )
+        # arch: 10,000 in @ $2/1M = $0.02; w1: 100,000 in @ $0.30/1M = $0.03 -> total $0.05 > cap $0.04
+        _write_synthetic_transcript(brain1, "c-arch", [{"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 10000, "cache_read_tokens": 0, "output_tokens": 0}])
+        _write_synthetic_transcript(brain1, "c-w1", [{"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 100000, "cache_read_tokens": 0, "output_tokens": 0}])
+        _write_synthetic_transcript(brain1, "c-w2", [{"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 1000, "cache_read_tokens": 0, "output_tokens": 0}])
+        _write_synthetic_transcript(brain1, "c-rev", [{"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 1000, "cache_read_tokens": 0, "output_tokens": 0}])
+        _write_synthetic_transcript(brain1, "c-qa", [{"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 1000, "cache_read_tokens": 0, "output_tokens": 0}])
+        _write_synthetic_transcript(brain1, "c-rel", [{"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash-lite", "input_tokens": 1000, "cache_read_tokens": 0, "output_tokens": 0}])
+
+        def map1(role, tname, model):
+            return {
+                "Architect: Decompose Spec": "c-arch",
+                "Wave 1 Build: T-01": "c-w1",
+                "Wave 2 Build: T-02": "c-w2",
+                "Reviewer (Stateful)": "c-rev",
+                "QA Engineer (Stateful)": "c-qa",
+                "Release Manager: Gate 2 Packet": "c-rel",
+            }.get(role, f"c-{role}")
+
+        called_breach = []
+
+        async def h_spend(role, tname, prompt, schema, turn):
+            called_breach.append(role)
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-CAP",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {"wave_index": 1, "tasks": [{"id": "T-01", "title": "W1", "owned_paths": ["a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"}]},
+                        {"wave_index": 2, "tasks": [{"id": "T-02", "title": "W2", "owned_paths": ["b.py"], "acceptance_criteria": ["AC-2"], "instructions": "do"}]},
+                    ],
+                }
+            if role == "Wave 1 Build: T-01":
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["a.py"], "verification_summary": "ok"}
+            raise AssertionError(f"Should have escalated before calling {role}")
+
+        spend_args = {
+            "spec_path": "factory/specs/SPEC-CAP.md",
+            "target_project": ".",
+            "run_id": "RUN-CAP-SPEND",
+            "builder_workspace": "inherit",
+            "max_spend_usd": 0.04,
+            "brain_dir": str(brain1),
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+        esc_out = await _run_ship_mock(ws1, spend_args, h_spend, conv_id_fn=map1)
+        esc_summary = json.loads(esc_out)
+        assert esc_summary["readiness"] == "ESCALATED"
+        assert esc_summary["packet_path"] == "factory/runs/RUN-CAP-SPEND/escalation-report.md"
+        assert "Wave 2 Build: T-02" not in called_breach
+        cp_esc = json.loads((run1 / "checkpoint.json").read_text(encoding="utf-8"))
+        assert cp_esc["completed_waves"] == [1] and "T-01" in cp_esc["task_results"]
+        m_esc = json.loads((run1 / "metrics.json").read_text(encoding="utf-8"))
+        assert m_esc["readiness"] == "ESCALATED"
+        assert m_esc["budgetCaps"]["exceeded"] is True
+        assert m_esc["budgetCaps"]["triggeredAtPhase"] == "phase2_wave_1"
+        esc_md = (run1 / "escalation-report.md").read_text(encoding="utf-8")
+        assert "0.040000" in esc_md and "$0.050000" in esc_md and '"resume": true' in esc_md
+
+        called_res = []
+
+        async def h_spend_resume(role, tname, prompt, schema, turn):
+            called_res.append(role)
+            if role == "Wave 2 Build: T-02":
+                return {"task_id": "T-02", "status": "completed", "changed_files": ["b.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run1, "RUN-CAP-SPEND", "factory/specs/SPEC-CAP.md", ["AC-1", "AC-2"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-CAP-SPEND/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role on cap resume: {role}")
+
+        res_out = await _run_ship_mock(
+            ws1, {**spend_args, "resume": True, "max_spend_usd": 5.0}, h_spend_resume, conv_id_fn=map1
+        )
+        assert json.loads(res_out)["readiness"] == "READY_FOR_GATE_2"
+        assert "Architect: Decompose Spec" not in called_res and "Wave 1 Build: T-01" not in called_res
+        assert json.loads((run1 / "metrics.json").read_text(encoding="utf-8"))["budgetCaps"]["exceeded"] is False
+
+        # 2. max_tool_calls breach after Wave 1 + clean resume with higher cap
+        ws2 = tmp / "ws-tools"
+        (ws2 / "factory" / "specs").mkdir(parents=True)
+        run2 = ws2 / "factory" / "runs" / "RUN-CAP-TOOLS"
+        (run2 / "traces").mkdir(parents=True)
+        (ws2 / "factory" / "lessons" / "raw").mkdir(parents=True)
+        spec2 = ws2 / "factory" / "specs" / "SPEC-TOOLS.md"
+        spec2.write_text("# SPEC-TOOLS\n- **AC-1**: one\n- **AC-2**: two\n", encoding="utf-8")
+        sha2 = hashlib.sha256(spec2.read_bytes()).hexdigest()
+        (run2 / "gate1-approved.json").write_text(
+            json.dumps({"runId": "RUN-CAP-TOOLS", "specSha256": sha2, "acceptanceCriteria": ["AC-1", "AC-2"]}),
+            encoding="utf-8",
+        )
+
+        async def h_tools(role, tname, prompt, schema, turn):
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-TOOLS",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {"wave_index": 1, "tasks": [{"id": "T-01", "title": "W1", "owned_paths": ["a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"}]},
+                        {"wave_index": 2, "tasks": [{"id": "T-02", "title": "W2", "owned_paths": ["b.py"], "acceptance_criteria": ["AC-2"], "instructions": "do"}]},
+                    ],
+                }
+            if role == "Wave 1 Build: T-01":
+                (run2 / "traces" / "events.jsonl").write_text(
+                    "\n".join(json.dumps({"tool": "edit_file", "stepIdx": i}) for i in range(5)) + "\n",
+                    encoding="utf-8",
+                )
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["a.py"], "verification_summary": "ok"}
+            raise AssertionError(f"Should have escalated on max_tool_calls before {role}")
+
+        tools_args = {
+            "spec_path": "factory/specs/SPEC-TOOLS.md",
+            "target_project": ".",
+            "run_id": "RUN-CAP-TOOLS",
+            "builder_workspace": "inherit",
+            "max_tool_calls": 3,
+            "plugin_root": str(PLUGIN_ROOT),
+        }
+        t_esc = json.loads(await _run_ship_mock(ws2, tools_args, h_tools))
+        assert t_esc["readiness"] == "ESCALATED"
+        m_tools = json.loads((run2 / "metrics.json").read_text(encoding="utf-8"))
+        assert m_tools["budgetCaps"]["exceeded"] is True and m_tools["budgetCaps"]["triggeredAtPhase"] == "phase2_wave_1"
+        t_esc_md = (run2 / "escalation-report.md").read_text(encoding="utf-8")
+        assert "| Tool Calls | 5 | 3 |" in t_esc_md and '"resume": true' in t_esc_md
+
+        async def h_tools_resume(role, tname, prompt, schema, turn):
+            if role == "Wave 2 Build: T-02":
+                return {"task_id": "T-02", "status": "completed", "changed_files": ["b.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run2, "RUN-CAP-TOOLS", "factory/specs/SPEC-TOOLS.md", ["AC-1", "AC-2"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-CAP-TOOLS/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role on tool-cap resume: {role}")
+
+        t_res = json.loads(await _run_ship_mock(ws2, {**tools_args, "resume": True, "max_tool_calls": 20}, h_tools_resume))
+        assert t_res["readiness"] == "READY_FOR_GATE_2"
+
+        # 3. Missing/unreadable transcripts with max_spend_usd configured -> logs warning, spendCheckSkipped=True, finishes cleanly
+        ws3 = tmp / "ws-missing-tr"
+        (ws3 / "factory" / "specs").mkdir(parents=True)
+        run3 = ws3 / "factory" / "runs" / "RUN-CAP-SKIP"
+        run3.mkdir(parents=True)
+        (ws3 / "factory" / "lessons" / "raw").mkdir(parents=True)
+        empty_brain = tmp / "empty-brain"
+        empty_brain.mkdir()
+        spec3 = ws3 / "factory" / "specs" / "SPEC-SKIP.md"
+        spec3.write_text("# SPEC-SKIP\n- **AC-1**: ok\n", encoding="utf-8")
+        sha3 = hashlib.sha256(spec3.read_bytes()).hexdigest()
+        (run3 / "gate1-approved.json").write_text(
+            json.dumps({"runId": "RUN-CAP-SKIP", "specSha256": sha3, "acceptanceCriteria": ["AC-1"]}),
+            encoding="utf-8",
+        )
+
+        async def h_skip(role, tname, prompt, schema, turn):
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-SKIP",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {"wave_index": 1, "tasks": [{"id": "T-01", "title": "One", "owned_paths": ["a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"}]},
+                    ],
+                }
+            if role == "Wave 1 Build: T-01":
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["a.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run3, "RUN-CAP-SKIP", "factory/specs/SPEC-SKIP.md", ["AC-1"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-CAP-SKIP/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role in h_skip: {role}")
+
+        skip_logs = []
+        skip_out = await _run_ship_mock(
+            ws3,
+            {
+                "spec_path": "factory/specs/SPEC-SKIP.md",
+                "target_project": ".",
+                "run_id": "RUN-CAP-SKIP",
+                "builder_workspace": "inherit",
+                "max_spend_usd": 0.001,
+                "brain_dir": str(empty_brain),
+                "plugin_root": str(PLUGIN_ROOT),
+            },
+            h_skip,
+            logs=skip_logs,
+            conv_id_fn=lambda r, t, m: f"missing-{r}",
+        )
+        assert json.loads(skip_out)["readiness"] == "READY_FOR_GATE_2"
+        assert any("Spend cap check skipped" in ln for ln in skip_logs), skip_logs
+        m_skip = json.loads((run3 / "metrics.json").read_text(encoding="utf-8"))
+        assert m_skip["budgetCaps"]["spendCheckSkipped"] is True and m_skip["budgetCaps"]["exceeded"] is False
+        print("[PASS] ship_feature.py SPEC-007 budget caps (max_spend_usd, max_tool_calls, resume, spendCheckSkipped) OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
@@ -1036,4 +1457,6 @@ if __name__ == "__main__":
     asyncio.run(test_single_workspace_targeting_workflows())
     asyncio.run(test_eval_skills_spec006())
     asyncio.run(test_kaizen_retro_spec006())
+    asyncio.run(test_ship_feature_spec007_telemetry_and_resume_conversations())
+    asyncio.run(test_ship_feature_spec007_budget_caps_and_missing_transcripts())
     print("ALL PYTHON WORKFLOW TESTS PASSED!")

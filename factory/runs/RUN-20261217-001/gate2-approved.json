@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261217-001",
+  "specPath": "factory/specs/SPEC-007-efficiency-metrics-and-spend-caps.md",
+  "branch": "factory/spec-007-efficiency-metrics-and-spend-caps",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-17T15:27:54Z",
+  "deliveryAction": "commit_push_pr_and_global_sync"
+}

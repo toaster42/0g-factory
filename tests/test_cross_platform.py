@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cross-platform verification suite (Windows, macOS, Linux) for Software Factory Python parity."""
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_ROOT = REPO_ROOT / ".agents" / "plugins" / "software-factory"
@@ -536,6 +539,371 @@ def test_posix_installer_if_non_windows(tmp_dir):
     print("[PASS] install-plugin.sh Copy/Link/Uninstall lifecycle OK")
 
 
+def _load_telemetry_utils():
+    sys.dont_write_bytecode = True
+    tu_path = PLUGIN_ROOT / "skills" / "factory-orchestrator" / "scripts" / "telemetry_utils.py"
+    spec = importlib.util.spec_from_file_location("telemetry_utils", str(tu_path))
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _write_transcript(brain_dir, conv_id, entries):
+    log_dir = brain_dir / conv_id / ".system_generated" / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    (log_dir / "transcript.jsonl").write_text(
+        "\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8"
+    )
+
+
+def test_telemetry_utils_spec007(tmp_dir):
+    tu = _load_telemetry_utils()
+
+    # 1. load_pricing_config precedence: plugin default -> workspace override -> explicit path
+    ws_p = tmp_dir / "pricing-ws"
+    ws_p.mkdir()
+    default_cfg = tu.load_pricing_config(ws_p, PLUGIN_ROOT)
+    assert default_cfg["models"]["gemini-3-pro"]["inputPer1M"] == 2.0
+
+    (ws_p / "factory" / "config").mkdir(parents=True)
+    ws_override = {
+        "schemaVersion": "1.0",
+        "models": {"gemini-3-pro": {"inputPer1M": 9.9, "cacheReadPer1M": 0.9, "outputPer1M": 19.0}},
+        "modelPatterns": default_cfg["modelPatterns"],
+        "tierFallbacks": default_cfg["tierFallbacks"],
+    }
+    (ws_p / "factory" / "config" / "model-pricing.json").write_text(json.dumps(ws_override), encoding="utf-8")
+    over_cfg = tu.load_pricing_config(ws_p, PLUGIN_ROOT)
+    assert over_cfg["models"]["gemini-3-pro"]["inputPer1M"] == 9.9
+
+    explicit_file = tmp_dir / "explicit-pricing.json"
+    explicit_file.write_text(json.dumps({
+        "schemaVersion": "1.0",
+        "models": {"gemini-3-pro": {"inputPer1M": 4.2, "cacheReadPer1M": 0.4, "outputPer1M": 8.4}},
+        "modelPatterns": default_cfg["modelPatterns"],
+        "tierFallbacks": default_cfg["tierFallbacks"],
+    }), encoding="utf-8")
+    exp_cfg = tu.load_pricing_config(ws_p, PLUGIN_ROOT, pricing_path=str(explicit_file))
+    assert exp_cfg["models"]["gemini-3-pro"]["inputPer1M"] == 4.2
+
+    # 2. resolve_model_rates: exact, regex ordering (flash-lite before flash), tierFallbacks
+    assert tu.resolve_model_rates("gemini-3-pro", "unknown", default_cfg)["inputPer1M"] == 2.0
+    assert tu.resolve_model_rates("GEMINI-3-PRO", "unknown", default_cfg)["inputPer1M"] == 2.0
+    assert tu.resolve_model_rates("gemini-2.5-flash-lite", "flash", default_cfg)["inputPer1M"] == 0.1
+    assert tu.resolve_model_rates("gemini-2.5-flash_lite", "flash", default_cfg)["inputPer1M"] == 0.1
+    assert tu.resolve_model_rates("gemini-2.5-flash", "pro", default_cfg)["inputPer1M"] == 0.3
+    assert tu.resolve_model_rates("experimental-neon", "flash", default_cfg)["inputPer1M"] == 2.0
+    assert tu.resolve_model_rates("unlisted-model", "pro", default_cfg)["outputPer1M"] == 12.0
+    assert tu.resolve_model_rates("unlisted-model", "flash_lite", default_cfg)["outputPer1M"] == 0.4
+    assert tu.resolve_model_rates("unlisted-model", "inherit", default_cfg)["inputPer1M"] == 1.0
+
+    # 3. parse_transcript_usage: numeric extraction without leaking text + unreadable handling
+    tr_ok = tmp_dir / "tr-ok.jsonl"
+    tr_ok.write_text(
+        "\n".join([
+            json.dumps({"type": "USER_MESSAGE", "text": "CANARY_USER_TEXT"}),
+            "{not valid json",
+            json.dumps({
+                "type": "PLANNER_RESPONSE",
+                "model": "gemini-2.5-flash",
+                "input_tokens": 10000,
+                "cache_read_tokens": 30000,
+                "output_tokens": 1000,
+                "prompt": "CANARY_PROMPT_LEAK",
+                "thinking": "CANARY_THINKING_LEAK",
+            }),
+            json.dumps({
+                "type": "PLANNER_RESPONSE",
+                "model": "gemini-2.5-flash-lite",
+                "input_tokens": 20000,
+                "cache_read_tokens": 0,
+                "output_tokens": 500,
+            }),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    usage = tu.parse_transcript_usage(tr_ok, model_tier="flash", pricing_config=default_cfg)
+    assert usage["readable"] is True and usage["turns"] == 2
+    assert usage["tokens"] == {
+        "input": 30000,
+        "cacheRead": 30000,
+        "output": 1500,
+        "total": 61500,
+        "cacheHitRatePct": 50.0,
+    }
+    assert abs(usage["estimatedCostUsd"] - 0.0086) < 1e-9, usage
+    assert set(usage["byModel"].keys()) == {"gemini-2.5-flash", "gemini-2.5-flash-lite"}
+    usage_serialized = json.dumps(usage)
+    for secret in ("CANARY_USER_TEXT", "CANARY_PROMPT_LEAK", "CANARY_THINKING_LEAK"):
+        assert secret not in usage_serialized
+
+    missing_u = tu.parse_transcript_usage(tmp_dir / "does-not-exist.jsonl", pricing_config=default_cfg)
+    assert missing_u["readable"] is False and missing_u["turns"] == 0 and missing_u["tokens"]["total"] == 0
+    dir_u = tu.parse_transcript_usage(tmp_dir, pricing_config=default_cfg)
+    assert dir_u["readable"] is False
+
+    # 4. compute_efficiency_ratios: acPassed > 0 vs acPassed == 0 -> None
+    eff_pos = tu.compute_efficiency_ratios(60.0, 14, 10000, 1.0, 5, 4)
+    assert eff_pos == {"costPerAcUsd": 0.25, "tokensPerAc": 2500.0, "durationPerAcSec": 15.0, "toolCallsPerAc": 3.5}
+    eff_zero = tu.compute_efficiency_ratios(60.0, 14, 10000, 1.0, 5, 0)
+    assert eff_zero == {"costPerAcUsd": None, "tokensPerAc": None, "durationPerAcSec": None, "toolCallsPerAc": None}
+    eff_none = tu.compute_efficiency_ratios(60.0, 14, 10000, 1.0, 5, None)
+    assert eff_none == {"costPerAcUsd": None, "tokensPerAc": None, "durationPerAcSec": None, "toolCallsPerAc": None}
+
+    # 5. collect_run_token_metrics: ownerConversationId filtering & worker ID deduplication
+    col_ws = tmp_dir / "col-ws"
+    col_run = col_ws / "factory" / "runs" / "RUN-COL-1"
+    (col_run / "traces").mkdir(parents=True)
+    col_brain = tmp_dir / "col-brain"
+    _write_transcript(col_brain, "conv-owner", [{"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 999999, "cache_read_tokens": 0, "output_tokens": 0}])
+    _write_transcript(col_brain, "conv-w1", [{"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 10000, "cache_read_tokens": 0, "output_tokens": 0}])
+    _write_transcript(col_brain, "conv-w2", [{"type": "PLANNER_RESPONSE", "model": "gemini-2.5-flash", "input_tokens": 20000, "cache_read_tokens": 0, "output_tokens": 0}])
+
+    (col_run / "traces" / "events.jsonl").write_text(
+        "\n".join([
+            json.dumps({
+                "conversationId": "conv-owner",
+                "tool": "write_file",
+                "args": {
+                    "Path": "factory/runs/.active_run",
+                    "Content": json.dumps({"runId": "RUN-COL-1", "ownerConversationId": "conv-owner"}),
+                },
+            }),
+            json.dumps({"conversationId": "conv-w1", "phase": "phase2_waves", "modelTier": "flash", "tool": "edit_file"}),
+            json.dumps({"conversationId": "conv-w1", "phase": "phase2_waves", "modelTier": "flash", "tool": "run_command"}),
+            json.dumps({"conversationId": "conv-w2", "phase": "phase3_verify", "modelTier": "flash", "tool": "run_command"}),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    tok_ev = tu.collect_run_token_metrics(col_run, brain_dir=str(col_brain), pricing_config=default_cfg)
+    assert tok_ev["tokenSource"] == "transcripts"
+    assert tok_ev["conversationsTotal"] == 2 and tok_ev["conversationsReadable"] == 2
+    assert tok_ev["tokens"]["input"] == 30000, tok_ev  # conv-owner excluded & conv-w1 deduplicated
+
+    tok_partial = tu.collect_run_token_metrics(
+        col_run,
+        agent_conversations=[
+            {"conversationId": "conv-w1", "role": "B1", "phase": "phase2_waves", "modelTier": "flash"},
+            {"conversationId": "conv-w1", "role": "B1", "phase": "phase2_waves", "modelTier": "flash"},
+            {"conversationId": "conv-missing", "role": "B2", "phase": "phase3_verify", "modelTier": "pro"},
+        ],
+        brain_dir=str(col_brain),
+        pricing_config=default_cfg,
+    )
+    assert tok_partial["tokenSource"] == "partial"
+    assert tok_partial["conversationsTotal"] == 2 and tok_partial["conversationsReadable"] == 1
+    assert tok_partial["tokens"]["input"] == 10000
+
+    tok_unavail = tu.collect_run_token_metrics(
+        col_run,
+        agent_conversations=[{"conversationId": "conv-missing", "role": "B2", "phase": "phase3_verify", "modelTier": "pro"}],
+        brain_dir=str(col_brain),
+        pricing_config=default_cfg,
+    )
+    assert tok_unavail["tokenSource"] == "unavailable" and tok_unavail["conversationsReadable"] == 0
+    print("[PASS] telemetry_utils.py SPEC-007 (pricing override, regex ordering, transcript parsing, ratios, owner filtering & dedup) OK")
+
+
+def test_factory_stats_spec007(tmp_dir):
+    stats_py = REPO_ROOT / "scripts" / "factory_stats.py"
+    stats_ps1 = REPO_ROOT / "scripts" / "factory_stats.ps1"
+    skills_dir = PLUGIN_ROOT / "skills"
+
+    ws = tmp_dir / "stats-s007-ws"
+    brain = tmp_dir / "stats-s007-brain"
+    pd_dir = tmp_dir / "stats-s007-pd"
+    pd_dir.mkdir()
+    r1 = ws / "factory" / "runs" / "RUN-20261211-001"
+    r2 = ws / "factory" / "runs" / "RUN-20261217-001"
+    (r1 / "traces").mkdir(parents=True)
+    r2.mkdir(parents=True)
+    (ws / "factory" / "specs").mkdir(parents=True)
+
+    # Historical run without token/$/AC fields in metrics.json
+    r1_metrics_path = r1 / "metrics.json"
+    r1_metrics_orig = json.dumps({
+        "runId": "RUN-20261211-001",
+        "specPath": "factory/specs/SPEC-001.md",
+        "pluginVersion": "0.7.1",
+        "totalDurationSec": 40.0,
+        "toolCalls": 10,
+        "remediationRounds": 1,
+        "firstPassApproved": False,
+        "readiness": "READY_FOR_GATE_2",
+    }, indent=2)
+    r1_metrics_path.write_text(r1_metrics_orig, encoding="utf-8")
+    (r1 / "gate1-approved.json").write_text(
+        json.dumps({"runId": "RUN-20261211-001", "acceptanceCriteria": ["AC-1", "AC-2"]}),
+        encoding="utf-8",
+    )
+    (r1 / "verification-passed.json").write_text(
+        json.dumps({
+            "runId": "RUN-20261211-001",
+            "specPath": "factory/specs/SPEC-001.md",
+            "reviewerApproved": True,
+            "qaApproved": True,
+            "acceptanceCriteria": [{"id": "AC-1", "status": "pass"}, {"id": "AC-2", "status": "pass"}],
+        }),
+        encoding="utf-8",
+    )
+    (r1 / "traces" / "events.jsonl").write_text(
+        "\n".join([
+            json.dumps({
+                "conversationId": "conv-r1-owner",
+                "tool": "write_file",
+                "args": {
+                    "Path": "factory/runs/.active_run",
+                    "Content": json.dumps({"runId": "RUN-20261211-001", "ownerConversationId": "conv-r1-owner"}),
+                },
+            }),
+            json.dumps({"conversationId": "conv-r1-w1", "phase": "phase2_waves", "modelTier": "pro", "tool": "edit_file"}),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    _write_transcript(brain, "conv-r1-owner", [{"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 500000, "cache_read_tokens": 0, "output_tokens": 0}])
+    _write_transcript(brain, "conv-r1-w1", [{"type": "PLANNER_RESPONSE", "model": "gemini-3-pro", "input_tokens": 20000, "cache_read_tokens": 0, "output_tokens": 0}])
+
+    # Newer run with v0.8.0 extended metrics.json
+    (r2 / "metrics.json").write_text(json.dumps({
+        "runId": "RUN-20261217-001",
+        "specPath": "factory/specs/SPEC-007.md",
+        "pluginVersion": "0.8.0",
+        "totalDurationSec": 20.0,
+        "toolCalls": 8,
+        "remediationRounds": 0,
+        "firstPassApproved": True,
+        "readiness": "READY_FOR_GATE_2",
+        "acTotal": 2,
+        "acPassed": 2,
+        "tokenSource": "transcripts",
+        "tokens": {"input": 10000, "cacheRead": 10000, "output": 1000, "total": 21000, "cacheHitRatePct": 50.0},
+        "estimatedCostUsd": 0.02,
+        "efficiencyRatios": {"costPerAcUsd": 0.01, "tokensPerAc": 10500.0, "durationPerAcSec": 10.0, "toolCallsPerAc": 4.0},
+    }, indent=2), encoding="utf-8")
+    (ws / "factory" / "runs" / "audit.jsonl").write_text(json.dumps({"skillLoaded": "factory-intake"}) + "\n", encoding="utf-8")
+
+    # 1. Read-only default backfill + efficiency aggregates + auto trends + dead-skill threshold (<3 runs)
+    r1_bytes_before = r1_metrics_path.read_bytes()
+    res1 = run_py(stats_py, [
+        "--workspace-root", str(ws),
+        "--plugin-data-dir", str(pd_dir),
+        "--skills-root", str(skills_dir),
+        "--brain-dir", str(brain),
+        "--json",
+    ])
+    assert res1.returncode == 0, res1.stderr
+    assert r1_metrics_path.read_bytes() == r1_bytes_before, "Default backfill must be read-only (zero disk writes)"
+    d1 = json.loads(res1.stdout)
+    assert len(d1["runsDetail"]) == 2
+    rd1, rd2 = d1["runsDetail"]
+    assert rd1["runId"] == "RUN-20261211-001" and rd1["backfilled"] is True
+    assert abs(rd1["estimatedCostUsd"] - 0.04) < 1e-6 and abs(rd1["costPerAcUsd"] - 0.02) < 1e-6
+    assert rd1["tokensPerAc"] == 10000.0 and rd1["tokenSource"] == "transcripts"
+    assert rd2["runId"] == "RUN-20261217-001" and rd2["backfilled"] is False
+
+    eff = d1["efficiency"]
+    assert abs(eff["avgCostPerAcUsd"] - 0.015) < 1e-6
+    assert eff["avgTokensPerAc"] == 10250.0
+    assert abs(eff["totalEstimatedCostUsd"] - 0.06) < 1e-6
+    assert eff["totalTokens"] == 41000
+
+    tr = d1["trends"]
+    assert tr["baselineRunId"] == "RUN-20261211-001" and tr["baselineVersion"] == "0.7.1"
+    assert tr["latestRunId"] == "RUN-20261217-001"
+    assert tr["costPerAcDeltaPct"] == -50.0
+    assert tr["tokensPerAcDeltaPct"] == 5.0
+    assert tr["durationPerAcDeltaPct"] == -50.0
+
+    # Dead-skill gating: 2 runs < default 3 -> deadSkillCandidates must be empty
+    assert d1["skillTelemetry"]["deadSkillThresholdRuns"] == 3
+    assert len(d1["skillTelemetry"]["zeroLoadSkills"]) == 6
+    assert d1["skillTelemetry"]["deadSkillCandidates"] == []
+
+    # 2. --baseline version match + --dead-skill-min-runs 2 (>=2 runs flags candidates)
+    res2 = run_py(stats_py, [
+        "--workspace-root", str(ws),
+        "--plugin-data-dir", str(pd_dir),
+        "--skills-root", str(skills_dir),
+        "--brain-dir", str(brain),
+        "--baseline", "0.7.1",
+        "--dead-skill-min-runs", "2",
+        "--json",
+    ])
+    assert res2.returncode == 0, res2.stderr
+    d2 = json.loads(res2.stdout)
+    assert d2["trends"]["baselineRunId"] == "RUN-20261211-001"
+    assert d2["skillTelemetry"]["deadSkillThresholdRuns"] == 2
+    assert d2["skillTelemetry"]["deadSkillCandidates"] == d2["skillTelemetry"]["zeroLoadSkills"]
+
+    # Console table rendering (non-JSON)
+    res_txt = run_py(stats_py, [
+        "--workspace-root", str(ws),
+        "--plugin-data-dir", str(pd_dir),
+        "--skills-root", str(skills_dir),
+        "--brain-dir", str(brain),
+    ])
+    assert res_txt.returncode == 0, res_txt.stderr
+    assert "=== Per-Run Efficiency Table ===" in res_txt.stdout
+    assert "RUN-20261211-001" in res_txt.stdout and "RUN-20261217-001" in res_txt.stdout
+
+    # 3. --no-backfill disables historical backfill
+    res_nobf = run_py(stats_py, [
+        "--workspace-root", str(ws),
+        "--plugin-data-dir", str(pd_dir),
+        "--skills-root", str(skills_dir),
+        "--brain-dir", str(brain),
+        "--no-backfill",
+        "--json",
+    ])
+    assert res_nobf.returncode == 0, res_nobf.stderr
+    d_nobf = json.loads(res_nobf.stdout)
+    assert d_nobf["runsDetail"][0]["backfilled"] is False
+    assert d_nobf["runsDetail"][0]["tokenSource"] == "unavailable"
+    assert d_nobf["trends"]["baselineRunId"] is None
+
+    # 4. Windows factory_stats.ps1 flag forwarding check (before --write-backfill mutates RUN-001)
+    if os.name == "nt":
+        ps_proc = subprocess.run(
+            [
+                "powershell", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(stats_ps1),
+                "-WorkspaceRoot", str(ws),
+                "-PluginDataDir", str(pd_dir),
+                "-SkillsRoot", str(skills_dir),
+                "-BrainDir", str(brain),
+                "-Baseline", "0.7.1",
+                "-DeadSkillMinRuns", "2",
+                "-Json",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert ps_proc.returncode == 0, ps_proc.stderr
+        ps_data = json.loads(ps_proc.stdout)
+        assert ps_data["trends"]["baselineRunId"] == "RUN-20261211-001"
+        assert ps_data["runsDetail"][0]["backfilled"] is True
+        assert len(ps_data["skillTelemetry"]["deadSkillCandidates"]) == 6
+
+    # 5. --write-backfill persists backfilled fields into RUN-001/metrics.json
+    res_wb = run_py(stats_py, [
+        "--workspace-root", str(ws),
+        "--plugin-data-dir", str(pd_dir),
+        "--skills-root", str(skills_dir),
+        "--brain-dir", str(brain),
+        "--write-backfill",
+        "--json",
+    ])
+    assert res_wb.returncode == 0, res_wb.stderr
+    persisted = json.loads(r1_metrics_path.read_text(encoding="utf-8"))
+    assert persisted["backfilled"] is True
+    assert persisted["acTotal"] == 2 and persisted["acPassed"] == 2
+    assert abs(persisted["estimatedCostUsd"] - 0.04) < 1e-6
+    assert abs(persisted["efficiencyRatios"]["costPerAcUsd"] - 0.02) < 1e-6
+    print("[PASS] scripts/factory_stats.py (and .ps1 forwarding) SPEC-007 backfill, trends & dead-skill threshold OK")
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -543,6 +911,8 @@ def main():
         test_python_hooks(tmp)
         test_python_skill_helpers_and_stats(tmp)
         test_posix_installer_if_non_windows(tmp)
+        test_telemetry_utils_spec007(tmp)
+        test_factory_stats_spec007(tmp)
     print("ALL CROSS-PLATFORM PYTHON TESTS PASSED!")
 
 

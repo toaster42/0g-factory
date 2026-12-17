@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "currency": "USD",
+  "models": {
+    "gemini-3-pro": {
+      "inputPer1M": 2.0,
+      "cacheReadPer1M": 0.2,
+      "outputPer1M": 12.0
+    }
+  },
+  "modelPatterns": [
+    {
+      "pattern": ".*neon.*",
+      "inputPer1M": 2.0,
+      "cacheReadPer1M": 0.2,
+      "outputPer1M": 12.0
+    },
+    {
+      "pattern": ".*flash[_-]?lite.*",
+      "inputPer1M": 0.1,
+      "cacheReadPer1M": 0.01,
+      "outputPer1M": 0.4
+    },
+    {
+      "pattern": ".*flash.*",
+      "inputPer1M": 0.3,
+      "cacheReadPer1M": 0.03,
+      "outputPer1M": 2.5
+    }
+  ],
+  "tierFallbacks": {
+    "pro": {
+      "inputPer1M": 2.0,
+      "cacheReadPer1M": 0.2,
+      "outputPer1M": 12.0
+    },
+    "flash": {
+      "inputPer1M": 0.3,
+      "cacheReadPer1M": 0.03,
+      "outputPer1M": 2.5
+    },
+    "flash_lite": {
+      "inputPer1M": 0.1,
+      "cacheReadPer1M": 0.01,
+      "outputPer1M": 0.4
+    },
+    "inherit": {
+      "inputPer1M": 1.0,
+      "cacheReadPer1M": 0.1,
+      "outputPer1M": 6.0
+    },
+    "unknown": {
+      "inputPer1M": 1.0,
+      "cacheReadPer1M": 0.1,
+      "outputPer1M": 6.0
+    }
+  }
+}

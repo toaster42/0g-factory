@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261217-001",
+    "specPath":  "factory/specs/SPEC-007-efficiency-metrics-and-spend-caps.md",
+    "specSha256":  "0adff7576e4980d46208e2b66a16b5b7e04a9108399b54b4b560b3facad896e8",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-17T12:47:10Z",
+    "approvedBy":  "user"
+}

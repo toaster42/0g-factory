@@ -1,0 +1,135 @@
+{
+  "run_id": "RUN-20261217-001",
+  "spec_path": "factory/specs/SPEC-007-efficiency-metrics-and-spend-caps.md",
+  "spec_sha256": "0adff7576e4980d46208e2b66a16b5b7e04a9108399b54b4b560b3facad896e8",
+  "target_project": ".",
+  "builder_workspace": "inherit",
+  "last_completed_phase": "phase6_retro",
+  "completed_waves": [
+    1,
+    2,
+    3
+  ],
+  "task_results": {
+    "T-01": {
+      "branch_or_commit": "docs/project-page-updates (working tree)",
+      "changed_files": [
+        ".agents/plugins/software-factory/templates/model-pricing.json",
+        ".agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py"
+      ],
+      "lessons": [],
+      "notes": "Implemented T-01 strictly within owned_paths without creating __pycache__/.pyc files. Offline Python unit tests were run in-memory via python3 -B with temporary directories; full-module suite execution was deferred to the serialized post-wave smoke check per concurrent wave rules.",
+      "status": "completed",
+      "task_id": "T-01",
+      "verification_summary": "Verified after final edits: (1) python3 -B JSON load of .agents/plugins/software-factory/templates/model-pricing.json and ast.parse of .agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py passed (exit 0); (2) inline python3 -B unit test suite verified load_pricing_config precedence, resolve_model_rates exact/pattern/tier matching, resolve_brain_dir precedence, parse_transcript_usage (PLANNER_RESPONSE extraction, snake/camelCase fallbacks, missing/dir/malformed handling, zero raw text leakage), collect_run_token_metrics (dedup, partial/transcripts/unavailable, traces/events.jsonl fallback & ownerConversationId filtering), extract_ac_counts against RUN-20261211-001 and RUN-20261217-001, and compute_efficiency_ratios (ALL T-01 UNIT TESTS PASSED!, exit 0); (3) confirmed 0 __pycache__ or .pyc artifacts inside .agents/plugins/software-factory/. Full test suite deferred to serialized post-wave check."
+    },
+    "T-02": {
+      "changed_files": [
+        ".agents/plugins/software-factory/templates/release-packet.template.md",
+        "factory/templates/release-packet.template.md",
+        "factory/README.md"
+      ],
+      "lessons": [],
+      "notes": "Updated both release-packet.template.md files identically with the 6 new Efficiency & Cost Telemetry rows (AC-5) and updated factory/README.md with $/AC, tokens/AC, cacheHitRatePct, configurable model pricing, opt-in spend/tool-call caps, and factory_stats CLI flags and outputs (AC-7). Full test suite execution was deferred to the serialized post-wave smoke check per parallel wave instructions.",
+      "status": "completed",
+      "task_id": "T-02",
+      "verification_summary": "Verified via Python script and git diff: (1) .agents/plugins/software-factory/templates/release-packet.template.md and factory/templates/release-packet.template.md are byte-for-byte identical (2631 bytes) and contain all 7 retained rows plus all 6 new telemetry rows (ACs Passed, Tokens & Cache Hit Rate, Estimated Spend (USD), Cost per AC ($/AC), Tokens per AC, Budget Cap Status); (2) factory/README.md documents $/AC, tokens/AC, cacheHitRatePct, factory/config/model-pricing.json override over templates/model-pricing.json, max_spend_usd and max_tool_calls in ship_feature.py, all 6 new factory_stats CLI options, and runsDetail[], trends, and deadSkillCandidates."
+    },
+    "T-04": {
+      "branch_or_commit": "docs/project-page-updates (working tree edits in owned_paths)",
+      "changed_files": [
+        "scripts/factory_stats.py",
+        "scripts/factory_stats.ps1"
+      ],
+      "lessons": [],
+      "notes": "Upgraded scripts/factory_stats.py and scripts/factory_stats.ps1 per SPEC-007 AC-4 with sys.dont_write_bytecode=True + importlib.util spec_from_file_location loading of telemetry_utils.py, read-only in-memory backfill (with opt-in --write-backfill atomic persistence and --no-backfill override), chronological runsDetail[], aggregate efficiency cost/token/cache metrics, --baseline trends comparison, --dead-skill-min-runs gating, aligned console table output, and PowerShell parameter forwarding with -B. Full-module test suite (tests/run_all_tests.ps1) deferred to serialized post-wave smoke check while sibling T-03 is active in workspace='inherit'.",
+      "status": "completed",
+      "task_id": "T-04",
+      "verification_summary": "Verified python3 -B scripts/factory_stats.py --workspace-root \".\" --json (exit 0), python scripts/factory_stats.py --workspace-root \".\" --json without -B (exit 0, 0 .pyc/__pycache__ files under .agents/plugins/software-factory), powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/factory_stats.ps1 -WorkspaceRoot \".\" -Json (exit 0), powershell console table output (exit 0), comprehensive synthetic offline tests in TemporaryDirectory covering backfill, ownerConversationId exclusion, pricing override, --baseline runId/version/missing matching, --dead-skill-min-runs gating, --no-backfill, atomic --write-backfill, and PowerShell parity (ALL_SYNTHETIC_T04_TESTS_PASSED), and git diff --stat -- factory/runs/ confirmed zero historical run mutations."
+    },
+    "T-03": {
+      "changed_files": [
+        ".agents/plugins/software-factory/workflows/ship_feature.py",
+        ".agents/plugins/software-factory/skills/factory-orchestrator/SKILL.md"
+      ],
+      "lessons": [],
+      "notes": "Implemented Task T-03 strictly within owned_paths. Deferred shared full-module test suite (tests/run_all_tests.ps1 / tests/test_workflows.py) to post-wave verification per concurrent-wave instructions while verifying AST parsing, validate_skills.py (0 warnings, 0 violations, 7,190 bytes / 2,055 est. tokens), and isolated mocked workflow smoke checks covering conversation capture, extended metrics.json, unavailable-transcript graceful degradation, and opt-in max_spend_usd / max_tool_calls escalation + resume.",
+      "status": "completed",
+      "task_id": "T-03",
+      "verification_summary": "1) AST parse of ship_feature.py passed (`AST OK`). 2) `python3 -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py` exited 0 (`status: PASS`, `warnings: []`, `violations: []`; `factory-orchestrator/SKILL.md` is 7,190 bytes / 2,055 estimated tokens). 3) Isolated offline Python mock harness verified AC-2 and AC-3 (conversation tracking across failed and normal turns, extended metrics.json fields, null costPerAcUsd/tokensPerAc with computed durationPerAcSec/toolCallsPerAc when tokenSource=='unavailable', spendCheckSkipped=True when transcripts are unreadable, max_tool_calls escalation + resume=True continuation, and max_spend_usd escalation). 4) Zero __pycache__ emitted under .agents/."
+    },
+    "T-05": {
+      "branch_or_commit": "docs/project-page-updates (working tree; uncommitted changes from T-01..T-05)",
+      "changed_files": [
+        ".agents/plugins/software-factory/plugin.json",
+        ".agents/plugins/software-factory/README.md",
+        "tests/test_workflows.py",
+        "tests/test_cross_platform.py"
+      ],
+      "lessons": [],
+      "notes": "Completed T-05: bumped plugin version to 0.8.0, updated plugin README.md, added offline deterministic SPEC-007 regression tests in tests/test_workflows.py and tests/test_cross_platform.py, and verified all 6 AC-6 checks exit 0 with 0 .pyc files under .agents/plugins/software-factory/.",
+      "status": "completed",
+      "task_id": "T-05",
+      "verification_summary": "All 6 SPEC-007 AC-6 checks exited 0 after final edits: tests/run_all_tests.ps1 (exit 0), python3 -B tests/test_workflows.py (exit 0), python3 -B tests/test_cross_platform.py (exit 0; install-plugin.sh POSIX test skipped on Windows host), validate_skills.py (exit 0; 7 skills, 0 warnings/violations), check_rules_budget.py (exit 0; 8.27% budget utilization, 0 violations), audit_skill_package.py (exit 0; 60 files scanned, 0 blocking findings), and 0 .pyc files under .agents/plugins/software-factory/."
+    }
+  },
+  "review_verdict": {
+    "advisory_notes": [
+      "[medium] scripts/factory_stats.py:538-545,574 (and lines 498-505): When token_source == \"unavailable\" and ac_passed > 0, compute_efficiency_ratios() is called with tokens_obj[\"total\"] (0) and estimated_cost (0.0) rather than None (unlike ship_feature.py:1049-1050). While lines 546-548 override cost_per_ac = None and tokens_per_ac = None in memory for runsDetail[]/trends/efficiency, passing --write-backfill persists enriched[\"efficiencyRatios\"] = {\"costPerAcUsd\": 0.0, \"tokensPerAc\": 0.0, ...} to metrics.json instead of null. Fix hint: pass None if token_source == \"unavailable\" else tokens_obj[\"total\"] and None if token_source == \"unavailable\" else estimated_cost to compute_efficiency_ratios().",
+      "[low] .agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py:644-649: extract_ac_counts() only reads verification-passed.json acceptanceCriteria when it is a list, so legacy pre-SPEC-005 receipts (e.g., factory/runs/RUN-20261204-001/verification-passed.json and RUN-20261204-002/verification-passed.json) that stored acceptanceCriteria as a dict {\"AC-1\": \"PASS - ...\"} report acPassed = 0 (0/7 and 0/6 in factory_stats output). Fix hint: add a dict branch counting entries whose string value begins with PASS.",
+      "[low] .agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py:520: collect_run_token_metrics() joins resolved_brain / cid / \".system_generated\" / \"logs\" / \"transcript.jsonl\" without validating that cid has no path separators or '..' traversal segments; although only numeric PLANNER_RESPONSE counters are extracted from that fixed subpath, validating cid (e.g., Path(cid).name == cid and cid not in (\".\", \"..\")) provides cleaner defense-in-depth against malformed events.jsonl/checkpoint.json inputs.",
+      "[low] .agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py:403-407: The fallback ownerConversationId scan in _parse_events_conversations() matches only tool == \"write_file\" and args keys \"Path\"/\"path\", whereas post_tool_audit.py also logs write_to_file and TargetFile/AbsolutePath; current runs set owner_conversation_id in checkpoint.json and write .active_run directly or via write_file, so impact is minimal."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [
+      {
+        "agent_role": "factory_reviewer",
+        "category": "architecture",
+        "evidence_ref": ".agents/plugins/software-factory/workflows/ship_feature.py#L1049-L1050; scripts/factory_stats.py#L538-L545,L574",
+        "id": "L-20261217-rev01",
+        "outcome": "failure",
+        "project": ".",
+        "recommendation": "Keep unavailable-token sentinel handling inside the shared helper (e.g., pass token_source into compute_efficiency_ratios or document/enforce passing None for cost/tokens when tokenSource == 'unavailable') so secondary callers like factory_stats.py --write-backfill cannot persist 0.0 $/AC on unreadable transcripts.",
+        "root_cause": "ship_feature.py converted unavailable tokens/cost to None before calling telemetry_utils.compute_efficiency_ratios(), whereas scripts/factory_stats.py passed 0/0.0 and only nulled out cost_per_ac/tokens_per_ac for in-memory runsDetail[], leaving --write-backfill persisted efficiencyRatios at 0.0.",
+        "scope": "process",
+        "severity": "medium",
+        "symptom": "factory_stats.py --write-backfill writes costPerAcUsd=0.0 and tokensPerAc=0.0 to metrics.json when tokenSource=='unavailable' and acPassed > 0.",
+        "tags": [
+          "telemetry",
+          "backfill",
+          "contract-consistency"
+        ]
+      }
+    ],
+    "open_questions": [
+      "Cross-platform POSIX installer coverage (tests/test_cross_platform.py:520-523, install-plugin.sh) is skipped on Windows (os.name == 'nt') and remains unverified locally on Linux/macOS until CI runs.",
+      "Live historical backfill of RUN-20261211-001 transcripts in ~/.gemini/antigravity/brain hit sandbox PermissionError ([Errno 13] Permission denied) during review, confirming graceful unavailable degradation in-sandbox while leaving unsandboxed host backfill of RUN-20261211-001 transcripts unverified directly."
+    ],
+    "summary": "Approved with 0 critical or high blocking defects against factory/specs/SPEC-007-efficiency-metrics-and-spend-caps.md. Verified all changed files (model-pricing.json, telemetry_utils.py, ship_feature.py, SKILL.md, release-packet.template.md in both plugin and factory/, factory/README.md, plugin.json, plugin README.md, scripts/factory_stats.py, scripts/factory_stats.ps1, tests/test_workflows.py, tests/test_cross_platform.py) and test-diff-audit.json (0 hard violations; the 2 removed assertions in tests/test_workflows.py:49,53 are 0.7.1 -> 0.8.0 version updates explicitly required by SPEC-007 AC-7, and 130 net new assertions were added across both test files). Verified after final edits: tests/run_all_tests.ps1 (exit 0), python3 -B tests/test_workflows.py (exit 0), python3 -B tests/test_cross_platform.py (exit 0, POSIX installer test skipped on Windows), validate_skills.py (7 skills, PASS, 0 warnings/violations), check_rules_budget.py (PASS, 8.27% budget), audit_skill_package.py (PASS, 60 files, 0 blocking findings), scripts/factory_stats.py --workspace-root . (both --json and console table exit 0 without modifying factory/runs/), and 0 __pycache__/*.pyc artifacts under .agents/ or scripts/. Recorded 4 non-blocking advisory notes (1 medium --write-backfill efficiencyRatios=0.0 discrepancy when tokenSource=='unavailable', 3 low)."
+  },
+  "qa_verdict": {
+    "advisory_notes": [
+      "Note: tests/test_cross_platform.py skips the POSIX install-plugin.sh lifecycle test on Windows hosts ([SKIP] install-plugin.sh lifecycle test (Windows host; covered on ubuntu-latest & macos-latest)), while all Windows PowerShell and cross-platform Python tests executed and passed.",
+      "Note: audit_skill_package.py emits a non-blocking warning that no LICENSE file exists under .agents/plugins/software-factory (status: PASS, blockingCount: 0)."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [],
+    "open_questions": [],
+    "summary": "All SPEC-007 acceptance criteria (AC-1 through AC-7) and full verification suites passed with exit code 0. Verified tests/run_all_tests.ps1, tests/test_workflows.py, tests/test_cross_platform.py, validate_skills.py (7 skills, 0 warnings, 0 violations), check_rules_budget.py (8.27% budget, 0 violations), audit_skill_package.py (60 files, 0 blocking findings), and live execution of scripts/factory_stats.py and scripts/factory_stats.ps1 with zero .pyc/__pycache__ files in .agents/plugins/software-factory/. Wrote and schema-validated factory/runs/RUN-20261217-001/verification-passed.json."
+  },
+  "visual_verdict": {
+    "approved": true,
+    "summary": "Visual QA disabled (visual_qa=False).",
+    "blocking_defects": []
+  },
+  "fix_round": 0,
+  "release_result": {
+    "packet_path": "factory/runs/RUN-20261217-001/release-packet.md",
+    "readiness": "READY_FOR_GATE_2",
+    "summary": "Successfully assembled Gate 2 release packet for run RUN-20261217-001 under factory/runs/RUN-20261217-001/release-packet.md, verified Gate 1 approval, QA/Reviewer verification receipts, metrics telemetry, and Kaizen lessons. Updated active run status to gate2_pending. Awaiting human Gate 2 approval before pushing branch and opening PR."
+  },
+  "updated_at_utc": "2026-12-17T13:57:37Z",
+  "base_head_ref": "757af7f7017f69d03776937511b6f39357e51fe0"
+}

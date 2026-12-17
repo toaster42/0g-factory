@@ -1,0 +1,174 @@
+{
+  "lessons": [
+    {
+      "agent_role": "factory_architect",
+      "category": "tooling",
+      "evidence_ref": ".agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py#L10,L68-L70; scripts/factory_stats.py#L1; scripts/factory_stats.ps1#L38",
+      "id": "L-20261217-arch01",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Set sys.dont_write_bytecode = True before loading any plugin module in scripts/factory_stats.py and tests/, and pass -B from scripts/factory_stats.ps1 when invoking Python, so importing telemetry_utils.py never leaves .pyc bytecode inside .agents/plugins/software-factory/.",
+      "root_cause": "audit_skill_package.py fails with critical 'banned_binary_or_bytecode' on any .pyc file inside .agents/plugins/software-factory/, whereas scripts/factory_stats.py and scripts/factory_stats.ps1 previously invoked Python without -B or sys.dont_write_bytecode = True.",
+      "scope": "process",
+      "severity": "high",
+      "symptom": "Importing telemetry_utils.py from .agents/plugins/software-factory/skills/factory-orchestrator/scripts/ via scripts/factory_stats.py without -B would emit __pycache__/telemetry_utils.*.pyc inside the plugin bundle and break audit_skill_package.py.",
+      "tags": [
+        "bytecode",
+        "audit-skill-package",
+        "python",
+        "telemetry"
+      ],
+      "verified_pattern": "sys.dont_write_bytecode = True before importlib.util.spec_from_file_location + python -B in scripts/factory_stats.ps1"
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "architecture",
+      "evidence_ref": ".agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py#L48,L80,L118; tests/test_plugin_and_hooks.ps1#L20",
+      "id": "L-20261217-arch02",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Keep edits to factory-orchestrator/SKILL.md concise (< 8,500 total bytes, currently 6,538 bytes / 1,868 est. tokens) or place detailed reference tables in references/ so estimatedTokens remains strictly below 2,500.",
+      "root_cause": "validate_skills.py warns at ceil(bytes / 3.5) > 2,500 (~8,750 bytes), and test_plugin_and_hooks.ps1 enforces warnings.Count -eq 0 as a hard PASS assertion.",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "Adding verbose budget-cap or schema tables (>2.2 KB) directly into factory-orchestrator/SKILL.md would push estimatedTokens past 2,500 and fail test_plugin_and_hooks.ps1.",
+      "tags": [
+        "skill-budget",
+        "validate-skills",
+        "factory-orchestrator"
+      ],
+      "verified_pattern": "Keep factory-orchestrator/SKILL.md <= 8,500 bytes and verify 0 warnings via validate_skills.py"
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "workflow",
+      "evidence_ref": ".agents/plugins/software-factory/workflows/ship_feature.py#L1311; tests/test_workflows.py#L94-L114; factory/runs/RUN-20261211-001/gate1-approved.json",
+      "id": "L-20261217-arch03",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Hold agent(...) handles in local variables before awaiting and read getattr(handle, 'conversation_id', None) inside try/finally; in extract_ac_counts(), fall back from gate1-approved.json acceptanceCriteria[] to spec markdown AC-N parsing and verification-passed.json counts.",
+      "root_cause": "ship_feature.py previously awaited agent(...) inline without storing the handle, tests/test_workflows.py AgentStub lacks conversation_id by default, and historical gate1-approved.json files omit acceptanceCriteria[].",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "Inline await agent(...) discards access to agent.conversation_id, test AgentStub instances omit conversation_id, and historical RUN-20261211-001 gate1-approved.json omits acceptanceCriteria[].",
+      "tags": [
+        "conversation-id",
+        "backfill",
+        "ship-feature",
+        "agent-stub"
+      ],
+      "verified_pattern": "handle = agent(...); try: res = await handle finally: record_conv(getattr(handle, 'conversation_id', None))"
+    }
+  ],
+  "spec_id": "SPEC-007",
+  "stack_profile": {
+    "build_cmd": "",
+    "lint_cmd": "",
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+    "typecheck_cmd": ""
+  },
+  "target_project": ".",
+  "waves": [
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1"
+          ],
+          "depends_on": [],
+          "id": "T-01",
+          "instructions": "Create the configurable model pricing catalog and shared stdlib telemetry helper module for SPEC-007:\n\n1. `.agents/plugins/software-factory/templates/model-pricing.json`:\n   - Create valid JSON matching schema v1.0:\n     - `\"schemaVersion\": \"1.0\"`, `\"currency\": \"USD\"`\n     - `\"models\"`: `{\"gemini-3-pro\": {\"inputPer1M\": 2.0, \"cacheReadPer1M\": 0.2, \"outputPer1M\": 12.0}}`\n     - `\"modelPatterns\"` (ordered so `flash_lite` precedes `flash`):\n       - `{\"pattern\": \".*neon.*\", \"inputPer1M\": 2.0, \"cacheReadPer1M\": 0.2, \"outputPer1M\": 12.0}`\n       - `{\"pattern\": \".*flash[_-]?lite.*\", \"inputPer1M\": 0.1, \"cacheReadPer1M\": 0.01, \"outputPer1M\": 0.4}`\n       - `{\"pattern\": \".*flash.*\", \"inputPer1M\": 0.3, \"cacheReadPer1M\": 0.03, \"outputPer1M\": 2.5}`\n     - `\"tierFallbacks\"`:\n       - `\"pro\"`: `{\"inputPer1M\": 2.0, \"cacheReadPer1M\": 0.2, \"outputPer1M\": 12.0}`\n       - `\"flash\"`: `{\"inputPer1M\": 0.3, \"cacheReadPer1M\": 0.03, \"outputPer1M\": 2.5}`\n       - `\"flash_lite\"`: `{\"inputPer1M\": 0.1, \"cacheReadPer1M\": 0.01, \"outputPer1M\": 0.4}`\n       - `\"inherit\"`: `{\"inputPer1M\": 1.0, \"cacheReadPer1M\": 0.1, \"outputPer1M\": 6.0}`\n       - `\"unknown\"`: `{\"inputPer1M\": 1.0, \"cacheReadPer1M\": 0.1, \"outputPer1M\": 6.0}`\n\n2. `.agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py`:\n   - Python 3.8+ stdlib only (`json`, `os`, `re`, `pathlib`, etc.), UTF-8 encoding, Windows/POSIX safe paths.\n   - Implement and export these exact functions:\n     - `load_pricing_config(workspace_root, plugin_root, pricing_path=None)`:\n       - Precedence: (a) explicit `pricing_path` (resolved relative to `workspace_root` if relative) if file exists and parses cleanly; (b) `<workspace_root>/factory/config/model-pricing.json` if it exists; (c) `<plugin_root>/templates/model-pricing.json` (or relative to `Path(__file__).resolve().parents[3] / \"templates\" / \"model-pricing.json\"`); (d) safe built-in default pricing dict. Never raise on missing/unreadable optional files.\n     - `resolve_model_rates(model_name, model_tier, pricing_config)`:\n       - Precedence: (a) exact or case-insensitive match in `pricing_config[\"models\"]`; (b) first regex match in `pricing_config[\"modelPatterns\"]` via `re.search(pattern, model_name, re.I)`; (c) `pricing_config[\"tierFallbacks\"].get(tier_norm)` -> `\"unknown\"` -> safe built-in fallback. Returns `{\"inputPer1M\": float, \"cacheReadPer1M\": float, \"outputPer1M\": float}`.\n     - `resolve_brain_dir(brain_dir=None)`:\n       - Precedence: explicit `brain_dir` -> `os.environ.get(\"ANTIGRAVITY_BRAIN_DIR\")` -> `Path.home() / \".gemini\" / \"antigravity\" / \"brain\"`. Return `Path`.\n     - `parse_transcript_usage(transcript_path, model_tier=\"unknown\", pricing_config=None)`:\n       - Open `transcript_path` with `encoding=\"utf-8\", errors=\"ignore\"`. On missing file, `PermissionError`, `OSError`, or unreadable path, return `{\"readable\": False, \"turns\": 0, \"tokens\": {\"input\": 0, \"cacheRead\": 0, \"output\": 0, \"total\": 0, \"cacheHitRatePct\": 0.0}, \"estimatedCostUsd\": 0.0, \"byModel\": {}}` without raising.\n       - Parse JSONL lines (skipping blank/malformed lines). Match `entry.get(\"type\") == \"PLANNER_RESPONSE\"`. Extract ONLY numeric token fields (`input_tokens`, `cache_read_tokens`, `output_tokens`, with camelCase fallbacks if present, clamped `>= 0`) and `model` string \u2014 NEVER copy prompt, thinking, or tool-call text.\n       - Note: Antigravity `input_tokens` is uncached input tokens and `cache_read_tokens` is cached input tokens, so `total = input + cacheRead + output` and `cacheHitRatePct = round((cacheRead / (input + cacheRead)) * 100.0, 1)` when `(input + cacheRead) > 0` else `0.0`.\n       - Accumulate `turns`, `tokens`, `estimatedCostUsd = round(..., 6)`, and `byModel[model_name]` (`turns`, `input`, `cacheRead`, `output`, `total`, `cacheHitRatePct`, `estimatedCostUsd`). Return `readable: True`.\n     - `collect_run_token_metrics(run_dir, agent_conversations=None, brain_dir=None, pricing_config=None, owner_conversation_id=None)`:\n       - Resolve conversation entries from `agent_conversations` (or `run_dir / \"checkpoint.json\"` `agent_conversations` if `agent_conversations is None`), or fall back to `run_dir / \"traces\" / \"events.jsonl\"`.\n       - When falling back to `traces/events.jsonl`: collect unique non-empty conversation IDs (ignoring `\"unknown\"`), discover `ownerConversationId` (from `owner_conversation_id` arg, `checkpoint.json`, `.active_run` when `runId == run_dir.name`, or `.active_run` `write_file` event content in `events.jsonl`), and filter out `ownerConversationId` whenever distinct worker IDs remain.\n       - Deduplicate worker IDs by `conversationId` (preserving first-seen metadata `role`, `phase`, `modelTier`) so stateful multi-turn agents are never double-counted.\n       - Look up `<brain_dir>/<cid>/.system_generated/logs/transcript.jsonl` via `parse_transcript_usage(...)`.\n       - Aggregate `conversationsTotal`, `conversationsReadable`, `turns`, `tokens` (`input`, `cacheRead`, `output`, `total`, `cacheHitRatePct`), `estimatedCostUsd`, `byPhase`, `byModel`, and `tokenSource` (`\"transcripts\"` if `conversationsTotal > 0 and conversationsReadable == conversationsTotal`, `\"partial\"` if `0 < conversationsReadable < conversationsTotal`, else `\"unavailable\"`).\n     - `extract_ac_counts(run_dir, spec_path=None, workspace_root=None)`:\n       - Read `verification-passed.json` for `acPassed` (count of `acceptanceCriteria[]` where `status.lower() == \"pass\"`).\n       - Resolve `acTotal` from `gate1-approved.json` `acceptanceCriteria[]` (if present), else spec markdown `AC-N` regex (resolving `spec_path` from arg or `gate1-approved.json` / `verification-passed.json`), else `len(verification-passed.json[\"acceptanceCriteria\"])` (taking `max` with expected count). Return `{\"acTotal\": int, \"acPassed\": int}`.\n     - `compute_efficiency_ratios(total_duration_sec, tool_calls, tokens_total, estimated_cost_usd, ac_total, ac_passed)`:\n       - When `ac_passed` is `None` or `<= 0`, return `{\"costPerAcUsd\": None, \"tokensPerAc\": None, \"durationPerAcSec\": None, \"toolCallsPerAc\": None}`.\n       - When `ac_passed > 0`, return `costPerAcUsd` (`round(float(estimated_cost_usd) / ac_passed, 4)` if `estimated_cost_usd is not None` else `None`), `tokensPerAc` (`round(float(tokens_total) / ac_passed, 1)` if `tokens_total is not None` else `None`), `durationPerAcSec` (`round(float(total_duration_sec) / ac_passed, 2)` if `total_duration_sec is not None` else `None`), `toolCallsPerAc` (`round(float(tool_calls) / ac_passed, 2)` if `tool_calls is not None` else `None`).\n\nVerification before finishing T-01:\n- Parse `model-pricing.json` with `python3 -B -c \"import json; json.load(open('.agents/plugins/software-factory/templates/model-pricing.json'))\"`.\n- Check `telemetry_utils.py` syntax cleanly with `ast.parse` via `python3 -B` (ensure NO `__pycache__` / `.pyc` is created inside `.agents/plugins/software-factory/`).",
+          "owned_paths": [
+            ".agents/plugins/software-factory/templates/model-pricing.json",
+            ".agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py"
+          ],
+          "title": "Configurable pricing catalog & shared telemetry_utils.py helper"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-5",
+            "AC-7"
+          ],
+          "depends_on": [],
+          "id": "T-02",
+          "instructions": "Update the Release Packet templates and workspace factory README for SPEC-007 efficiency telemetry and opt-in spend caps:\n\n1. `.agents/plugins/software-factory/templates/release-packet.template.md` and `factory/templates/release-packet.template.md`:\n   - Keep both files byte-for-byte identical.\n   - Under `## 5. Efficiency & Cost Telemetry`, retain all existing rows (`Total Duration`, `Phase Durations`, `Tool Calls / Failures`, `Timeout Events`, `Remediation Rounds`, `First-Pass Approval`, `Model Routing`) and add rows covering every AC-5 requirement:\n     - `| **ACs Passed** | `<acPassed> / <acTotal>` |`\n     - `| **Tokens & Cache Hit Rate** | `<tokens.total>` total (`<tokens.input>` in / `<tokens.cacheRead>` cached / `<tokens.output>` out; Cache Hit Rate: `<tokens.cacheHitRatePct>%`; source: `<tokenSource>`) |`\n     - `| **Estimated Spend (USD)** | `$<estimatedCostUsd>` |`\n     - `| **Cost per AC ($/AC)** | `$<efficiencyRatios.costPerAcUsd>` |`\n     - `| **Tokens per AC** | `<efficiencyRatios.tokensPerAc>` |`\n     - `| **Budget Cap Status** | `<within caps / EXCEEDED / unlimited>` (max spend: `<maxSpendUsd>`, max tool calls: `<maxToolCalls>`) |`\n\n2. `factory/README.md`:\n   - Document `$/AC`, `tokens/AC`, `cacheHitRatePct`, configurable model pricing (`factory/config/model-pricing.json` override over plugin default `templates/model-pricing.json`), opt-in per-run spend and tool-call caps (`max_spend_usd`, `max_tool_calls`) in `ship_feature.py`, and the new `scripts/factory_stats.py` / `scripts/factory_stats.ps1` options (`--brain-dir`, `--pricing-config`, `--baseline`, `--dead-skill-min-runs`, `--no-backfill`, `--write-backfill`) plus `runsDetail[]`, `trends`, and `deadSkillCandidates`.\n\nVerification before finishing T-02:\n- Verify `.agents/plugins/software-factory/templates/release-packet.template.md` and `factory/templates/release-packet.template.md` are byte-for-byte identical and contain all 6 new telemetry row labels.",
+          "owned_paths": [
+            ".agents/plugins/software-factory/templates/release-packet.template.md",
+            "factory/templates/release-packet.template.md",
+            "factory/README.md"
+          ],
+          "title": "Release packet efficiency rows & factory docs"
+        }
+      ],
+      "wave_index": 1
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-2",
+            "AC-3"
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-03",
+          "instructions": "Extend `ship_feature.py` for per-run conversation tracking, extended `metrics.json`, and opt-in budget caps, and concisely document the new args in `factory-orchestrator/SKILL.md`:\n\n1. `.agents/plugins/software-factory/workflows/ship_feature.py`:\n   - Document and parse optional workflow `Args`:\n     - `max_spend_usd`: optional float (`None` = unlimited)\n     - `max_tool_calls`: optional int (`None` = unlimited)\n     - `pricing_config`: optional str (`None` = auto-resolve)\n     - `brain_dir`: optional str (`None` = auto-resolve)\n   - Load `telemetry_utils` using existing `_load_plugin_module(\"_sf_telemetry_utils\", plugin_root / \"skills\" / \"factory-orchestrator\" / \"scripts\" / \"telemetry_utils.py\")` (keeps `sys.dont_write_bytecode = True`, zero `.pyc` emitted). Read `plugin_version` from `plugin_root / \"plugin.json\"` (fallback `\"0.8.0\"`).\n   - Capture worker `agent.conversation_id` across Phases 1-6:\n     - Store `agent_conversations = checkpoint.setdefault(\"agent_conversations\", [])` and `checkpoint[\"owner_conversation_id\"] = CONVERSATION_ID or checkpoint.get(\"owner_conversation_id\") or \"\"`.\n     - Create helper `record_agent_conversation(handle, role_label, phase_name, model_tier)` that reads `getattr(handle, \"conversation_id\", None)` (never assumes `AgentStub` in tests always sets it), deduplicates by `conversationId`, appends `{\"conversationId\": cid, \"role\": role_label, \"phase\": phase_name, \"modelTier\": model_tier}`, and updates `checkpoint[\"agent_conversations\"]`.\n     - At every `agent(...)` call site across Phases 1-6 (Architect Decompose, Architect Repair, Wave Builders, Wave Integrator, Wave Verify, Phase 3 Reviewer/QA/Visual QA, Phase 4 Fix/Reviewer/QA/Visual QA, Phase 5 Release Manager, Phase 6 Retro), hold the `agent(...)` object in a local variable before `await` (or `parallel`) and record `conversation_id` inside `try ... finally` so even failed/timed-out turns are captured.\n   - Extend `build_run_metrics(...)`:\n     - Retain ALL existing SPEC-005 fields (`runId`, `specPath`, `targetProject`, `generatedAtUtc`, `totalDurationSec`, `phaseDurationsSec`, `toolCalls`, `toolFailures`, `timeoutEvents`, `remediationRounds`, `firstPassApproved`, `readiness`, `models`).\n     - Add SPEC-007 fields: `pluginVersion`, `acTotal`, `acPassed`, `tokenSource`, `conversationsTotal`, `conversationsReadable`, `turns`, `tokens`, `estimatedCostUsd`, `efficiencyRatios`, `byPhase`, `byModel`, `agentConversations`, and `budgetCaps` (`{\"maxSpendUsd\": ..., \"maxToolCalls\": ..., \"exceeded\": ..., \"reason\": ..., \"triggeredAtPhase\": ..., \"spendCheckSkipped\": ...}`).\n     - When `tokenSource == \"unavailable\"`, pass `tokens_total=None, estimated_cost_usd=None` to `compute_efficiency_ratios(...)` so `costPerAcUsd` and `tokensPerAc` cleanly report `null` while `durationPerAcSec` and `toolCallsPerAc` still compute if `acPassed > 0`.\n   - Implement deterministic `check_budget_caps(phase_label)` and call it after Phase 1 (`\"phase1_architect\"`), after each newly executed Wave in Phase 2 (`f\"phase2_wave_{w_idx}\"`), after Phase 3 (`\"phase3_verify\"`), and after each Remediation Round in Phase 4 (`f\"phase4_round_{fix_round}\"`):\n     - On `resume=True`, reset `budget_caps_state[\"exceeded\"] = False`, `reason = \"\"`, `triggeredAtPhase = \"\"` at run start so resuming after raising caps works cleanly.\n     - Count tool calls from `traces/events.jsonl` (or `audit.jsonl` fallback).\n     - When `max_spend_usd is not None`: run `collect_run_token_metrics(...)`. If `conversationsReadable == 0`, log a warning and set `budget_caps_state[\"spendCheckSkipped\"] = True` (never falsely abort or treat spend as `$0`). Else check `estimatedCostUsd > max_spend_usd`.\n     - When `max_tool_calls is not None`: check `tool_calls > max_tool_calls`.\n     - When exceeded: preserve `checkpoint.json` (saving `budget_caps`), update `progress.md`, flush lessons, write `factory/runs/<run-id>/escalation-report.md` (with triggered phase, reason, observed vs. cap telemetry, and `resume=True` instructions), write `metrics.json` with `readiness: \"ESCALATED\"` and `budgetCaps.exceeded = True`, set `final_run_status = \"escalated\"`, skip remaining waves/remediation/Phase 5 LLM/Phase 6, print JSON summary with `\"readiness\": \"ESCALATED\"`, `\"packet_path\": f\"factory/runs/{run_id}/escalation-report.md\"`, `\"budget_caps\": budget_caps_state`, and return cleanly without raising.\n\n2. `.agents/plugins/software-factory/skills/factory-orchestrator/SKILL.md`:\n   - Document `max_spend_usd`, `max_tool_calls`, `pricing_config`, `brain_dir`, and `$/AC` telemetry concisely.\n   - CRITICAL CONSTRAINT: Keep `SKILL.md` strictly under `8,500` bytes (`< 2,500` estimated tokens) so `validate_skills.py` continues reporting `0` warnings and `0` violations!\n\nVerification before finishing T-03:\n- Run `python3 -B -c \"import ast, pathlib; src = pathlib.Path('.agents/plugins/software-factory/workflows/ship_feature.py').read_text(encoding='utf-8'); ast.parse('async def __wf__():\\n' + '\\n'.join('    '+l for l in src.splitlines()) + '\\n')\"`\n- Run `python3 -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py` and verify `0` warnings and `0` violations.",
+          "owned_paths": [
+            ".agents/plugins/software-factory/workflows/ship_feature.py",
+            ".agents/plugins/software-factory/skills/factory-orchestrator/SKILL.md"
+          ],
+          "title": "ship_feature.py conversation tracking, extended metrics & opt-in spend caps"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-4"
+          ],
+          "depends_on": [
+            "T-01"
+          ],
+          "id": "T-04",
+          "instructions": "Upgrade `scripts/factory_stats.py` and `scripts/factory_stats.ps1` with read-only historical backfill, per-run efficiency trend reporting, and dead-skill run-count gating:\n\n1. `scripts/factory_stats.py`:\n   - CRITICAL BYTECODE GUARD: Set `sys.dont_write_bytecode = True` right after `import sys` and load `.agents/plugins/software-factory/skills/factory-orchestrator/scripts/telemetry_utils.py` via `importlib.util.spec_from_file_location` so running `python scripts/factory_stats.py` without `-B` never emits `.pyc` files inside `.agents/plugins/software-factory/`.\n   - Add CLI flags (keeping PowerShell-parity PascalCase aliases):\n     - `--brain-dir`, `-BrainDir` (default `\"\"`)\n     - `--pricing-config`, `-PricingConfig` (default `\"\"`)\n     - `--baseline`, `-Baseline` (default `\"\"`; matches `<run-id>` or `<version>`)\n     - `--dead-skill-min-runs`, `-DeadSkillMinRuns` (`type=int`, default `3`)\n     - `--no-backfill`, `-NoBackfill` (`action=\"store_true\"`)\n     - `--write-backfill`, `-WriteBackfill` (`action=\"store_true\"`)\n   - Preserve ALL existing SPEC-005 `--json` output fields (`workspaceRoot`, `runs`, `toolFailures`, `skillTelemetry.eventsScanned/loadCounts/zeroLoadSkills`, `efficiency.runsWithMetrics/avgDurationSec/avgToolCalls/totalToolCalls/timeoutEvents/firstPassApprovedRuns/firstPassApprovalRatePct/avgPhaseDurationsSec`).\n   - Implement automatic in-memory backfill (when `not args.no_backfill`):\n     - For each non-`EVAL-*` run directory (sorted chronologically by name):\n       - Use existing `metrics.json` token/`$/AC` fields when present; otherwise backfill in memory via `telemetry_utils.extract_ac_counts(...)` and `telemetry_utils.collect_run_token_metrics(..., brain_dir=..., pricing_config=...)` (filtering out parent `ownerConversationId` when distinct worker IDs exist).\n       - Never copy raw prompt/transcript text into output.\n       - Never mutate files on disk unless `--write-backfill` is explicitly passed (when passed and `not --no-backfill`, atomically write/enrich `metrics.json` with backfilled fields while preserving existing keys).\n     - Build `runsDetail[]` containing per-run dicts: `runId`, `specPath`, `pluginVersion`, `readiness`, `acTotal`, `acPassed`, `remediationRounds`, `totalDurationSec`, `toolCalls`, `tokens`, `estimatedCostUsd`, `costPerAcUsd`, `tokensPerAc`, `tokenSource`, `backfilled`. Set `costPerAcUsd` and `tokensPerAc` to `None` when `acPassed == 0` or `tokenSource == \"unavailable\"`.\n   - Extend `efficiency` dict with: `avgCostPerAcUsd`, `avgTokensPerAc`, `avgCacheHitRatePct`, `totalEstimatedCostUsd`, `totalTokens` (averaging `$/AC`, `tokens/AC`, and cache hit rate over comparable runs with readable token data and `acPassed > 0`, returning `None` if 0 comparable runs).\n   - Add `trends`: `{\"baselineRunId\": ..., \"baselineVersion\": ..., \"latestRunId\": ..., \"costPerAcDeltaPct\": ..., \"tokensPerAcDeltaPct\": ..., \"durationPerAcDeltaPct\": ...}` comparing the latest comparable run against `--baseline` (by exact `runId` or `pluginVersion` match) or earliest run with `$/AC` when `>= 2` comparable runs exist (returning `None` deltas when `< 2` comparable runs or no baseline match).\n   - Extend `skillTelemetry` with `deadSkillThresholdRuns` (`args.dead_skill_min_runs`) and `deadSkillCandidates` (`zero_load_skills` only when `total_runs >= args.dead_skill_min_runs`, else `[]`, while keeping `zeroLoadSkills` intact for backwards compatibility).\n   - In non-`--json` console output, print an aligned chronological per-run efficiency table (`Run ID`, `Version`, `ACs`, `Status`, `Rounds`, `Duration`, `Tool Calls`, `Tokens`, `Est. Cost`, `$/AC`, `Tok/AC`), plus efficiency aggregates, trends summary, and dead-skill gating output.\n\n2. `scripts/factory_stats.ps1`:\n   - Add `[string]$BrainDir = \"\"`, `[string]$PricingConfig = \"\"`, `[string]$Baseline = \"\"`, `[int]$DeadSkillMinRuns = 3`, `[switch]$NoBackfill`, `[switch]$WriteBackfill`.\n   - Pass `\"-B\"` before `$pyScript` when invoking `$pyCmd`, and forward all new parameters to `factory_stats.py`.\n\nVerification before finishing T-04:\n- Run `python3 -B scripts/factory_stats.py --workspace-root \".\" --json` and `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/factory_stats.ps1 -WorkspaceRoot \".\" -Json` and verify exit code `0`, valid JSON with `runsDetail`, `trends`, `deadSkillCandidates`, and `git status` shows zero mutated historical `factory/runs/` files.",
+          "owned_paths": [
+            "scripts/factory_stats.py",
+            "scripts/factory_stats.ps1"
+          ],
+          "title": "factory_stats.py / .ps1 backfill, trend table & dead-skill gating"
+        }
+      ],
+      "wave_index": 2
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6",
+            "AC-7"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02",
+            "T-03",
+            "T-04"
+          ],
+          "id": "T-05",
+          "instructions": "Bump plugin version to `0.8.0`, update plugin README, add comprehensive offline regression tests, and run full verification:\n\n1. `.agents/plugins/software-factory/plugin.json`:\n   - Bump `\"version\"` from `\"0.7.1\"` to `\"0.8.0\"`.\n\n2. `.agents/plugins/software-factory/README.md`:\n   - Update heading to `# Software Factory Plugin (v0.8.0)` and add a concise `Release v0.8.0` summary covering `$/AC` efficiency telemetry, `telemetry_utils.py` / `model-pricing.json`, historical backfill/trends in `factory_stats.py`, and opt-in `ship_feature.py` budget caps (`max_spend_usd`, `max_tool_calls`). Keep the plugin catalog at `7` skills.\n\n3. `tests/test_workflows.py`:\n   - Update `test_json_manifests_and_eval_suite()` assertions from `0.7.1`/`v0.7.1` to `0.8.0`/`v0.8.0`.\n   - Validate `.agents/plugins/software-factory/templates/model-pricing.json` schema (`schemaVersion`, `models`, `modelPatterns`, `tierFallbacks`) and verify byte-for-byte parity between `.agents/plugins/software-factory/templates/release-packet.template.md` and `factory/templates/release-packet.template.md` plus presence of `ACs Passed`, `Tokens`, `Cache Hit Rate`, `Estimated Spend (USD)`, `Cost per AC ($/AC)`, `Tokens per AC`, and `Budget Cap Status` under `## 5. Efficiency & Cost Telemetry`.\n   - Add offline deterministic tests for `ship_feature.py` (keeping existing `AgentStub` usage backwards-compatible):\n     - Conversation tracking (`agentConversations[]` across phases and preserved across `checkpoint.json` `resume=True`) + extended `metrics.json` fields (`pluginVersion`, `acTotal`, `acPassed`, `tokenSource`, `conversationsTotal`, `conversationsReadable`, `turns`, `tokens`, `estimatedCostUsd`, `efficiencyRatios`, `byPhase`, `byModel`, `agentConversations`, `budgetCaps`) using synthetic `brain_dir` `transcript.jsonl` files.\n     - Opt-in `max_spend_usd` and `max_tool_calls` breach at wave/phase boundaries: preserves `checkpoint.json`, records `budgetCaps.exceeded == True` & `triggeredAtPhase`, skips remaining waves/remediation, writes `escalation-report.md` with observed vs. cap details and resume instructions, and outputs `readiness == \"ESCALATED\"` (plus verifying `resume=True` with higher cap finishes cleanly).\n     - Missing/unreadable transcripts with `max_spend_usd` configured: logs warning, sets `budgetCaps.spendCheckSkipped == True`, and does NOT falsely abort.\n\n4. `tests/test_cross_platform.py`:\n   - Ensure `sys.dont_write_bytecode = True` before importing/loading `telemetry_utils.py`.\n   - Add offline unit tests for `telemetry_utils.py`: `load_pricing_config` workspace override precedence (`factory/config/model-pricing.json` over plugin default), `resolve_model_rates` (exact, regex ordering `flash-lite` vs `flash`, `tierFallbacks`), `parse_transcript_usage` (numeric extraction without leaking prompt/thinking text, missing/unreadable graceful handling returning `readable: False`), `compute_efficiency_ratios` (`acPassed > 0` vs `acPassed == 0` -> `None`), and `collect_run_token_metrics` (`ownerConversationId` filtering & worker ID deduplication).\n   - Add offline tests for `scripts/factory_stats.py` (and `scripts/factory_stats.ps1` forwarding when on Windows): read-only backfill default (zero writes to historical run dirs), `--write-backfill`, `--no-backfill`, `runsDetail[]`, `efficiency` aggregates, `--baseline` & auto `trends`, and `--dead-skill-min-runs` gating (`< 3` vs `>= 3` runs).\n\n5. Execute and verify ALL SPEC-007 AC-6 checks exit `0` after final edits (and verify zero `.pyc` files exist inside `.agents/plugins/software-factory/`):\n   - `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1`\n   - `python3 -B tests/test_workflows.py`\n   - `python3 -B tests/test_cross_platform.py`\n   - `python3 -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py`\n   - `python3 -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root \".\"`\n   - `python3 -B .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path \".agents/plugins/software-factory\"`",
+          "owned_paths": [
+            "tests/test_workflows.py",
+            "tests/test_cross_platform.py",
+            ".agents/plugins/software-factory/plugin.json",
+            ".agents/plugins/software-factory/README.md"
+          ],
+          "title": "Offline regression tests, v0.8.0 version bump & plugin README"
+        }
+      ],
+      "wave_index": 3
+    }
+  ]
+}
