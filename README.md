@@ -19,14 +19,14 @@
 Every feature or fix follows four explicit checkpoints:
 
 1. **Gate 1 — Spec & Plan Approval (Human)**
-   `factory-intake` explores the target codebase, detects its build/test stack, resolves ambiguities, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Coding does not start until you approve the spec (`gate1-approved.json`).
+   `factory-intake` explores the target codebase, detects its build/test stack, resolves ambiguities, confirms public doc / project page impact, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Coding does not start until you approve the spec (`gate1-approved.json`).
 2. **Autonomous Production Floor**
    - **Architect** decomposes `AC-1..N` into waves with disjoint file ownership (`task-graph.json`).
    - **Builders** implement tasks and write tests (parallel waves in Antigravity, or sequential waves in Android Studio Agent Mode).
    - **Adversarial Reviewer & QA** inspect diffs, execute the full stack build/lint/test suite, verify every `AC-N`, and run up to 3 remediation rounds before writing `verification-passed.json` (or `escalation-report.md` if blocked).
    - **Lesson Capture** records non-obvious pitfalls and verified fixes into `factory/lessons/raw/`.
 3. **Gate 2 — Release Approval (Human)**
-   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md`. Nothing is pushed or turned into a PR until you explicitly approve Gate 2 (`gate2-approved.json`).
+   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md` with a Linear Walkthrough (including rejected alternatives), Spec Delta reconciliation, and public doc-sync checks. Nothing is pushed or turned into a PR until you explicitly approve Gate 2 (`gate2-approved.json`), at which point recorded spec divergences are reconciled alongside `Status: shipped`.
 4. **Kaizen Retro Gate (Human)**
    `retro-synthesizer` mines `factory/lessons/raw/`, checks rules-budget caps, and drafts `factory/proposals/retro-<id>.md` with exact diffs. Rules, skills, and hooks are updated only after you approve a proposal.
 
@@ -127,7 +127,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.8.0)
+├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.9.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
@@ -152,11 +152,11 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ## Included Skills, Agents & Workflows
 
 ### Skills (`.agents/plugins/software-factory/skills/`)
-- **`factory-intake`** — Explore target repo, clarify design branches, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
+- **`factory-intake`** — Explore target repo, clarify design branches, confirm public doc / project page impact, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
 - **`factory-stack-detect`** — Detect languages, package managers, CI hints, and build/lint/test commands via `detect_stack.ps1` (supports Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Java/Kotlin/Android Gradle, Maven, Makefile/justfile, PowerShell).
 - **`factory-orchestrator`** — Route work to `run_workflow`, `/swarm`, `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`) and drive runs to verification.
 - **`factory-qa-gate`** — Run verification suites, adversarial review, `AC-1..N` traceability, optional visual QA, and write `verification-passed.json`.
-- **`factory-release`** — Audit VCS status/diffs, build `release-packet.md`, and handle feature-branch push / PR creation after Gate 2 approval.
+- **`factory-release`** — Audit VCS status/diffs, build `release-packet.md` (with Linear Walkthrough, Rejected Alternatives, Spec Delta, and public doc-sync checks), reconcile recorded spec deltas at Gate 2 execution, and handle feature-branch push / PR creation after Gate 2 approval.
 - **`record-lesson`** — Append structured, conflict-free Kaizen lessons via `append_lesson.ps1`.
 - **`retro-synthesizer`** — Mine `factory/lessons/raw/`, verify rules budgets (`check_rules_budget.ps1`) and skill packaging (`validate_skills.ps1`), and author gated Promotion Proposals.
 

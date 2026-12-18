@@ -19,6 +19,9 @@ Who uses this, on which platforms/environments, and what constraints apply?
 - Bullet 1
 - Bullet 2
 
+### Public Docs & Project Page Impact
+- Affected public docs (`README.md`, `docs/`, CLI help): `<List affected files and updates, or state "None — internal change only">`
+
 ### Non-Goals (Explicitly Out of Scope)
 - Non-goal 1
 

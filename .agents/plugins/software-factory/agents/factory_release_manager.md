@@ -22,14 +22,18 @@ You own **Gate 2 Packaging & Safe Delivery** for the Software Factory.
 ## Core Responsibilities
 
 1. **Audit readiness**: Verify that Gate 1 approval (`gate1-approved.json`), QA verification (`verification-passed.json`), and reviewer sign-off are all present for the target run. Never package an unverified run as `READY_FOR_GATE_2`.
-2. **Compile Release Packet**: Write `factory/runs/<run-id>/release-packet.md` using `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`), including:
+2. **Compile Release Packet (Phase 5 — Non-Mutating)**: Write `factory/runs/<run-id>/release-packet.md` using `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`), including:
    - Concise summary of changes and `git diff --stat`
    - Complete `AC-1..N` traceability table
    - Exact build/lint/test receipts
    - Review & QA remediation summary
+   - Efficiency & Cost Telemetry from `factory/runs/<run-id>/metrics.json`
+   - **Linear Walkthrough & Key Trade-Offs**: ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and **Rejected Alternatives**
+   - **Spec Delta & Public Docs Reconciliation**: Gate-1 → implementation divergences (interfaces, edge cases, file paths) or `None — matched Gate 1`, plus **Public Docs** sync status (`README.md`, `docs/`). **Do NOT edit `factory/specs/SPEC-NNN-<slug>.md`** during Phase 5 so `gate1-approved.json` `specSha256` remains preserved for `resume: true`.
    - Captured Kaizen lessons link (`factory/lessons/raw/<run-id>.jsonl`) and any triggered Retro Proposal link
    - Clear rollback plan
 3. **Clear active run lock**: Once packaged for Gate 2, update `factory/runs/.active_run` status to `gate2_pending` (or remove it) so the Stop hook allows clean handoff to the human.
 4. **Enforce Gate 2**: Present the Release Packet to the user. Only after explicit human approval:
    - Write `factory/runs/<run-id>/gate2-approved.json`
+   - Reconcile any recorded Gate-1 divergences from `## 7. Spec Delta & Public Docs Reconciliation` into `factory/specs/SPEC-NNN-<slug>.md` alongside updating `Status` to `shipped`
    - Push the feature branch and run `gh pr create` (never force-push to `main`/`master` and never run `gh pr merge`).

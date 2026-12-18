@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261218-001",
+    "specPath":  "factory/specs/SPEC-008-gate2-reconciliation-walkthrough-and-doc-sync.md",
+    "specSha256":  "ded53a8ad15eddd743f5b79a18f4c6d6feed44a472c85c9aa0c21cc415f65944",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-18T04:45:07Z",
+    "approvedBy":  "user"
+}

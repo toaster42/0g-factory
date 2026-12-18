@@ -1,8 +1,8 @@
-# Software Factory Plugin (v0.8.0)
+# Software Factory Plugin (v0.9.0)
 
 Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software Production House with a built-in **Capture → Synthesize → Promote (Kaizen)** loop.
 
-> **Release v0.8.0**: Quantitative output-efficiency telemetry (`$/AC`, `tokens/AC`, cache hit rate) via `telemetry_utils.py` and configurable `model-pricing.json` (workspace override at `factory/config/model-pricing.json`), read-only historical backfill/trend reporting and `--dead-skill-min-runs` gating in `scripts/factory_stats.py`, and opt-in `ship_feature.py` budget caps (`max_spend_usd`, `max_tool_calls`) with clean checkpointed `ESCALATED` handoffs.
+> **Release v0.9.0**: Gate 2 **Linear Walkthrough & Key Trade-Offs** (including **Rejected Alternatives**), non-mutating Phase 5 **Spec Delta & Public Docs Reconciliation** (preserving `gate1-approved.json` `specSha256` until Gate 2 execution alongside `Status: shipped`), **Public Docs & Project Page Impact** intake prompt (`prd.template.md`, `factory-intake`, `factory_pm`), and automated root `README.md` version-sync & template-parity guards in `tests/test_workflows.py`.
 
 ## Bundled Components
 

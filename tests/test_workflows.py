@@ -36,6 +36,7 @@ def test_workflows_ast_and_portability():
         src = p.read_text(encoding="utf-8")
         wrapped = "async def __wf__():\n" + "\n".join("    " + ln for ln in src.splitlines()) + "\n"
         ast.parse(wrapped, filename=str(p))
+        compile(src, str(p), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
         assert "resolve_plugin_root" in src, f"Missing resolve_plugin_root in {p.name}"
         assert retired_dir_pat not in src.lower(), f"Retired monorepo path reference in {p.name}"
         assert retired_nested_pat not in src, f"Retired nested-git helper in {p.name}"
@@ -46,11 +47,14 @@ def test_workflows_ast_and_portability():
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "software-factory"
-    assert manifest["version"] == "0.8.0", f"Expected 0.8.0, got {manifest['version']}"
+    assert manifest["version"] == "0.9.0", f"Expected 0.9.0, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
+    expected_ver_tag = f"v{manifest['version']}"
     readme_text = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v0.8.0" in readme_text, "Expected v0.8.0 in plugin README.md"
+    assert expected_ver_tag in readme_text, f"Expected {expected_ver_tag} in plugin README.md"
+    root_readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert expected_ver_tag in root_readme_text, f"Expected {expected_ver_tag} in root README.md"
 
     pricing = json.loads((PLUGIN_ROOT / "templates" / "model-pricing.json").read_text(encoding="utf-8"))
     assert isinstance(pricing.get("schemaVersion"), str) and pricing["schemaVersion"]
@@ -70,6 +74,12 @@ def test_json_manifests_and_eval_suite():
         for rk in ("inputPer1M", "cacheReadPer1M", "outputPer1M"):
             assert isinstance(rate.get(rk), (int, float)) and not isinstance(rate.get(rk), bool) and rate[rk] >= 0, (tier, rate)
 
+    plugin_prd_bytes = (PLUGIN_ROOT / "templates" / "prd.template.md").read_bytes()
+    ws_prd_bytes = (REPO_ROOT / "factory" / "templates" / "prd.template.md").read_bytes()
+    assert plugin_prd_bytes == ws_prd_bytes, "Workspace and plugin prd.template.md diverged"
+    prd_text = plugin_prd_bytes.decode("utf-8")
+    assert "### Public Docs & Project Page Impact" in prd_text, "Missing '### Public Docs & Project Page Impact' in prd.template.md"
+
     plugin_rp_bytes = (PLUGIN_ROOT / "templates" / "release-packet.template.md").read_bytes()
     ws_rp_bytes = (REPO_ROOT / "factory" / "templates" / "release-packet.template.md").read_bytes()
     assert plugin_rp_bytes == ws_rp_bytes, "Workspace and plugin release-packet.template.md diverged"
@@ -86,6 +96,18 @@ def test_json_manifests_and_eval_suite():
         "Budget Cap Status",
     ):
         assert marker in sec5, f"Missing '{marker}' in release-packet.template.md Section 5"
+    assert "## 6. Linear Walkthrough & Key Trade-Offs" in rp_text
+    sec6 = rp_text.split("## 6. Linear Walkthrough & Key Trade-Offs", 1)[1].split("## 7.", 1)[0]
+    assert "Rejected Alternatives" in sec6, "Missing 'Rejected Alternatives' in release-packet.template.md Section 6"
+    assert "## 7. Spec Delta & Public Docs Reconciliation" in rp_text
+    sec7 = rp_text.split("## 7. Spec Delta & Public Docs Reconciliation", 1)[1].split("## 8.", 1)[0]
+    assert "Public Docs" in sec7, "Missing 'Public Docs' in release-packet.template.md Section 7"
+    for heading in (
+        "## 8. Kaizen Lessons Captured",
+        "## 9. Rollback Plan",
+        "## 10. Gate 2 Approval Checklist",
+    ):
+        assert heading in rp_text, f"Missing '{heading}' in release-packet.template.md"
 
     hooks = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
     assert "factory-stop-quality-gate" in hooks
@@ -1197,7 +1219,8 @@ async def test_ship_feature_spec007_telemetry_and_resume_conversations():
         ):
             assert req_k in m, f"Missing metrics.json key: {req_k}"
 
-        assert m["pluginVersion"] == "0.8.0"
+        expected_plugin_version = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+        assert m["pluginVersion"] == expected_plugin_version
         assert m["acTotal"] == 2 and m["acPassed"] == 2
         assert m["tokenSource"] == "transcripts"
         assert m["conversationsTotal"] == 6 and m["conversationsReadable"] == 6
@@ -1448,6 +1471,95 @@ async def test_ship_feature_spec007_budget_caps_and_missing_transcripts():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+async def test_ship_feature_spec008_phase5_release_prompt():
+    """Verify SPEC-008 AC-3/AC-4: Phase 5 prompt requires Linear Walkthrough & Spec Delta without mutating Gate-1 spec."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-s008-p5-"))
+    try:
+        run_id = "RUN-S008-P5"
+        spec_rel = "factory/specs/SPEC-008-p5.md"
+        (tmp / "factory" / "specs").mkdir(parents=True)
+        run_dir = tmp / "factory" / "runs" / run_id
+        run_dir.mkdir(parents=True)
+        (tmp / "factory" / "lessons" / "raw").mkdir(parents=True)
+
+        spec = tmp / spec_rel
+        spec.write_text("# SPEC-008 Test\n- AC-1: ok\n", encoding="utf-8")
+        sha = hashlib.sha256(spec.read_bytes()).hexdigest()
+        (run_dir / "gate1-approved.json").write_text(
+            json.dumps({"runId": run_id, "specSha256": sha}), encoding="utf-8"
+        )
+
+        captured_prompts = []
+
+        async def handler(role, tname, prompt, schema, turn):
+            if tname == "factory_architect":
+                return {
+                    "spec_id": "SPEC-008",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {
+                            "wave_index": 1,
+                            "tasks": [
+                                {
+                                    "id": "T-01",
+                                    "title": "Impl",
+                                    "owned_paths": ["app.py"],
+                                    "acceptance_criteria": ["AC-1"],
+                                    "instructions": "do",
+                                }
+                            ],
+                        }
+                    ],
+                }
+            if role == "Wave 1 Build: T-01":
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["app.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run_dir, run_id, spec_rel, ["AC-1"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                assert tname == "factory_release_manager", f"Expected factory_release_manager, got {tname}"
+                captured_prompts.append(prompt)
+                return {
+                    "readiness": "READY_FOR_GATE_2",
+                    "packet_path": f"factory/runs/{run_id}/release-packet.md",
+                    "summary": "ok",
+                }
+            raise AssertionError(f"Unexpected role: {role}")
+
+        out = await _run_ship_mock(
+            tmp,
+            {
+                "spec_path": spec_rel,
+                "target_project": ".",
+                "run_id": run_id,
+                "builder_workspace": "inherit",
+                "plugin_root": str(PLUGIN_ROOT),
+            },
+            handler,
+        )
+        summary = json.loads(out)
+        assert summary["readiness"] == "READY_FOR_GATE_2", summary
+        assert len(captured_prompts) == 1, f"Expected 1 Phase 5 prompt, got {len(captured_prompts)}"
+        p5 = captured_prompts[0]
+        for marker in (
+            "## 6. Linear Walkthrough & Key Trade-Offs",
+            "Rejected Alternatives",
+            "## 7. Spec Delta & Public Docs Reconciliation",
+            "Public Docs",
+            f"Do NOT edit '{spec_rel}' prior to Gate 2 approval",
+            "specSha256",
+            "Status: shipped",
+        ):
+            assert marker in p5, f"Missing '{marker}' in Phase 5 release prompt"
+        assert hashlib.sha256(spec.read_bytes()).hexdigest() == sha, "Gate-1 spec mutated during Phase 5"
+        print("[PASS] ship_feature.py SPEC-008 Phase 5 non-mutating Walkthrough & Spec Delta prompt OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
@@ -1459,4 +1571,5 @@ if __name__ == "__main__":
     asyncio.run(test_kaizen_retro_spec006())
     asyncio.run(test_ship_feature_spec007_telemetry_and_resume_conversations())
     asyncio.run(test_ship_feature_spec007_budget_caps_and_missing_transcripts())
+    asyncio.run(test_ship_feature_spec008_phase5_release_prompt())
     print("ALL PYTHON WORKFLOW TESTS PASSED!")

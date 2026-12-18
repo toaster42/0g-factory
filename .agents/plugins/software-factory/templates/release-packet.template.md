@@ -48,17 +48,39 @@ Concise changelog of user-visible and architectural changes.
 | **Tokens per AC** | `<efficiencyRatios.tokensPerAc>` |
 | **Budget Cap Status** | `<within caps / EXCEEDED / unlimited>` (max spend: `<maxSpendUsd>`, max tool calls: `<maxToolCalls>`) |
 
-## 6. Kaizen Lessons Captured
+## 6. Linear Walkthrough & Key Trade-Offs
+
+Ordered file-by-file control-flow walkthrough so a reviewer can trace execution top-to-bottom:
+
+1. `<path/to/file-1>` — `<entry point / control flow / responsibility>`
+2. `<path/to/file-2>` — `<downstream logic / state transitions / boundary guards>`
+
+- **Key Design Trade-Offs**: `<non-obvious constraint, invariant, or clarity/performance trade-off>`
+- **Rejected Alternatives**: `<alternative considered and why it was rejected>`
+
+## 7. Spec Delta & Public Docs Reconciliation
+
+Record any Gate-1 → implementation divergences (interfaces, edge cases, file paths) here without editing `factory/specs/SPEC-NNN-<slug>.md` prior to Gate 2 approval. Reconcile recorded deltas into the spec at Gate 2 execution alongside updating `Status` to `shipped`.
+
+| Area (Interface / Edge Case / Path) | Gate-1 Spec Expectation | Implemented Reality | Reconcile at Gate 2? |
+| :--- | :--- | :--- | :--- |
+| `<None — matched Gate 1 | area>` | `<spec text / N/A>` | `<actual behavior / N/A>` | `<No | Yes — update spec section>` |
+
+- **Public Docs / Project Page Sync**: `<Updated README.md / docs/ | None — internal change only>` (`<files updated or verification note>`)
+
+## 8. Kaizen Lessons Captured
 
 - **Raw Lessons File**: `factory/lessons/raw/<RUN-ID>.jsonl` (`<N>` lessons captured)
 - **Triggered Retro Proposal**: `<factory/proposals/retro-RUN-ID.md or None>`
 
-## 7. Rollback Plan
+## 9. Rollback Plan
 
 Exact command or revert strategy if an issue surfaces post-merge.
 
-## 8. Gate 2 Approval Checklist
+## 10. Gate 2 Approval Checklist
 
 - [ ] Diff & changelog reviewed
+- [ ] Linear walkthrough, key trade-offs, and rejected alternatives reviewed
 - [ ] Acceptance criteria & verification receipts verified
+- [ ] Spec delta & public docs sync status reconciled / verified
 - [ ] Approved to push branch / open PR (`gh pr create`) / tag release

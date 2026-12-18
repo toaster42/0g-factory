@@ -1,0 +1,139 @@
+{
+  "lessons": [
+    {
+      "agent_role": "factory_architect",
+      "category": "testing",
+      "evidence_ref": "tests/test_workflows.py#L1141,L1201; .agents/plugins/software-factory/workflows/ship_feature.py#L938-L952",
+      "id": "L-20261218-arch01",
+      "model_tier": "pro",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Read the expected pluginVersion dynamically from PLUGIN_ROOT / 'plugin.json' in tests/test_workflows.py telemetry assertions, and inform Wave 2 builders modifying plugin.json/ship_feature.py that Wave 3 (T-05) updates test_workflows.py version assertions.",
+      "root_cause": "test_ship_feature_spec007_telemetry_and_resume_conversations() passes live PLUGIN_ROOT into ship_feature.py (which reads plugin.json dynamically via read_plugin_version) while hardcoding '0.8.0' at tests/test_workflows.py line 1201, whereas test_cross_platform.py uses self-contained synthetic metrics fixtures.",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "Bumping .agents/plugins/software-factory/plugin.json from 0.8.0 to 0.9.0 breaks test_ship_feature_spec007_telemetry_and_resume_conversations() at tests/test_workflows.py line 1201 (assert m['pluginVersion'] == '0.8.0').",
+      "tags": [
+        "version-bump",
+        "test_workflows",
+        "pluginVersion",
+        "parallel-waves"
+      ],
+      "verified_pattern": "Compare m['pluginVersion'] against json.loads((PLUGIN_ROOT / 'plugin.json').read_text(encoding='utf-8'))['version'] in live _run_ship_mock tests."
+    }
+  ],
+  "spec_id": "SPEC-008",
+  "stack_profile": {
+    "build_cmd": "",
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "lint_cmd": "",
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+    "typecheck_cmd": ""
+  },
+  "target_project": ".",
+  "waves": [
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1"
+          ],
+          "depends_on": [],
+          "id": "T-01",
+          "instructions": "Update the intake PRD template and intake skill/agent playbooks so public doc / project page impact is explicitly confirmed during Gate 1 intake:\n1. Edit both `.agents/plugins/software-factory/templates/prd.template.md` and `factory/templates/prd.template.md` and keep them byte-for-byte identical (UTF-8 without BOM). Under `## 3. Scope` (between `### In Scope` and `### Non-Goals (Explicitly Out of Scope)`), add `### Public Docs & Project Page Impact` prompting authors to list affected public docs (`README.md`, `docs/`, CLI help) or explicitly state `None \u2014 internal change only`. Use plain `- ` bullets (do NOT add unresolved `- [ ]` checkboxes that would trip `approve_gate1.ps1`/`approve_gate1.py`).\n2. Update `.agents/plugins/software-factory/skills/factory-intake/SKILL.md` to confirm public doc / project page impact (`README.md`, `docs/`, CLI help, or `None \u2014 internal change only`) during codebase-first intake and include any impacted doc files in the spec scope and `AC-1..N` so `factory_architect` assigns them to wave `owned_paths`. Keep `SKILL.md` concise (< 300 lines, < 2,500 est. tokens) with valid YAML frontmatter and relative links.\n3. Update `.agents/plugins/software-factory/agents/factory_pm.md` to explicitly instruct confirming public doc / project page impact during discovery and scoping affected doc files into the spec and acceptance criteria (`AC-1..N`).\n4. Verify byte-for-byte parity between both `prd.template.md` files and run `python3 .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py` to confirm 0 warnings/violations.",
+          "owned_paths": [
+            ".agents/plugins/software-factory/templates/prd.template.md",
+            "factory/templates/prd.template.md",
+            ".agents/plugins/software-factory/skills/factory-intake/SKILL.md",
+            ".agents/plugins/software-factory/agents/factory_pm.md"
+          ],
+          "title": "Intake public-docs impact template & skill/agent updates"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-2",
+            "AC-3"
+          ],
+          "depends_on": [],
+          "id": "T-02",
+          "instructions": "Update the Gate 2 release packet template and release playbooks to require a Linear Walkthrough & Key Trade-Offs (with Rejected Alternatives) and Spec Delta & Public Docs Reconciliation without mutating the Gate-1 spec prior to Gate 2 approval:\n1. Edit both `.agents/plugins/software-factory/templates/release-packet.template.md` and `factory/templates/release-packet.template.md` and keep them byte-for-byte identical (UTF-8 without BOM):\n   - Keep `## 5. Efficiency & Cost Telemetry` intact with all SPEC-007 table markers (`ACs Passed`, `Tokens`, `Cache Hit Rate`, `Estimated Spend (USD)`, `Cost per AC ($/AC)`, `Tokens per AC`, `Budget Cap Status`).\n   - Add `## 6. Linear Walkthrough & Key Trade-Offs` covering ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and `Rejected Alternatives` (include the exact phrase `Rejected Alternatives`).\n   - Add `## 7. Spec Delta & Public Docs Reconciliation` covering Gate-1 to implementation divergences (interfaces, edge cases, file paths) to reconcile at Gate 2 execution (or `None \u2014 matched Gate 1`), plus Public Docs / Project Page sync status for `README.md` and `docs/` (include the exact phrase `Public Docs`).\n   - Renumber existing sections: `## 8. Kaizen Lessons Captured`, `## 9. Rollback Plan`, and `## 10. Gate 2 Approval Checklist` (adding checklist items for walkthrough/trade-offs reviewed and spec delta + public docs reconciled).\n2. Update `.agents/plugins/software-factory/skills/factory-release/SKILL.md`:\n   - During Gate 2 packaging (Phase 5 / Step 3): instruct populating `## 6. Linear Walkthrough & Key Trade-Offs` (including rejected alternatives) and `## 7. Spec Delta & Public Docs Reconciliation` in `release-packet.md` WITHOUT editing `factory/specs/SPEC-NNN-<slug>.md` (preserving `gate1-approved.json` `specSha256` for `resume: true`).\n   - During Gate 2 execution (after explicit human approval, Step 6): instruct reconciling recorded Gate-1 divergences into `factory/specs/SPEC-NNN-<slug>.md` alongside updating `Status` to `shipped`.\n   - Keep `SKILL.md` concise (< 300 lines, < 2,500 est. tokens) with valid YAML frontmatter and relative links.\n3. Update `.agents/plugins/software-factory/agents/factory_release_manager.md` to mirror both Phase 5 non-mutating packaging (Linear Walkthrough, Rejected Alternatives, Spec Delta & Public Docs Reconciliation) and Gate 2 post-approval execution (reconciling recorded divergences into the spec alongside `Status: shipped`).\n4. Verify byte-for-byte parity between both `release-packet.template.md` files and run `python3 .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py` to confirm 0 warnings/violations.",
+          "owned_paths": [
+            ".agents/plugins/software-factory/templates/release-packet.template.md",
+            "factory/templates/release-packet.template.md",
+            ".agents/plugins/software-factory/skills/factory-release/SKILL.md",
+            ".agents/plugins/software-factory/agents/factory_release_manager.md"
+          ],
+          "title": "Gate 2 walkthrough, spec-delta & doc-sync template & release playbooks"
+        }
+      ],
+      "wave_index": 1
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-3"
+          ],
+          "depends_on": [
+            "T-02"
+          ],
+          "id": "T-03",
+          "instructions": "Update Phase 5 (`factory_release_manager`) instructions and fallback plugin version in `.agents/plugins/software-factory/workflows/ship_feature.py`:\n1. Preserve all existing changes in `ship_feature.py` (specifically `_BudgetCapExceeded` sentinel handling for top-level budget cap exits).\n2. In Phase 5 (`release_agent` prompt around line 2458), update the `All Approved is True` instruction so `factory_release_manager` explicitly populates `## 6. Linear Walkthrough & Key Trade-Offs` (ordered file-by-file control-flow walkthrough, non-obvious trade-offs, and rejected alternatives) and `## 7. Spec Delta & Public Docs Reconciliation` (Gate-1 to implementation divergences plus `README.md` / `docs/` Public Docs sync status) in `factory/runs/{run_id}/release-packet.md` WITHOUT editing `{spec_path}` prior to Gate 2 approval (preserving `gate1-approved.json` `specSha256` for `resume: true`; spec reconciliation occurs only at Gate 2 execution alongside setting `Status: shipped`), while keeping `Efficiency & Cost Telemetry`, `readiness='READY_FOR_GATE_2'`, and the no-push/no-PR Gate 2 guard.\n3. Update the fallback version string in `read_plugin_version` (around line 948) from `\"0.8.0\"` to `\"0.9.0\"`.\n4. Verify syntax under `ast.PyCF_ALLOW_TOP_LEVEL_AWAIT` using `python3 -c \"import ast, pathlib; compile(pathlib.Path('.agents/plugins/software-factory/workflows/ship_feature.py').read_text(encoding='utf-8'), 'ship_feature.py', 'exec', flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)\"`. Do not fail on `tests/test_workflows.py` `0.8.0` assertions before Wave 3 (`T-05`) updates them.",
+          "owned_paths": [
+            ".agents/plugins/software-factory/workflows/ship_feature.py"
+          ],
+          "title": "Phase 5 release prompt update in ship_feature.py"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-5"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02"
+          ],
+          "id": "T-04",
+          "instructions": "Dogfood SPEC-008 public doc updates and bump the plugin manifest to `0.9.0`:\n1. Update `.agents/plugins/software-factory/plugin.json` `\"version\"` from `\"0.8.0\"` to `\"0.9.0\"` (keeping all other fields intact).\n2. Update `.agents/plugins/software-factory/README.md`: bump heading `# Software Factory Plugin (v0.8.0)` to `(v0.9.0)` and update the `> **Release v0.9.0**:` summary to describe the Gate 2 Linear Walkthrough & Rejected Alternatives, non-mutating Phase 5 Spec Delta & Public Docs Reconciliation (reconciled at Gate 2 execution), Intake Public Docs & Project Page Impact prompt, and automated root `README.md` version-sync & template-parity guards.\n3. Update root `README.md`: update the bundled plugin version in the Repository Structure tree (line 130) from `(v0.8.0)` to `(v0.9.0)`, and update the Gate 1 / Gate 2 workflow summaries (`## How It Works (Gated Autonomy)` and `## Included Skills, Agents & Workflows`) to mention confirming public doc / project page impact at intake and Gate 2 Linear Walkthrough, Spec Delta reconciliation, and public doc-sync checks.\n4. Update `docs/index.html`: update the Gate 2 `Release Packet` card (`#how-it-works`) to mention the Linear Walkthrough & Rejected Alternatives, Spec Delta reconciliation, and public doc-sync checks while preserving HTML5 structure, CSS classes, and accessibility attributes.\n5. Verify valid JSON in `plugin.json` and confirm `v0.9.0` appears in both README files. Note: `tests/test_workflows.py` is updated in Wave 3 (`T-05`).",
+          "owned_paths": [
+            "README.md",
+            "docs/index.html",
+            ".agents/plugins/software-factory/README.md",
+            ".agents/plugins/software-factory/plugin.json"
+          ],
+          "title": "Dogfood public docs & v0.9.0 manifest bump"
+        }
+      ],
+      "wave_index": 2
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-6"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02",
+            "T-03",
+            "T-04"
+          ],
+          "id": "T-05",
+          "instructions": "Update `tests/test_workflows.py` with SPEC-008 guards and execute the full verification suite:\n1. Preserve all existing uncommitted changes in `tests/test_workflows.py` (including `compile(src, str(p), \"exec\", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)` in `test_workflows_ast_and_portability()`).\n2. In `test_json_manifests_and_eval_suite()`:\n   - Update `assert manifest[\"version\"] == \"0.8.0\"` to `\"0.9.0\"`.\n   - Dynamically assert BOTH `(PLUGIN_ROOT / \"README.md\")` and root `(REPO_ROOT / \"README.md\")` contain `f\"v{manifest['version']}\"`.\n   - Assert `(PLUGIN_ROOT / \"templates\" / \"prd.template.md\").read_bytes() == (REPO_ROOT / \"factory\" / \"templates\" / \"prd.template.md\").read_bytes()` and that it includes `### Public Docs & Project Page Impact`.\n   - Retain byte-for-byte parity and `## 5. Efficiency & Cost Telemetry` (all SPEC-007 markers) assertions for `release-packet.template.md`, and add assertions for `## 6. Linear Walkthrough & Key Trade-Offs` (`Rejected Alternatives`), `## 7. Spec Delta & Public Docs Reconciliation` (`Public Docs`), and renumbered `## 8.`, `## 9.`, `## 10.` headings.\n3. In `test_ship_feature_spec007_telemetry_and_resume_conversations()` (around line 1201): update `assert m[\"pluginVersion\"] == \"0.8.0\"` to compare against `json.loads((PLUGIN_ROOT / \"plugin.json\").read_text(encoding=\"utf-8\"))[\"version\"]` (`\"0.9.0\"`).\n4. Add a deterministic test function (registered in `if __name__ == \"__main__\":`) that captures the Phase 5 `Release Manager: Gate 2 Packet` (`factory_release_manager`) prompt via `_run_ship_mock` (or validates rendered Phase 5 prompt) and asserts it instructs populating `Linear Walkthrough & Key Trade-Offs` (including rejected alternatives) and `Spec Delta & Public Docs Reconciliation` (including public docs sync) without editing/mutating the Gate-1 spec prior to Gate 2 approval.\n5. Run all AC-6 verification commands and confirm exit code `0`:\n   - `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1`\n   - `python3 -B tests/test_workflows.py`\n   - `python3 -B tests/test_cross_platform.py`\n   - `python3 .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py`\n   - `python3 .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root .`\n   - `python3 .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path .agents/plugins/software-factory/skills`",
+          "owned_paths": [
+            "tests/test_workflows.py"
+          ],
+          "title": "Template-parity, root README.md version-sync & Phase 5 prompt tests"
+        }
+      ],
+      "wave_index": 3
+    }
+  ]
+}

@@ -945,7 +945,7 @@ def read_plugin_version(plug_root):
                 return ver
         except Exception:
             pass
-    return "0.8.0"
+    return "0.9.0"
 
 
 telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)
@@ -1686,6 +1686,10 @@ def apply_deterministic_verdict_gates(rev_v, qa_v, t_audit):
 # ---------------------------------------------------------------------------
 # Main Pipeline (wrapped in try/finally for guaranteed lesson flush & state)
 # ---------------------------------------------------------------------------
+class _BudgetCapExceeded(Exception):
+    """Sentinel raised when an opt-in budget cap halts the workflow cleanly."""
+
+
 update_active_run("implementing")
 
 try:
@@ -1756,7 +1760,7 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
         log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json & checkpoint.")
     phase_durations["phase1_architect"] = time.monotonic() - _p1_start
     if check_budget_caps("phase1_architect"):
-        return
+        raise _BudgetCapExceeded()
 
     # -----------------------------------------------------------------------
     # Phase 2: Wave-Based Parallel Implementation
@@ -2088,7 +2092,7 @@ Instructions:
 
             phase_durations["phase2_waves"] = time.monotonic() - _p2_start
             if check_budget_caps(f"phase2_wave_{w_idx}"):
-                return
+                raise _BudgetCapExceeded()
 
         all_waves_ok = all(w["wave_index"] in completed_waves for w in sorted_waves)
         if all_waves_ok:
@@ -2241,7 +2245,7 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             del reviewer
         if qa is not None:
             del qa
-        return
+        raise _BudgetCapExceeded()
 
     # -----------------------------------------------------------------------
     # Phase 4: Bounded Autonomous Remediation Loop
@@ -2395,7 +2399,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 del reviewer
             if qa is not None:
                 del qa
-            return
+            raise _BudgetCapExceeded()
 
     if reviewer is not None:
         del reviewer
@@ -2451,7 +2455,7 @@ Efficiency Metrics File: factory/runs/{run_id}/metrics.json
 Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_path else 'None'}
 
 Instructions:
-- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' (including the Efficiency & Cost Telemetry section from metrics.json) and set readiness='READY_FOR_GATE_2'. Do NOT push or open a PR yet (Gate 2 human approval is required).
+- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' (including `## 5. Efficiency & Cost Telemetry` from metrics.json, `## 6. Linear Walkthrough & Key Trade-Offs` with an ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and Rejected Alternatives, and `## 7. Spec Delta & Public Docs Reconciliation` with any Gate-1 to implementation divergences plus `README.md` / `docs/` Public Docs sync status) and set readiness='READY_FOR_GATE_2'. Do NOT edit '{spec_path}' prior to Gate 2 approval (keep `gate1-approved.json` `specSha256` intact for `resume: true`; reconcile recorded spec divergences into the spec only at Gate 2 execution alongside setting `Status: shipped`), and do NOT push or open a PR yet (Gate 2 human approval is required).
 - If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.""",
             schema=RELEASE_SCHEMA,
             role="Release Manager: Gate 2 Packet",
@@ -2535,6 +2539,8 @@ Instructions:
         "budget_caps": dict(budget_caps_state),
     }
     print(json.dumps(summary, indent=2))
+except _BudgetCapExceeded:
+    pass
 finally:
     try:
         save_checkpoint(checkpoint)

@@ -1,0 +1,22 @@
+{
+  "id": "L-20261218-eee328",
+  "agent_role": "factory_orchestrator",
+  "scope": "process",
+  "category": "testing",
+  "severity": "critical",
+  "outcome": "failure",
+  "symptom": "ship_feature.py v0.8.0 failed at startup in Antigravity run_workflow with: workflow syntax error: 'return' outside function (line 1759, plus lines 2091, 2244, 2398 in check_budget_caps guards).",
+  "root_cause": "SPEC-007 added top-level return statements inside ship_feature.py's outer try block, and tests/test_workflows.py wrapped workflow scripts inside 'async def _workflow():' to support top-level await\u2014which accidentally masked top-level return syntax errors that fail under PyCF_ALLOW_TOP_LEVEL_AWAIT.",
+  "recommendation": "Never use top-level 'return' in run_workflow scripts (raise a local sentinel exception caught before finally: instead), and compile workflow sources with ast.PyCF_ALLOW_TOP_LEVEL_AWAIT in tests/test_workflows.py so top-level return is rejected deterministically.",
+  "tags": [
+    "run-workflow",
+    "top-level-return",
+    "ast",
+    "pycf-allow-top-level-await",
+    "budget-caps"
+  ],
+  "created_at": "2026-12-18T04:46:42Z",
+  "evidence_ref": ".agents/plugins/software-factory/workflows/ship_feature.py#L1759,L2091,L2244,L2398; tests/test_workflows.py",
+  "run_id": "RUN-20261218-001",
+  "model_tier": "pro"
+}
