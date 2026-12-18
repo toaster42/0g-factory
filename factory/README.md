@@ -35,6 +35,9 @@ Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templa
   > "Use `factory-intake` to draft a PRD and tech spec for `<your idea>`."
 - **Run the autonomous build, test, review & fix loop**:
   > "Run `factory-orchestrator` for `factory/specs/SPEC-001-<slug>.md`."
+- **Run with opt-in spend / tool-call limits (`ship_feature.py`)**:
+  > "Run `factory-orchestrator` for `factory/specs/SPEC-001-<slug>.md` with `max_spend_usd=2.50` and `max_tool_calls=150`."
+  *(If a cap triggers `ESCALATED`, re-run with the same `run_id`, `resume: true`, and raised limits.)*
 - **Triage & fix a bug**:
   > "Use `factory-orchestrator` to run `bug_triage_and_fix.py` for `<bug description>`."
 - **Audit an existing codebase**:

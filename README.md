@@ -127,14 +127,14 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.3.0)
+├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.8.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
 │   ├── agents/                       # 7 specialized role prompts (PM, Architect, Builder, Reviewer, QA, Release, Process Improver)
 │   ├── skills/                       # 7 progressive skills + PowerShell helper scripts
 │   ├── workflows/                    # 5 Python run_workflow orchestrators
-│   ├── templates/                    # PRD, tech-spec, release-packet, proposal, and JSON schemas
+│   ├── templates/                    # PRD, tech-spec, release-packet, proposal, model-pricing, and JSON schemas
 │   └── evals/trigger-suite.json      # Skill routing evaluation suite
 ├── factory/                          # Shared backlog, run state, and Kaizen ledger
 │   ├── specs/                        # SPEC-NNN-<slug>.md specifications
@@ -144,7 +144,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 │   ├── knowledge/                    # Architecture Decision Records (ADRs) and notes
 │   ├── examples/                     # Reference sample products (e.g., md-link-doctor)
 │   └── templates/                    # Workspace copies of spec/run/lesson templates
-└── scripts/                          # Installers for Antigravity and Android Studio
+└── scripts/                          # Installers and cross-run telemetry CLI (factory_stats.py / .ps1)
 ```
 
 ---
@@ -175,10 +175,33 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
   > "Use `factory-intake` to draft a PRD and tech spec for `<feature idea>`."
 - **Build an approved spec:**
   > "Run `factory-orchestrator` for `factory/specs/SPEC-002-<slug>.md`."
+- **Build an approved spec with spend / tool-call limits:**
+  > "Run `factory-orchestrator` for `factory/specs/SPEC-008-<slug>.md` with `max_spend_usd=2.50` and `max_tool_calls=150`."
 - **Verify and prepare release (Gate 2):**
   > "Use `factory-qa-gate` and `factory-release` to verify and prepare the Gate 2 release packet for `<run-id>`."
 - **Record a lesson & run Kaizen retro:**
   > "Use `record-lesson` to capture `<issue>`, then run `retro-synthesizer` over `factory/lessons/raw/`."
+
+---
+
+## Spend Limits & Efficiency Telemetry (`$/AC`)
+
+`ship_feature.py` tracks worker token usage and estimated USD spend in `factory/runs/<run-id>/metrics.json` (plus Gate 2 `release-packet.md`) and supports opt-in per-run budget ceilings:
+
+- **Optional `ship_feature.py` budget args** *(unlimited by default)*:
+  - `max_spend_usd` (`float`): Estimated USD ceiling from worker `transcript.jsonl` token counts and model pricing rates.
+  - `max_tool_calls` (`int`): Hard ceiling on recorded tool calls (recommended alongside `max_spend_usd` as a guaranteed fallback inside restricted sandboxes).
+  - `pricing_config` / `brain_dir` (`str`, optional): Override pricing path (defaults to `factory/config/model-pricing.json`, then `.agents/plugins/software-factory/templates/model-pricing.json`) or Antigravity `brain/` root.
+- **Cap breach recovery**: Caps are checked after Phase 1, each Wave, Phase 3, and each Remediation Round. On breach, `ship_feature.py` preserves `checkpoint.json`, writes `escalation-report.md`, and exits with `readiness: "ESCALATED"`. Resume from the saved checkpoint by passing `"resume": true` with the same `run_id` and raised limits.
+- **Cross-run `$/AC` trends (`factory_stats`)**:
+  ```powershell
+  .\scripts\factory_stats.ps1
+  .\scripts\factory_stats.ps1 -Json -Baseline RUN-20261211-001
+  ```
+  ```bash
+  python3 ./scripts/factory_stats.py
+  python3 ./scripts/factory_stats.py --json --baseline RUN-20261211-001
+  ```
 
 ---
 
