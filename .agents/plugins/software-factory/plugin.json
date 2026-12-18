@@ -1,11 +1,11 @@
 {
   "name": "software-factory",
-  "displayName": "Software Factory",
+  "displayName": "0G FACTORY",
   "version": "0.9.0",
   "logo": "assets/logo.svg",
   "description": "Gated-autonomy software production house with a Kaizen continuous improvement loop: spec intake, stack-agnostic task decomposition, parallel multi-agent builds, adversarial QA/review fix loops, release gating, and retrospective pattern promotion.",
   "author": "Michael Troester",
-  "repository": "https://github.com/toaster42/software-factory",
+  "repository": "https://github.com/toaster42/0g-factory",
   "suggestedPrompts": [
     "Start a new product or feature intake spec in the Software Factory",
     "Run the autonomous build, test, and review pipeline for an approved spec",
