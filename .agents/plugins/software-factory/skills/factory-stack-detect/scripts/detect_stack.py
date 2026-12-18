@@ -336,19 +336,7 @@ def detect_stack(target_path):
             if not result["packageManager"]:
                 result["packageManager"] = "just"
 
-    # 10. PowerShell fallback
-    if not result["detected"]:
-        ps_tests = list(target.rglob("*.Tests.ps1"))
-        if ps_tests:
-            result["detected"] = True
-            add_unique(langs, "powershell")
-            result["packageManager"] = "powershell"
-            if is_windows:
-                cmds["test"] = "powershell -NoProfile -ExecutionPolicy Bypass -Command '$ProgressPreference = ''SilentlyContinue''; $res = Invoke-Pester -PassThru; if (-not $res -or $res.TotalCount -eq 0 -or $res.FailedCount -gt 0) { exit 1 }'"
-            else:
-                cmds["test"] = "pwsh -NoProfile -Command '$ProgressPreference = ''SilentlyContinue''; $res = Invoke-Pester -PassThru; if (-not $res -or $res.TotalCount -eq 0 -or $res.FailedCount -gt 0) { exit 1 }'"
-
-    # 11. CI-Aware Hints (.github/workflows/*.yml|yaml)
+    # 10. CI-Aware Hints (.github/workflows/*.yml|yaml)
     gh_wf = target / ".github" / "workflows"
     if gh_wf.is_dir():
         wf_files = sorted(p for p in gh_wf.iterdir() if p.is_file() and p.suffix.lower() in (".yml", ".yaml"))
@@ -390,6 +378,64 @@ def detect_stack(target_path):
                 rel_wf = f".github/workflows/{wf.name}"
                 add_unique(manifests, rel_wf)
                 result["ciHints"].append({"workflow": rel_wf, "runs": runs[:12]})
+
+    # 11. PowerShell / CI / tests/ Fallback
+    if not result["detected"]:
+        ignored_parts = {"examples", "node_modules", ".git", ".venv", "venv", "target", "dist", "build", "tmp"}
+        ps_tests = [
+            p for p in target.rglob("*.Tests.ps1")
+            if p.is_file() and not any(part.lower() in ignored_parts for part in p.relative_to(target).parts[:-1])
+        ]
+        if ps_tests:
+            result["detected"] = True
+            add_unique(langs, "powershell")
+            result["packageManager"] = "powershell"
+            if is_windows:
+                cmds["test"] = "powershell -NoProfile -ExecutionPolicy Bypass -Command '$ProgressPreference = ''SilentlyContinue''; $res = Invoke-Pester -PassThru; if (-not $res -or $res.TotalCount -eq 0 -or $res.FailedCount -gt 0) { exit 1 }'"
+            else:
+                cmds["test"] = "pwsh -NoProfile -Command '$ProgressPreference = ''SilentlyContinue''; $res = Invoke-Pester -PassThru; if (-not $res -or $res.TotalCount -eq 0 -or $res.FailedCount -gt 0) { exit 1 }'"
+        else:
+            tests_dir = target / "tests"
+            ps1_tests = sorted(tests_dir.glob("*.ps1")) if tests_dir.is_dir() else []
+            py_tests = sorted(p for p in tests_dir.glob("*.py") if re.match(r"^(test_.*|.*_test)\.py$", p.name)) if tests_dir.is_dir() else []
+            ci_runs = [
+                r for h in result["ciHints"] for r in (h.get("runs") or [])
+                if not re.match(r"^(?:python3?\s+-m\s+pip\s+install|pip3?\s+install|npm\s+(?:install|ci)|pnpm\s+install|yarn\s+install|uv\s+sync|poetry\s+install|apt-get\s+|brew\s+install|choco\s+install)\b", r, re.I)
+            ]
+            if ci_runs:
+                ps_runs = [r for r in ci_runs if re.search(r"\b(?:powershell|pwsh)\b|\.ps1\b", r, re.I)]
+                non_ps_runs = [r for r in ci_runs if r not in ps_runs]
+                selected = ps_runs if (is_windows and ps_runs) else (non_ps_runs if (not is_windows and non_ps_runs) else ci_runs)
+                result["detected"] = True
+                if ps_runs or ps1_tests:
+                    add_unique(langs, "powershell")
+                if py_tests or any(re.search(r"\b(?:python3?|pytest)\b", r, re.I) for r in ci_runs):
+                    add_unique(langs, "python")
+                if not result["packageManager"]:
+                    if is_windows and (ps_runs or ps1_tests):
+                        result["packageManager"] = "powershell"
+                    elif py_tests:
+                        result["packageManager"] = "python"
+                    else:
+                        result["packageManager"] = "ci"
+                for r in selected:
+                    add_command(cmds, "test", r)
+            elif py_tests:
+                result["detected"] = True
+                add_unique(langs, "python")
+                add_unique(manifests, "tests/*.py")
+                if not result["packageManager"]:
+                    result["packageManager"] = "python"
+                uses_pytest = any(re.search(r"(?m)^\s*(import\s+pytest|from\s+pytest)\b", pt.read_text(encoding="utf-8", errors="ignore")) for pt in py_tests)
+                add_command(cmds, "test", "pytest" if uses_pytest else "python -m unittest discover -s tests")
+            elif (tests_dir / "run_all_tests.ps1").is_file():
+                result["detected"] = True
+                add_unique(langs, "powershell")
+                result["packageManager"] = "powershell"
+                cmds["test"] = (
+                    "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+                    if is_windows else "pwsh -NoProfile -File tests/run_all_tests.ps1"
+                )
 
     return result
 
