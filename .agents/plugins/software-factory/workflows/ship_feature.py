@@ -13,6 +13,13 @@ Args:
         Kaizen Promotion Proposal generation at run end (default: 5).
     visual_qa (bool, optional): Dispatch a fresh read-only visual QA subagent in Phase 3
         against rendered UI/document screenshots (default: False).
+    max_spend_usd (float, optional): Opt-in per-run USD spend ceiling checked after Phase 1,
+        each Wave, Phase 3, and each Remediation Round (default: None = unlimited).
+    max_tool_calls (int, optional): Opt-in per-run tool-call ceiling checked at the same
+        phase/wave/round boundaries (default: None = unlimited).
+    pricing_config (str, optional): Explicit path to model-pricing.json override (auto-resolved if omitted).
+    brain_dir (str, optional): Explicit Antigravity brain directory for transcript token telemetry
+        (auto-resolved via ANTIGRAVITY_BRAIN_DIR or ~/.gemini/antigravity/brain if omitted).
     architect_model (str, optional): Model tier for factory_architect (default: "pro").
     builder_model (str, optional): Model tier for parallel factory_builder tasks & Round 1 fixes (default: "flash").
     escalation_model (str, optional): Model tier for Round 2+ stubborn remediation fixes (default: "pro").
@@ -27,6 +34,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import re
 import subprocess
 import sys
@@ -57,6 +65,41 @@ def _parse_bool(val, default=False):
     return str(val).strip().lower() in ("true", "1", "yes", "y")
 
 
+def _parse_optional_float(val, arg_name):
+    if val is None or (isinstance(val, str) and not val.strip()):
+        return None
+    if isinstance(val, bool):
+        raise ValueError(f"Invalid {arg_name}={val!r}: expected float.")
+    try:
+        num = float(val)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid {arg_name}={val!r}: expected float.") from exc
+    if not math.isfinite(num) or num < 0:
+        raise ValueError(f"Invalid {arg_name}={val!r}: must be a finite number >= 0.")
+    return num
+
+
+def _parse_optional_int(val, arg_name):
+    if val is None or (isinstance(val, str) and not val.strip()):
+        return None
+    if isinstance(val, bool):
+        raise ValueError(f"Invalid {arg_name}={val!r}: expected int.")
+    try:
+        num = int(val)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid {arg_name}={val!r}: expected int.") from exc
+    if num < 0:
+        raise ValueError(f"Invalid {arg_name}={val!r}: must be >= 0.")
+    return num
+
+
+def _parse_optional_str(val):
+    if val is None:
+        return None
+    s = str(val).strip()
+    return s if s else None
+
+
 spec_path = args.get("spec_path")
 target_project = str(args.get("target_project") or ".").strip() or "."
 run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
@@ -65,6 +108,10 @@ max_fix_rounds = int(args.get("max_fix_rounds", 3))
 builder_workspace = args.get("builder_workspace", "share")
 auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
 visual_qa = _parse_bool(args.get("visual_qa"), False)
+max_spend_usd = _parse_optional_float(args.get("max_spend_usd"), "max_spend_usd")
+max_tool_calls = _parse_optional_int(args.get("max_tool_calls"), "max_tool_calls")
+pricing_config_arg = _parse_optional_str(args.get("pricing_config"))
+brain_dir_arg = _parse_optional_str(args.get("brain_dir"))
 
 architect_model = resolve_model("architect_model", "pro")
 builder_model = resolve_model("builder_model", "flash")
@@ -131,6 +178,7 @@ plugin_root = resolve_plugin_root(workspace_root)
 plugin_root_str = plugin_root.as_posix()
 detect_stack_script = (plugin_root / "skills" / "factory-stack-detect" / "scripts" / "detect_stack.ps1").as_posix()
 snapshot_env_script = plugin_root / "skills" / "factory-stack-detect" / "scripts" / "snapshot_env.py"
+telemetry_utils_script = plugin_root / "skills" / "factory-orchestrator" / "scripts" / "telemetry_utils.py"
 stop_gate_script = plugin_root / "hooks" / "stop_quality_gate.py"
 visual_qa_checklist = (plugin_root / "skills" / "factory-qa-gate" / "references" / "visual-qa-checklist.md").as_posix()
 rules_budget_script = (plugin_root / "skills" / "retro-synthesizer" / "scripts" / "check_rules_budget.ps1").as_posix()
@@ -887,21 +935,30 @@ def validate_receipt_for_run(receipt_path, run_folder, ws_root):
     return len(errs) == 0, errs
 
 
-def build_run_metrics(
-    run_id_val,
-    spec_rel,
-    target_rel,
-    total_duration_sec,
-    phase_durations_map,
-    remediation_rounds_val,
-    first_pass_approved,
-    readiness_val,
-    models_map,
-    run_folder,
-    ws_root,
-    conv_id_val="",
-):
-    """Build metrics.json payload combining phase timings and trace/audit counters."""
+def read_plugin_version(plug_root):
+    pj = Path(plug_root) / "plugin.json"
+    if pj.is_file():
+        try:
+            data = json.loads(pj.read_text(encoding="utf-8-sig"))
+            ver = str(data.get("version") or "").strip()
+            if ver:
+                return ver
+        except Exception:
+            pass
+    return "0.8.0"
+
+
+telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)
+plugin_version = read_plugin_version(plugin_root)
+pricing_cfg = (
+    telemetry_mod.load_pricing_config(workspace_root, plugin_root, pricing_path=pricing_config_arg)
+    if telemetry_mod is not None and hasattr(telemetry_mod, "load_pricing_config")
+    else None
+)
+
+
+def count_trace_metrics(run_folder, ws_root, conv_id_val="", agent_conversations_list=None):
+    """Count toolCalls, toolFailures, and timeoutEvents from traces/events.jsonl or audit.jsonl fallback."""
     tool_calls = 0
     tool_failures = 0
     timeout_events = 0
@@ -921,17 +978,25 @@ def build_run_metrics(
             except Exception:
                 continue
     else:
+        match_cids = set()
+        if conv_id_val:
+            match_cids.add(str(conv_id_val))
+        for item in agent_conversations_list or []:
+            if isinstance(item, dict) and item.get("conversationId"):
+                match_cids.add(str(item["conversationId"]))
         audit_f = Path(ws_root) / "factory" / "runs" / "audit.jsonl"
-        if audit_f.is_file() and conv_id_val:
+        if audit_f.is_file() and match_cids:
             for ln in audit_f.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if not ln.strip() or conv_id_val not in ln:
+                if not ln.strip():
                     continue
                 try:
                     ev = json.loads(ln)
-                    if ev.get("conversationId") == conv_id_val:
+                    if ev.get("conversationId") in match_cids:
                         tool_calls += 1
                         if ev.get("hasError") is True:
                             tool_failures += 1
+                        if ev.get("timedOut") is True:
+                            timeout_events += 1
                 except Exception:
                     continue
         tf_file = Path(run_folder) / "tool-failures.jsonl"
@@ -939,13 +1004,97 @@ def build_run_metrics(
             tool_failures = sum(
                 1 for ln in tf_file.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()
             )
+    return tool_calls, tool_failures, timeout_events
+
+
+def build_run_metrics(
+    run_id_val,
+    spec_rel,
+    target_rel,
+    total_duration_sec,
+    phase_durations_map,
+    remediation_rounds_val,
+    first_pass_approved,
+    readiness_val,
+    models_map,
+    run_folder,
+    ws_root,
+    conv_id_val="",
+    agent_conversations_list=None,
+    budget_caps_obj=None,
+    pricing_cfg_obj=None,
+    brain_dir_val=None,
+    plugin_ver_val=None,
+):
+    """Build SPEC-005/SPEC-007 metrics.json payload combining timings, trace counters, tokens & $/AC."""
+    tool_calls, tool_failures, timeout_events = count_trace_metrics(
+        run_folder, ws_root, conv_id_val, agent_conversations_list
+    )
+    dur_rounded = round(max(0.0, float(total_duration_sec)), 2)
+
+    convs_list = [dict(c) for c in (agent_conversations_list or []) if isinstance(c, dict)]
+    if telemetry_mod is not None:
+        ac_counts = telemetry_mod.extract_ac_counts(run_folder, spec_path=spec_rel, workspace_root=ws_root)
+        tok_metrics = telemetry_mod.collect_run_token_metrics(
+            run_folder,
+            agent_conversations=convs_list,
+            brain_dir=brain_dir_val,
+            pricing_config=pricing_cfg_obj,
+            owner_conversation_id=conv_id_val or None,
+        )
+        tok_source = tok_metrics.get("tokenSource", "unavailable")
+        eff_ratios = telemetry_mod.compute_efficiency_ratios(
+            dur_rounded,
+            tool_calls,
+            None if tok_source == "unavailable" else tok_metrics["tokens"]["total"],
+            None if tok_source == "unavailable" else tok_metrics["estimatedCostUsd"],
+            ac_counts["acTotal"],
+            ac_counts["acPassed"],
+        )
+    else:
+        ac_counts = {"acTotal": 0, "acPassed": 0}
+        tok_metrics = {
+            "tokenSource": "unavailable",
+            "conversationsTotal": len(convs_list),
+            "conversationsReadable": 0,
+            "turns": 0,
+            "tokens": {"input": 0, "cacheRead": 0, "output": 0, "total": 0, "cacheHitRatePct": 0.0},
+            "estimatedCostUsd": 0.0,
+            "byPhase": {},
+            "byModel": {},
+        }
+        eff_ratios = {
+            "costPerAcUsd": None,
+            "tokensPerAc": None,
+            "durationPerAcSec": None,
+            "toolCallsPerAc": None,
+        }
+
+    caps_payload = {
+        "maxSpendUsd": None,
+        "maxToolCalls": None,
+        "exceeded": False,
+        "reason": "",
+        "triggeredAtPhase": "",
+        "spendCheckSkipped": False,
+    }
+    if isinstance(budget_caps_obj, dict):
+        caps_payload.update({
+            "maxSpendUsd": budget_caps_obj.get("maxSpendUsd"),
+            "maxToolCalls": budget_caps_obj.get("maxToolCalls"),
+            "exceeded": bool(budget_caps_obj.get("exceeded", False)),
+            "reason": str(budget_caps_obj.get("reason") or ""),
+            "triggeredAtPhase": str(budget_caps_obj.get("triggeredAtPhase") or ""),
+            "spendCheckSkipped": bool(budget_caps_obj.get("spendCheckSkipped", False)),
+        })
 
     return {
         "runId": run_id_val,
         "specPath": spec_rel,
         "targetProject": target_rel,
+        "pluginVersion": str(plugin_ver_val or plugin_version),
         "generatedAtUtc": _utc_now(),
-        "totalDurationSec": round(max(0.0, float(total_duration_sec)), 2),
+        "totalDurationSec": dur_rounded,
         "phaseDurationsSec": {k: round(max(0.0, float(v)), 2) for k, v in phase_durations_map.items()},
         "toolCalls": tool_calls,
         "toolFailures": tool_failures,
@@ -954,6 +1103,19 @@ def build_run_metrics(
         "firstPassApproved": bool(first_pass_approved),
         "readiness": str(readiness_val),
         "models": dict(models_map),
+        "acTotal": int(ac_counts["acTotal"]),
+        "acPassed": int(ac_counts["acPassed"]),
+        "tokenSource": tok_metrics["tokenSource"],
+        "conversationsTotal": int(tok_metrics["conversationsTotal"]),
+        "conversationsReadable": int(tok_metrics["conversationsReadable"]),
+        "turns": int(tok_metrics["turns"]),
+        "tokens": dict(tok_metrics["tokens"]),
+        "estimatedCostUsd": float(tok_metrics["estimatedCostUsd"]),
+        "efficiencyRatios": dict(eff_ratios),
+        "byPhase": dict(tok_metrics["byPhase"]),
+        "byModel": dict(tok_metrics["byModel"]),
+        "agentConversations": convs_list,
+        "budgetCaps": caps_payload,
     }
 
 
@@ -1010,6 +1172,16 @@ def _new_checkpoint():
         "spec_sha256": actual_spec_sha,
         "target_project": target_project,
         "builder_workspace": builder_workspace,
+        "owner_conversation_id": CONVERSATION_ID or "",
+        "agent_conversations": [],
+        "budget_caps": {
+            "maxSpendUsd": max_spend_usd,
+            "maxToolCalls": max_tool_calls,
+            "exceeded": False,
+            "reason": "",
+            "triggeredAtPhase": "",
+            "spendCheckSkipped": False,
+        },
         "last_completed_phase": "init",
         "completed_waves": [],
         "task_results": {},
@@ -1217,8 +1389,230 @@ class ProgressTracker:
 checkpoint = load_or_init_checkpoint()
 base_head_ref = checkpoint.get("base_head_ref") or _get_git_head_sha(workspace_root)
 checkpoint["base_head_ref"] = base_head_ref
+if not isinstance(checkpoint.get("agent_conversations"), list):
+    checkpoint["agent_conversations"] = []
+agent_conversations = checkpoint["agent_conversations"]
+checkpoint["owner_conversation_id"] = CONVERSATION_ID or checkpoint.get("owner_conversation_id") or ""
+budget_caps_state = {
+    "maxSpendUsd": max_spend_usd,
+    "maxToolCalls": max_tool_calls,
+    "exceeded": False,
+    "reason": "",
+    "triggeredAtPhase": "",
+    "spendCheckSkipped": False,
+}
+checkpoint["budget_caps"] = budget_caps_state
 save_checkpoint(checkpoint)
 tracker = None
+task_graph = None
+
+
+def record_agent_conversation(handle, role_label, phase_name, model_tier):
+    """Capture worker agent.conversation_id safely across normal and failed turns."""
+    if handle is None:
+        return None
+    raw_cid = getattr(handle, "conversation_id", None)
+    if raw_cid is None:
+        return None
+    cid = str(raw_cid).strip()
+    if not cid or cid.lower() == "unknown":
+        return None
+    for existing in agent_conversations:
+        if isinstance(existing, dict) and existing.get("conversationId") == cid:
+            return existing
+    entry = {
+        "conversationId": cid,
+        "role": str(role_label or "unknown"),
+        "phase": str(phase_name or "unknown"),
+        "modelTier": str(model_tier or "unknown"),
+    }
+    agent_conversations.append(entry)
+    checkpoint["agent_conversations"] = agent_conversations
+    return entry
+
+
+def check_budget_caps(phase_label):
+    """Enforce opt-in max_spend_usd / max_tool_calls ceilings cleanly at phase/wave/round boundaries."""
+    global final_run_status
+    if max_spend_usd is None and max_tool_calls is None:
+        return False
+
+    tool_calls_count, _, _ = count_trace_metrics(
+        run_dir, workspace_root, CONVERSATION_ID or "", agent_conversations
+    )
+    tok_info = None
+    observed_spend = None
+    breach_reasons = []
+
+    if max_spend_usd is not None:
+        if telemetry_mod is not None:
+            tok_info = telemetry_mod.collect_run_token_metrics(
+                run_dir,
+                agent_conversations=agent_conversations,
+                brain_dir=brain_dir_arg,
+                pricing_config=pricing_cfg,
+                owner_conversation_id=CONVERSATION_ID or None,
+            )
+        else:
+            tok_info = {
+                "tokenSource": "unavailable",
+                "conversationsTotal": len(agent_conversations),
+                "conversationsReadable": 0,
+                "turns": 0,
+                "tokens": {"input": 0, "cacheRead": 0, "output": 0, "total": 0, "cacheHitRatePct": 0.0},
+                "estimatedCostUsd": 0.0,
+            }
+        if int(tok_info.get("conversationsReadable") or 0) == 0:
+            log(
+                f"[WARN] Spend cap check skipped at '{phase_label}': no readable worker transcripts "
+                f"(max_spend_usd=${max_spend_usd:.4f})."
+            )
+            budget_caps_state["spendCheckSkipped"] = True
+        else:
+            budget_caps_state["spendCheckSkipped"] = False
+            observed_spend = float(tok_info.get("estimatedCostUsd") or 0.0)
+            if observed_spend > max_spend_usd:
+                breach_reasons.append(
+                    f"Estimated spend ${observed_spend:.4f} exceeded max_spend_usd ${max_spend_usd:.4f}"
+                )
+
+    if max_tool_calls is not None and tool_calls_count > max_tool_calls:
+        breach_reasons.append(
+            f"Tool calls ({tool_calls_count}) exceeded max_tool_calls ({max_tool_calls})"
+        )
+
+    if not breach_reasons:
+        checkpoint["budget_caps"] = dict(budget_caps_state)
+        return False
+
+    reason_text = f"{'; '.join(breach_reasons)} at {phase_label}."
+    budget_caps_state["exceeded"] = True
+    budget_caps_state["reason"] = reason_text
+    budget_caps_state["triggeredAtPhase"] = phase_label
+    checkpoint["budget_caps"] = dict(budget_caps_state)
+    final_run_status = "escalated"
+
+    save_checkpoint(checkpoint)
+    if tracker is not None:
+        tracker.write_md("escalated")
+    else:
+        waves_md = sorted(
+            (task_graph.get("waves", []) if isinstance(task_graph, dict) else []),
+            key=lambda w: w.get("wave_index", 0),
+        )
+        ProgressTracker(
+            waves_md,
+            set(checkpoint.get("completed_waves") or []),
+            checkpoint.get("task_results") or {},
+        ).write_md("escalated")
+
+    flush_lessons()
+
+    if tok_info is None and telemetry_mod is not None:
+        tok_info = telemetry_mod.collect_run_token_metrics(
+            run_dir,
+            agent_conversations=agent_conversations,
+            brain_dir=brain_dir_arg,
+            pricing_config=pricing_cfg,
+            owner_conversation_id=CONVERSATION_ID or None,
+        )
+    tok_info = tok_info or {
+        "tokenSource": "unavailable",
+        "conversationsTotal": len(agent_conversations),
+        "conversationsReadable": 0,
+        "turns": 0,
+        "tokens": {"input": 0, "cacheRead": 0, "output": 0, "total": 0, "cacheHitRatePct": 0.0},
+        "estimatedCostUsd": 0.0,
+    }
+    spend_obs_str = (
+        f"${float(tok_info.get('estimatedCostUsd') or 0.0):.6f}"
+        if int(tok_info.get("conversationsReadable") or 0) > 0
+        else "unavailable (no readable transcripts)"
+    )
+    spend_cap_str = f"${max_spend_usd:.6f}" if max_spend_usd is not None else "unlimited"
+    tools_cap_str = str(max_tool_calls) if max_tool_calls is not None else "unlimited"
+    toks = tok_info.get("tokens") or {}
+
+    esc_lines = [
+        f"# Escalation Report: {run_id}",
+        "",
+        "- **Readiness**: `ESCALATED`",
+        f"- **Spec**: `{spec_path}`",
+        f"- **Target Project**: `{target_project}`",
+        f"- **Triggered At Phase**: `{phase_label}`",
+        f"- **Reason**: {reason_text}",
+        "",
+        "## Observed vs. Budget Cap Telemetry",
+        "",
+        "| Metric | Observed | Cap |",
+        "| :--- | :--- | :--- |",
+        f"| Estimated Spend (USD) | {spend_obs_str} | {spend_cap_str} |",
+        f"| Tool Calls | {tool_calls_count} | {tools_cap_str} |",
+        f"| Tokens (Total / Cache Hit) | {int(toks.get('total') or 0):,} ({toks.get('cacheHitRatePct', 0.0)}%) | — |",
+        f"| Conversations Readable | {int(tok_info.get('conversationsReadable') or 0)}/{int(tok_info.get('conversationsTotal') or 0)} (`{tok_info.get('tokenSource', 'unavailable')}`) | — |",
+        "",
+        "## Resume Instructions",
+        "",
+        "Checkpoint state has been preserved in `checkpoint.json`.",
+        "To continue from this checkpoint, raise or omit the exceeded cap(s) (`max_spend_usd` / `max_tool_calls`) and re-run `ship_feature.py` with:",
+        "",
+        "```json",
+        json.dumps(
+            {
+                "spec_path": spec_path,
+                "target_project": target_project,
+                "run_id": run_id,
+                "resume": True,
+            },
+            indent=2,
+        ),
+        "```",
+    ]
+    esc_path = run_dir / "escalation-report.md"
+    esc_path.write_text("\n".join(esc_lines) + "\n", encoding="utf-8")
+
+    esc_metrics = build_run_metrics(
+        run_id,
+        spec_path,
+        target_project,
+        time.monotonic() - run_start_mono,
+        phase_durations,
+        fix_round,
+        False,
+        "ESCALATED",
+        models_config,
+        run_dir,
+        workspace_root,
+        CONVERSATION_ID or "",
+        agent_conversations_list=agent_conversations,
+        budget_caps_obj=budget_caps_state,
+        pricing_cfg_obj=pricing_cfg,
+        brain_dir_val=brain_dir_arg,
+        plugin_ver_val=plugin_version,
+    )
+    write_run_metrics(esc_metrics, metrics_file)
+
+    log(f"[BUDGET CAP EXCEEDED] {reason_text} Wrote escalation-report.md & metrics.json.")
+    esc_summary = {
+        "run_id": run_id,
+        "resumed": resume_run,
+        "spec_path": spec_path,
+        "target_project": target_project,
+        "builder_workspace": builder_workspace,
+        "readiness": "ESCALATED",
+        "packet_path": f"factory/runs/{run_id}/escalation-report.md",
+        "progress_path": f"factory/runs/{run_id}/progress.md",
+        "env_snapshot_path": f"factory/runs/{run_id}/env-snapshot.json" if env_snapshot_file.is_file() else None,
+        "metrics_path": f"factory/runs/{run_id}/metrics.json",
+        "remediation_rounds": fix_round,
+        "lessons_captured": len(collected_lessons),
+        "raw_lessons_total": count_raw_lessons(),
+        "retro_proposal": None,
+        "models": models_config,
+        "budget_caps": dict(budget_caps_state),
+    }
+    print(json.dumps(esc_summary, indent=2))
+    return True
 
 run_start_mono = time.monotonic()
 phase_durations = {}
@@ -1308,7 +1702,7 @@ try:
         task_graph = json.loads(task_graph_path.read_text(encoding="utf-8"))
         log(f"[RESUME] Skipping Phase 1; loaded existing task-graph.json ({len(task_graph.get('waves', []))} wave(s)).")
     else:
-        task_graph = await agent(
+        arch_agent = agent(
             f"""Architect and decompose approved specification '{spec_path}' for target project '{target_project}'.
 {env_prompt_block}
 Instructions:
@@ -1324,13 +1718,17 @@ Instructions:
             workspace="inherit",
             model=architect_model,
         )
+        try:
+            task_graph = await arch_agent
+        finally:
+            record_agent_conversation(arch_agent, "Architect: Decompose Spec", "phase1_architect", architect_model)
         harvest_lessons(task_graph, "factory_architect", model_tier=architect_model)
 
         # Deterministic Pre-Flight AC Coverage Gate (SPEC-005 AC-3)
         unmapped_acs = find_unmapped_ac_ids(expected_ac_ids, task_graph)
         if unmapped_acs:
             log(f"[PRE-FLIGHT AC GAP] task-graph.json missed {unmapped_acs}; requesting 1 repair pass from Architect.")
-            task_graph = await agent(
+            repair_agent = agent(
                 f"""Your previous task-graph.json for '{spec_path}' omitted required acceptance criteria: {json.dumps(unmapped_acs)}.
 Previous task graph:
 {json.dumps(task_graph, indent=2)}
@@ -1342,6 +1740,10 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
                 workspace="inherit",
                 model=architect_model,
             )
+            try:
+                task_graph = await repair_agent
+            finally:
+                record_agent_conversation(repair_agent, "Architect: Repair AC Coverage", "phase1_architect", architect_model)
             harvest_lessons(task_graph, "factory_architect", model_tier=architect_model)
             unmapped_acs = find_unmapped_ac_ids(expected_ac_ids, task_graph)
             if unmapped_acs:
@@ -1353,6 +1755,8 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
         save_checkpoint(checkpoint, "phase1_architect")
         log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json & checkpoint.")
     phase_durations["phase1_architect"] = time.monotonic() - _p1_start
+    if check_budget_caps("phase1_architect"):
+        return
 
     # -----------------------------------------------------------------------
     # Phase 2: Wave-Based Parallel Implementation
@@ -1458,8 +1862,9 @@ Requirements:
                     if (ws == "inherit" and not defer_full_checks)
                     else None
                 )
+                builder_agent = None
                 try:
-                    res = await agent(
+                    builder_agent = agent(
                         prompt,
                         schema=BUILD_RESULT_SCHEMA,
                         role=f"Wave {w_idx} Build: {task['id']}",
@@ -1467,6 +1872,7 @@ Requirements:
                         workspace=ws,
                         model=builder_model,
                     )
+                    res = await builder_agent
                     if task_before_snap is not None and res.get("status") == "completed":
                         task_after_snap = snapshot_workspace_files(workspace_root, target_project)
                         inh_violations = audit_inherit_ownership(
@@ -1522,6 +1928,13 @@ Requirements:
                             ],
                         },
                     }
+                finally:
+                    record_agent_conversation(
+                        builder_agent,
+                        f"Wave {w_idx} Build: {task['id']}",
+                        "phase2_waves",
+                        builder_model,
+                    )
 
             wave_before_snap = (
                 snapshot_workspace_files(workspace_root, target_project)
@@ -1614,7 +2027,7 @@ Requirements:
             # Deterministic Git branch wave integration for workspace="share"
             if ws_mode == "share" and branches_to_merge:
                 log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
-                integration = await agent(
+                integ_agent = agent(
                     f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
 
 Branches to merge (in order):
@@ -1634,12 +2047,16 @@ Instructions:
                     workspace="inherit",
                     model=builder_model,
                 )
+                try:
+                    integration = await integ_agent
+                finally:
+                    record_agent_conversation(integ_agent, f"Wave {w_idx} Integrator", "phase2_waves", builder_model)
                 harvest_lessons(integration, "factory_builder", model_tier=builder_model)
             elif ws_mode == "branch" and len(tasks) > 1:
                 log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
             elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
                 log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
-                wave_check = await agent(
+                verify_agent = agent(
                     f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
 
 Stack Profile:
@@ -1655,6 +2072,10 @@ Instructions:
                     workspace="inherit",
                     model=builder_model,
                 )
+                try:
+                    wave_check = await verify_agent
+                finally:
+                    record_agent_conversation(verify_agent, f"Wave {w_idx} Verify", "phase2_waves", builder_model)
                 harvest_lessons(wave_check, "factory_builder", model_tier=builder_model)
 
             if all(r.get("status") == "completed" for r in wave_results):
@@ -1664,6 +2085,10 @@ Instructions:
                 tracker.mark_wave_complete(w_idx, ok=True)
             else:
                 tracker.mark_wave_complete(w_idx, ok=False)
+
+            phase_durations["phase2_waves"] = time.monotonic() - _p2_start
+            if check_budget_caps(f"phase2_wave_{w_idx}"):
+                return
 
         all_waves_ok = all(w["wave_index"] in completed_waves for w in sorted_waves)
         if all_waves_ok:
@@ -1715,9 +2140,9 @@ Emit structured lessons[] for test flakiness, environment quirks, or untestable 
             model=qa_model,
         )
 
-    async def run_fresh_visual_qa(round_label):
+    async def run_fresh_visual_qa(round_label, phase_name="phase3_verify"):
         """Dispatch a fresh read-only subagent for visual inspection free of generator confirmation bias."""
-        return await agent(
+        vqa_agent = agent(
             f"""Perform Fresh-Eye Visual QA ({round_label}) for run {run_id} on '{target_project}' against '{spec_path}'.
 Read '{visual_qa_checklist}' first.
 Instructions:
@@ -1730,6 +2155,15 @@ Instructions:
             workspace="inherit",
             model=visual_qa_model,
         )
+        try:
+            return await vqa_agent
+        finally:
+            record_agent_conversation(
+                vqa_agent,
+                f"Fresh-Eye Visual QA ({round_label})",
+                phase_name,
+                visual_qa_model,
+            )
 
     reviewer = None
     qa = None
@@ -1773,9 +2207,13 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             ("qa", qa(initial_qa_prompt, VERDICT_SCHEMA)),
         ]
         if visual_qa:
-            phase3_tasks.append(("visual_qa", run_fresh_visual_qa("Initial")))
+            phase3_tasks.append(("visual_qa", run_fresh_visual_qa("Initial", "phase3_verify")))
 
-        verdicts = await parallel(phase3_tasks, lambda pair: pair[1])
+        try:
+            verdicts = await parallel(phase3_tasks, lambda pair: pair[1])
+        finally:
+            record_agent_conversation(reviewer, "Reviewer (Stateful)", "phase3_verify", reviewer_model)
+            record_agent_conversation(qa, "QA Engineer (Stateful)", "phase3_verify", qa_model)
         review_verdict, qa_verdict = verdicts[0], verdicts[1]
         visual_verdict = (
             verdicts[2]
@@ -1798,6 +2236,12 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
         if visual_qa:
             log(f"Initial Visual QA approved={visual_verdict['approved']} ({len(visual_verdict['blocking_defects'])} blocking)")
     phase_durations["phase3_verify"] = time.monotonic() - _p3_start
+    if check_budget_caps("phase3_verify"):
+        if reviewer is not None:
+            del reviewer
+        if qa is not None:
+            del qa
+        return
 
     # -----------------------------------------------------------------------
     # Phase 4: Bounded Autonomous Remediation Loop
@@ -1835,8 +2279,9 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
         )
 
         async def run_fix_safe(grp, _m=round_builder_model):
+            fix_agent = None
             try:
-                return await agent(
+                fix_agent = agent(
                     f"""Fix all blocking defects in scope '{grp['scope']}' for run {run_id} (Round {fix_round}/{max_fix_rounds}).
 Target Project: {target_project}
 Stack Profile:
@@ -1851,6 +2296,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                     workspace="inherit",
                     model=_m,
                 )
+                return await fix_agent
             except Exception as exc:
                 return {
                     "scope": grp["scope"],
@@ -1859,6 +2305,13 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                     "verification_summary": f"Fix failed: {exc}",
                     "lessons": [],
                 }
+            finally:
+                record_agent_conversation(
+                    fix_agent,
+                    f"Fix R{fix_round}: {Path(grp['scope']).name}",
+                    "phase4_remediation",
+                    _m,
+                )
 
         fix_results = await parallel(defect_groups, run_fix_safe)
         round_diff_rel = f"factory/runs/{run_id}/traces/round-{fix_round}.diff"
@@ -1897,9 +2350,13 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             ),
         ]
         if visual_qa and had_visual_defects:
-            recheck_tasks.append(("visual_qa", run_fresh_visual_qa(f"Round {fix_round}")))
+            recheck_tasks.append(("visual_qa", run_fresh_visual_qa(f"Round {fix_round}", "phase4_remediation")))
 
-        verdicts = await parallel(recheck_tasks, lambda pair: pair[1])
+        try:
+            verdicts = await parallel(recheck_tasks, lambda pair: pair[1])
+        finally:
+            record_agent_conversation(reviewer, "Reviewer (Stateful)", "phase4_remediation", reviewer_model)
+            record_agent_conversation(qa, "QA Engineer (Stateful)", "phase4_remediation", qa_model)
         review_verdict, qa_verdict = verdicts[0], verdicts[1]
         if visual_qa and had_visual_defects:
             visual_verdict = verdicts[2]
@@ -1932,6 +2389,13 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             f"Round {fix_round} Review approved={review_verdict['approved']} | "
             f"QA approved={qa_verdict['approved']} | Visual QA approved={visual_verdict['approved']}"
         )
+        phase_durations["phase4_remediation"] = time.monotonic() - _p4_start
+        if check_budget_caps(f"phase4_round_{fix_round}"):
+            if reviewer is not None:
+                del reviewer
+            if qa is not None:
+                del qa
+            return
 
     if reviewer is not None:
         del reviewer
@@ -1962,6 +2426,11 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         run_dir,
         workspace_root,
         CONVERSATION_ID or "",
+        agent_conversations_list=agent_conversations,
+        budget_caps_obj=budget_caps_state,
+        pricing_cfg_obj=pricing_cfg,
+        brain_dir_val=brain_dir_arg,
+        plugin_ver_val=plugin_version,
     )
     write_run_metrics(pre_metrics, metrics_file)
 
@@ -1969,7 +2438,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         release_result = checkpoint["release_result"]
         log(f"[RESUME] Skipping Phase 5; restored release packet '{release_result.get('packet_path')}'.")
     else:
-        release_result = await agent(
+        release_agent = agent(
             f"""Assemble the final handoff artifact for run '{run_id}'.
 Spec: {spec_path}
 Target Project: {target_project}
@@ -1990,6 +2459,10 @@ Instructions:
             workspace="inherit",
             model=release_model,
         )
+        try:
+            release_result = await release_agent
+        finally:
+            record_agent_conversation(release_agent, "Release Manager: Gate 2 Packet", "phase5_release", release_model)
         harvest_lessons(release_result, "factory_release_manager", model_tier=release_model)
         checkpoint["release_result"] = release_result
         save_checkpoint(checkpoint, "phase5_release")
@@ -2016,7 +2489,7 @@ Instructions:
     if has_critical_lesson or total_raw >= auto_retro_threshold:
         trigger_reason = "critical_lesson" if has_critical_lesson else f"raw_threshold ({total_raw} >= {auto_retro_threshold})"
         log(f"Kaizen retrospective triggered ({trigger_reason}). Running Process Improver...")
-        retro_result = await agent(
+        retro_agent = agent(
             f"""Run a Kaizen retrospective over 'factory/lessons/raw/' triggered by '{trigger_reason}' after run '{run_id}'.
 
 Instructions:
@@ -2032,6 +2505,10 @@ Instructions:
             workspace="inherit",
             model=retro_model,
         )
+        try:
+            retro_result = await retro_agent
+        finally:
+            record_agent_conversation(retro_agent, "Process Improver: Retro Proposal", "phase6_retro", retro_model)
         log(f"Generated Kaizen Promotion Proposal: {retro_result['proposal_path']}")
     else:
         log(f"Kaizen threshold not reached ({total_raw}/{auto_retro_threshold} raw lessons, critical={has_critical_lesson}).")
@@ -2055,10 +2532,18 @@ Instructions:
         "raw_lessons_total": total_raw,
         "retro_proposal": retro_result["proposal_path"] if retro_result else None,
         "models": models_config,
+        "budget_caps": dict(budget_caps_state),
     }
     print(json.dumps(summary, indent=2))
 finally:
     try:
+        save_checkpoint(checkpoint)
+    except Exception:
+        pass
+    try:
+        final_metrics_readiness = (
+            "ESCALATED" if budget_caps_state.get("exceeded") else final_run_status
+        )
         final_metrics = build_run_metrics(
             run_id,
             spec_path,
@@ -2067,11 +2552,16 @@ finally:
             phase_durations,
             fix_round,
             fix_round == 0 and all_approved,
-            final_run_status,
+            final_metrics_readiness,
             models_config,
             run_dir,
             workspace_root,
             CONVERSATION_ID or "",
+            agent_conversations_list=agent_conversations,
+            budget_caps_obj=budget_caps_state,
+            pricing_cfg_obj=pricing_cfg,
+            brain_dir_val=brain_dir_arg,
+            plugin_ver_val=plugin_version,
         )
         write_run_metrics(final_metrics, metrics_file)
     except Exception:

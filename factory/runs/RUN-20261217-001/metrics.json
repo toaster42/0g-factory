@@ -1,0 +1,31 @@
+{
+  "runId": "RUN-20261217-001",
+  "specPath": "factory/specs/SPEC-007-efficiency-metrics-and-spend-caps.md",
+  "targetProject": ".",
+  "generatedAtUtc": "2026-12-17T13:57:37Z",
+  "totalDurationSec": 4203.23,
+  "phaseDurationsSec": {
+    "phase1_architect": 321.31,
+    "phase2_waves": 2932.57,
+    "phase3_verify": 310.57,
+    "phase4_remediation": 0.0,
+    "phase5_release": 74.06,
+    "phase6_retro": 555.71
+  },
+  "toolCalls": 156,
+  "toolFailures": 3,
+  "timeoutEvents": 0,
+  "remediationRounds": 0,
+  "firstPassApproved": true,
+  "readiness": "gate2_pending",
+  "models": {
+    "architect": "pro",
+    "builder": "flash",
+    "fix_escalation": "pro",
+    "reviewer": "pro",
+    "qa": "flash",
+    "visual_qa": "pro",
+    "release": "flash_lite",
+    "retro": "pro"
+  }
+}

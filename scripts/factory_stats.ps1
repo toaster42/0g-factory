@@ -10,6 +10,12 @@ param(
     [string]$WorkspaceRoot = "",
     [string]$PluginDataDir = "",
     [string]$SkillsRoot = "",
+    [string]$BrainDir = "",
+    [string]$PricingConfig = "",
+    [string]$Baseline = "",
+    [int]$DeadSkillMinRuns = 3,
+    [switch]$NoBackfill,
+    [switch]$WriteBackfill,
     [switch]$Json
 )
 
@@ -30,10 +36,17 @@ if (Test-Path -LiteralPath $pyScript) {
     }
     if ($pyCmd) {
         $pyArgs = New-Object System.Collections.Generic.List[string]
+        $pyArgs.Add("-B")
         $pyArgs.Add($pyScript)
         if ($WorkspaceRoot) { $pyArgs.Add("-WorkspaceRoot"); $pyArgs.Add($WorkspaceRoot) }
         if ($PluginDataDir) { $pyArgs.Add("-PluginDataDir"); $pyArgs.Add($PluginDataDir) }
         if ($SkillsRoot)    { $pyArgs.Add("-SkillsRoot");    $pyArgs.Add($SkillsRoot) }
+        if ($BrainDir)      { $pyArgs.Add("-BrainDir");      $pyArgs.Add($BrainDir) }
+        if ($PricingConfig) { $pyArgs.Add("-PricingConfig"); $pyArgs.Add($PricingConfig) }
+        if ($Baseline)      { $pyArgs.Add("-Baseline");      $pyArgs.Add($Baseline) }
+        $pyArgs.Add("-DeadSkillMinRuns"); $pyArgs.Add([string]$DeadSkillMinRuns)
+        if ($NoBackfill)    { $pyArgs.Add("-NoBackfill") }
+        if ($WriteBackfill) { $pyArgs.Add("-WriteBackfill") }
         if ($Json)          { $pyArgs.Add("-Json") }
         & $pyCmd @pyArgs
         exit $LASTEXITCODE
@@ -175,6 +188,9 @@ foreach ($s in $installedSkills) {
     }
 }
 
+$deadSkillThreshold = [Math]::Max(0, $DeadSkillMinRuns)
+$deadSkillCandidates = if ($totalRuns -ge $deadSkillThreshold) { $zeroLoadSkills.ToArray() } else { @() }
+
 $summary = [ordered]@{
     workspaceRoot = $WorkspaceRoot
     runs          = [ordered]@{
@@ -185,14 +201,25 @@ $summary = [ordered]@{
         approvalRatePct      = $passRatePct
         avgRemediationRounds = $avgRemediation
     }
+    runsDetail    = @()
     toolFailures  = [ordered]@{
         total     = $totalToolFailures
         byTool    = $topToolFailures.ToArray()
     }
     skillTelemetry = [ordered]@{
-        eventsScanned  = $eventsScanned
-        loadCounts     = $skillLoads
-        zeroLoadSkills = $zeroLoadSkills.ToArray()
+        eventsScanned          = $eventsScanned
+        loadCounts             = $skillLoads
+        zeroLoadSkills         = $zeroLoadSkills.ToArray()
+        deadSkillThresholdRuns = $deadSkillThreshold
+        deadSkillCandidates    = $deadSkillCandidates
+    }
+    trends        = [ordered]@{
+        baselineRunId         = $null
+        baselineVersion       = $null
+        latestRunId           = $null
+        costPerAcDeltaPct     = $null
+        tokensPerAcDeltaPct   = $null
+        durationPerAcDeltaPct = $null
     }
 }
 

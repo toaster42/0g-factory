@@ -90,7 +90,7 @@
             <h3>Disjoint Waves &amp; QA</h3>
             <p>
               The Architect splits <code>AC-1..N</code> into non-overlapping <code>owned_paths</code>. Builders execute in parallel (or sequential mode),
-              followed by adversarial review and up to 3 remediation rounds before writing <code>verification-passed.json</code>.
+              followed by adversarial review and up to 3 remediation rounds before writing <code>verification-passed.json</code> and <code>$/AC</code> telemetry.
             </p>
           </article>
 
@@ -168,6 +168,39 @@
       </div>
     </section>
 
+    <section class="section" id="telemetry">
+      <div class="container">
+        <div class="section-kicker">Efficiency &amp; Cost Control</div>
+        <h2>Quantitative $/AC telemetry and spend caps</h2>
+        <p class="section-sub">
+          Measure output efficiency across factory refinements and bound autonomous runs with opt-in budget ceilings.
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h3>$/AC &amp; Token Telemetry</h3>
+            <p>
+              <code>telemetry_utils.py</code> extracts worker <code>transcript.jsonl</code> token counts and cache hit rates into <code>metrics.json</code> and Gate 2 <code>release-packet.md</code> as <code>$/AC</code> and <code>tokens/AC</code>.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Opt-In Spend &amp; Tool Caps</h3>
+            <p>
+              Pass <code>max_spend_usd</code> or <code>max_tool_calls</code> to <code>ship_feature.py</code> (or via chat prompt). Breaches preserve <code>checkpoint.json</code> and escalate cleanly for <code>resume: true</code>.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Configurable Pricing &amp; Trends</h3>
+            <p>
+              Override rates in <code>factory/config/model-pricing.json</code> and run <code>factory_stats.py</code> (or <code>.ps1</code>) for read-only backfill, <code>--baseline</code> deltas, and dead-skill gating.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="quick-start">
       <div class="container">
         <div class="section-kicker">Quick Start</div>
@@ -202,7 +235,10 @@ git clone https://github.com/toaster42/0g-factory.git &amp;&amp; cd 0g-factory
 ./scripts/install-plugin.sh --mode link
 
 # 2. Open any target repo in Antigravity and invoke Gate 1 in chat:
-# "Use factory-intake to draft SPEC-001 for &lt;your feature or idea&gt;."</code></pre>
+# "Use factory-intake to draft SPEC-001 for &lt;your feature or idea&gt;."
+
+# 3. Run an approved spec (optionally with spend/tool-call limits):
+# "Run factory-orchestrator for factory/specs/SPEC-001.md with max_spend_usd=2.50 and max_tool_calls=150."</code></pre>
           </div>
         </div>
 
