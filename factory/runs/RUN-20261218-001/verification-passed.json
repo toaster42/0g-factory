@@ -1,0 +1,71 @@
+{
+  "runId": "RUN-20261218-001",
+  "specPath": "factory/specs/SPEC-008-gate2-reconciliation-walkthrough-and-doc-sync.md",
+  "verifiedAtUtc": "2026-12-18T05:07:38Z",
+  "commands": [
+    {
+      "name": "test",
+      "command": "powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "name": "test_workflows",
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "name": "test_cross_platform",
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "name": "validate_skills",
+      "command": "python -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py --skills-root .agents/plugins/software-factory/skills",
+      "exitCode": 0
+    },
+    {
+      "name": "check_rules_budget",
+      "command": "python -B .agents/plugins/software-factory/skills/retro-synthesizer/scripts/check_rules_budget.py",
+      "exitCode": 0
+    },
+    {
+      "name": "audit_skill_package",
+      "command": "python -B .agents/plugins/software-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target .agents/plugins/software-factory",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Verified byte-for-byte parity (1412 bytes, sha256 52551a3d48ff...) between .agents/plugins/software-factory/templates/prd.template.md and factory/templates/prd.template.md containing '### Public Docs & Project Page Impact', and confirmed factory-intake/SKILL.md and factory_pm.md instruct confirming public doc / project page impact and scoping affected docs into owned_paths."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Verified byte-for-byte parity (4008 bytes, sha256 1934fa3dc27e...) between .agents/plugins/software-factory/templates/release-packet.template.md and factory/templates/release-packet.template.md with Section 5 SPEC-007 telemetry markers, Section 6 Linear Walkthrough & Key Trade-Offs (including Rejected Alternatives), Section 7 Spec Delta & Public Docs Reconciliation (including Public Docs), and renumbered Sections 8-10."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Verified factory-release/SKILL.md, factory_release_manager.md, and ship_feature.py Phase 5 prompt require populating Linear Walkthrough and Spec Delta / Public Docs Reconciliation in release-packet.md without editing the Gate-1 spec prior to Gate 2 approval, and instruct reconciling recorded spec divergences alongside Status: shipped at Gate 2 execution; validated via test_ship_feature_spec008_phase5_release_prompt()."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Executed python -B tests/test_workflows.py (exitCode 0): test_json_manifests_and_eval_suite() dynamically verifies f'v{manifest[\"version\"]}' in plugin README.md and root README.md plus template byte parity/sections, and test_ship_feature_spec008_phase5_release_prompt() asserts Phase 5 prompt requirements and specSha256 immutability."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Verified .agents/plugins/software-factory/plugin.json has version '0.9.0', .agents/plugins/software-factory/README.md and root README.md reflect v0.9.0 and Gate 2 walkthrough/spec-reconciliation/doc-sync checks, and docs/index.html Gate 2 Release Packet card reflects Linear Walkthrough & Rejected Alternatives, Spec Delta reconciliation, and public doc-sync checks."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "All 6 verification commands exited 0: tests/run_all_tests.ps1 (exit 0), tests/test_workflows.py (exit 0), tests/test_cross_platform.py (exit 0; 1 expected Windows host skip for install-plugin.sh), validate_skills.py (7 skills, 0 warnings, 0 violations, exit 0), check_rules_budget.py (PASS, 8.31%, exit 0), and audit_skill_package.py (PASS, 60 files, 0 blocking findings, exit 0)."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}

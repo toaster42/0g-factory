@@ -1,0 +1,190 @@
+{
+  "run_id": "RUN-20261218-001",
+  "spec_path": "factory/specs/SPEC-008-gate2-reconciliation-walkthrough-and-doc-sync.md",
+  "spec_sha256": "ded53a8ad15eddd743f5b79a18f4c6d6feed44a472c85c9aa0c21cc415f65944",
+  "target_project": ".",
+  "builder_workspace": "inherit",
+  "owner_conversation_id": "c07a9e1e-6317-41ec-a1b6-e4e28918293c",
+  "agent_conversations": [
+    {
+      "conversationId": "c0a9da02-b8a1-4f61-8675-e36ebf64200b",
+      "role": "Architect: Decompose Spec",
+      "phase": "phase1_architect",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "863021fb-6fad-4054-b46a-3242eb3077fd",
+      "role": "Wave 1 Build: T-01",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "da307ad1-ef9b-48ec-b000-6855824f3776",
+      "role": "Wave 1 Build: T-02",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "047e0abf-a17c-4db8-bfcc-f2eef8727785",
+      "role": "Wave 1 Verify",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "aa931717-199d-4140-bc6e-e5f257a42181",
+      "role": "Wave 2 Build: T-03",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "881dab5d-09cb-4198-b17b-fd7e86a42f75",
+      "role": "Wave 2 Build: T-04",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "934293f4-fa48-4677-97ba-0ae3b035ed68",
+      "role": "Wave 2 Verify",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "d998e557-b40e-4d65-bd1f-cbcce434d661",
+      "role": "Wave 3 Build: T-05",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "2a40ddbb-803e-4ac5-b066-c695c148fb82",
+      "role": "Reviewer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "940e8427-da52-4f41-90ce-cf9fba0b065a",
+      "role": "QA Engineer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "054a3b43-d56b-47f6-8529-e8c9039eda22",
+      "role": "Release Manager: Gate 2 Packet",
+      "phase": "phase5_release",
+      "modelTier": "flash_lite"
+    }
+  ],
+  "budget_caps": {
+    "maxSpendUsd": null,
+    "maxToolCalls": null,
+    "exceeded": false,
+    "reason": "",
+    "triggeredAtPhase": "",
+    "spendCheckSkipped": false
+  },
+  "last_completed_phase": "phase6_retro",
+  "completed_waves": [
+    1,
+    2,
+    3
+  ],
+  "task_results": {
+    "T-01": {
+      "changed_files": [
+        ".agents/plugins/software-factory/templates/prd.template.md",
+        "factory/templates/prd.template.md",
+        ".agents/plugins/software-factory/skills/factory-intake/SKILL.md",
+        ".agents/plugins/software-factory/agents/factory_pm.md"
+      ],
+      "lessons": [],
+      "notes": "Completed Task T-01 (AC-1) strictly within owned_paths. Full suite run (tests/run_all_tests.ps1) deferred to post-wave verification per concurrent sibling wave rules.",
+      "status": "completed",
+      "task_id": "T-01",
+      "verification_summary": "Byte-for-byte parity verified between .agents/plugins/software-factory/templates/prd.template.md and factory/templates/prd.template.md (1412 bytes, UTF-8 without BOM, ### Public Docs & Project Page Impact placed between ### In Scope and ### Non-Goals (Explicitly Out of Scope) with plain '-' bullet). validate_skills.py exited 0 with status PASS across all 7 skills (0 warnings, 0 violations; factory-intake at 40 lines and 1008 est. tokens). Full test suite deferred to serialized post-wave smoke check."
+    },
+    "T-02": {
+      "branch_or_commit": "main (uncommitted working tree changes in owned paths)",
+      "changed_files": [
+        ".agents/plugins/software-factory/templates/release-packet.template.md",
+        "factory/templates/release-packet.template.md",
+        ".agents/plugins/software-factory/skills/factory-release/SKILL.md",
+        ".agents/plugins/software-factory/agents/factory_release_manager.md"
+      ],
+      "lessons": [],
+      "notes": "Completed T-02 within assigned owned_paths. Full-module test suite (tests/run_all_tests.ps1) was deferred to serialized post-wave/T-05 verification per wave concurrency rules.",
+      "status": "completed",
+      "task_id": "T-02",
+      "verification_summary": "Byte-for-byte UTF-8 (no BOM) parity and required section/marker assertions passed between .agents/plugins/software-factory/templates/release-packet.template.md and factory/templates/release-packet.template.md (4008 bytes); python3 .agents/plugins/software-factory/skills/retro-synthesizer/scripts/validate_skills.py exited 0 with status PASS (7 skills, 0 warnings, 0 violations; factory-release/SKILL.md = 34 lines, 886 est. tokens). Full test suite deferred to serialized post-wave verification."
+    },
+    "T-03": {
+      "branch_or_commit": "main (working tree)",
+      "changed_files": [
+        ".agents/plugins/software-factory/workflows/ship_feature.py"
+      ],
+      "lessons": [],
+      "notes": "Preserved existing _BudgetCapExceeded sentinel changes in ship_feature.py. Full test suite execution deferred to post-wave check / Wave 3 (T-05) per wave instructions.",
+      "status": "completed",
+      "task_id": "T-03",
+      "verification_summary": "Verified syntax and async-wrapped AST compilation of .agents/plugins/software-factory/workflows/ship_feature.py under ast.PyCF_ALLOW_TOP_LEVEL_AWAIT (exit 0, output: AST_AND_COMPILE_OK). Verified via git diff that only read_plugin_version fallback (\"0.8.0\" -> \"0.9.0\") and the Phase 5 release_agent prompt were modified while preserving _BudgetCapExceeded changes."
+    },
+    "T-04": {
+      "changed_files": [
+        ".agents/plugins/software-factory/plugin.json",
+        ".agents/plugins/software-factory/README.md",
+        "README.md",
+        "docs/index.html"
+      ],
+      "lessons": [],
+      "notes": "Updated plugin manifest to 0.9.0 and dogfooded public docs (plugin README, root README, and docs/index.html) for SPEC-008 AC-5. Full test suite execution was deferred to Wave 3 (T-05) / serialized post-wave verification per workspace='inherit' instructions and because tests/test_workflows.py still asserts 0.8.0 until T-05.",
+      "status": "completed",
+      "task_id": "T-04",
+      "verification_summary": "Ran Python validation check verifying valid JSON and version==\"0.9.0\" in .agents/plugins/software-factory/plugin.json, presence of v0.9.0 and absence of 0.8.0 in .agents/plugins/software-factory/README.md and README.md, and expected Gate 2 walkthrough/spec-delta/doc-sync text in docs/index.html (ALL T-04 CHECKS PASSED: 0.9.0). Reviewed git diff across all 4 owned files. Full suite deferred to post-wave / T-05."
+    },
+    "T-05": {
+      "branch_or_commit": "main (head ea294ff + uncommitted SPEC-008 changes)",
+      "changed_files": [
+        "tests/test_workflows.py"
+      ],
+      "lessons": [],
+      "notes": "Task T-05 completed strictly within owned_paths (tests/test_workflows.py). All 6 AC-6 verification commands exited 0 after the final edit.",
+      "status": "completed",
+      "task_id": "T-05",
+      "verification_summary": "All 6 AC-6 checks passed with exit code 0 after final edit: tests/run_all_tests.ps1 (1m12s), python3 -B tests/test_workflows.py (22s), python3 -B tests/test_cross_platform.py (24s, with 1 expected Windows host skip for install-plugin.sh), validate_skills.py (7 skills, 0 warnings, 0 violations), check_rules_budget.py (PASS, 8.31%), and audit_skill_package.py (PASS, 0 blocking findings)."
+    }
+  },
+  "review_verdict": {
+    "advisory_notes": [
+      "Low (Markdown table rendering): In .agents/plugins/software-factory/templates/release-packet.template.md:67 and factory/templates/release-packet.template.md:67, the placeholder row `<None \u2014 matched Gate 1 | area>` and `<No | Yes \u2014 update spec section>` uses unescaped `|` characters inside backticks inside a GFM table cell, which GitHub Flavored Markdown splits into 6 columns instead of 4 unless replaced with `/` (as in line 49) or escaped as `\\|`. Non-blocking template formatting note."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [],
+    "open_questions": [
+      "POSIX `install-plugin.sh` lifecycle coverage in `tests/test_cross_platform.py` was skipped on this Windows 11 host (noted in test output as covered on ubuntu-latest & macos-latest), and live Antigravity `run_workflow` Phase 5 execution was verified through `tests/test_workflows.py::_run_ship_mock` rather than an external live workflow run."
+    ],
+    "summary": "Approved with 0 critical or high blocking defects for SPEC-008 (`RUN-20261218-001`). Verified all 14 modified files against `factory/specs/SPEC-008-gate2-reconciliation-walkthrough-and-doc-sync.md`, confirmed Gate 1 `specSha256` (`ded53a8ad15eddd743f5b79a18f4c6d6feed44a472c85c9aa0c21cc415f65944`) remains unmutated, verified byte-for-byte UTF-8 (no BOM) parity between workspace `factory/templates/` and `.agents/plugins/software-factory/templates/` for `prd.template.md` and `release-packet.template.md`, verified `_BudgetCapExceeded` sentinel handling and Phase 5 non-mutating walkthrough/reconciliation instructions in `ship_feature.py`, and audited `factory/runs/RUN-20261218-001/traces/test-diff-audit.json` (`hardViolations: []`; the 3 removed assertions in `tests/test_workflows.py` are SPEC-008 `0.8.0` -> `0.9.0` / dynamic `plugin.json` version updates paired with 17 new assertions including `PyCF_ALLOW_TOP_LEVEL_AWAIT` compilation and `test_ship_feature_spec008_phase5_release_prompt`). Executed `tests/run_all_tests.ps1`, `validate_skills.py` (7 skills, 0 warnings, 0 violations), `check_rules_budget.py` (8.31%, 0 violations), and `audit_skill_package.py` (0 blocking findings); all exited 0 with zero `.pyc` artifacts left behind."
+  },
+  "qa_verdict": {
+    "advisory_notes": [
+      "Global plugin copy is currently at v0.8.0 while repo plugin is v0.9.0 (as noted by SessionStart hook); run .\\scripts\\install-plugin.ps1 after Gate 2 approval if syncing global install.",
+      "test_cross_platform.py skips the install-plugin.sh lifecycle check on Windows hosts (covered on ubuntu-latest & macos-latest)."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [],
+    "open_questions": [],
+    "summary": "Full QA verification for RUN-20261218-001 (SPEC-008) passed across all acceptance criteria AC-1..AC-6. All 6 verification commands (tests/run_all_tests.ps1, tests/test_workflows.py, tests/test_cross_platform.py, validate_skills.py, check_rules_budget.py, audit_skill_package.py) exited 0 with 0 warnings/violations and 8.31% rules-budget utilization. Wrote and deterministically validated factory/runs/RUN-20261218-001/verification-passed.json."
+  },
+  "visual_verdict": {
+    "approved": true,
+    "summary": "Visual QA disabled (visual_qa=False).",
+    "blocking_defects": []
+  },
+  "fix_round": 0,
+  "release_result": {
+    "packet_path": "factory/runs/RUN-20261218-001/release-packet.md",
+    "readiness": "READY_FOR_GATE_2",
+    "summary": "Successfully assembled Gate 2 release packet for run RUN-20261218-001 (SPEC-008) including changelog, AC-1..AC-6 traceability, verification receipts, adversarial review/QA verdicts, full efficiency & cost telemetry from metrics.json, linear walkthrough & rejected alternatives, spec delta & public doc sync reconciliation, kaizen lessons reference, and rollback plan. Updated active run status to gate2_pending. Awaiting human Gate 2 approval before pushing branch or opening PR."
+  },
+  "updated_at_utc": "2026-12-18T05:09:16Z",
+  "base_head_ref": "ea294ff294a7bdfef47ce001a072ef0a45b9237f"
+}

@@ -1,0 +1,203 @@
+{
+  "runId": "RUN-20261218-001",
+  "specPath": "factory/specs/SPEC-008-gate2-reconciliation-walkthrough-and-doc-sync.md",
+  "targetProject": ".",
+  "pluginVersion": "0.8.0",
+  "generatedAtUtc": "2026-12-18T05:09:16Z",
+  "totalDurationSec": 1067.85,
+  "phaseDurationsSec": {
+    "phase1_architect": 201.52,
+    "phase2_waves": 584.99,
+    "phase3_verify": 199.31,
+    "phase4_remediation": 0.0,
+    "phase5_release": 75.16,
+    "phase6_retro": 0.0
+  },
+  "toolCalls": 113,
+  "toolFailures": 2,
+  "timeoutEvents": 0,
+  "remediationRounds": 0,
+  "firstPassApproved": true,
+  "readiness": "gate2_pending",
+  "models": {
+    "architect": "pro",
+    "builder": "flash",
+    "fix_escalation": "pro",
+    "reviewer": "pro",
+    "qa": "flash",
+    "visual_qa": "pro",
+    "release": "flash_lite",
+    "retro": "pro"
+  },
+  "acTotal": 6,
+  "acPassed": 6,
+  "tokenSource": "transcripts",
+  "conversationsTotal": 11,
+  "conversationsReadable": 11,
+  "turns": 142,
+  "tokens": {
+    "input": 827681,
+    "cacheRead": 6800811,
+    "output": 95919,
+    "total": 7724411,
+    "cacheHitRatePct": 89.2
+  },
+  "estimatedCostUsd": 2.217939,
+  "efficiencyRatios": {
+    "costPerAcUsd": 0.3697,
+    "tokensPerAc": 1287401.8,
+    "durationPerAcSec": 177.97,
+    "toolCallsPerAc": 18.83
+  },
+  "byPhase": {
+    "phase1_architect": {
+      "conversationsTotal": 1,
+      "conversationsReadable": 1,
+      "turns": 19,
+      "input": 130045,
+      "cacheRead": 1356326,
+      "output": 23607,
+      "total": 1509978,
+      "cacheHitRatePct": 91.3,
+      "estimatedCostUsd": 0.814639
+    },
+    "phase2_waves": {
+      "conversationsTotal": 7,
+      "conversationsReadable": 7,
+      "turns": 62,
+      "input": 342950,
+      "cacheRead": 1638034,
+      "output": 34493,
+      "total": 2015477,
+      "cacheHitRatePct": 82.7,
+      "estimatedCostUsd": 0.238258
+    },
+    "phase3_verify": {
+      "conversationsTotal": 2,
+      "conversationsReadable": 2,
+      "turns": 45,
+      "input": 288530,
+      "cacheRead": 3453113,
+      "output": 29093,
+      "total": 3770736,
+      "cacheHitRatePct": 92.3,
+      "estimatedCostUsd": 1.151403
+    },
+    "phase5_release": {
+      "conversationsTotal": 1,
+      "conversationsReadable": 1,
+      "turns": 16,
+      "input": 66156,
+      "cacheRead": 353338,
+      "output": 8726,
+      "total": 428220,
+      "cacheHitRatePct": 84.2,
+      "estimatedCostUsd": 0.013639
+    }
+  },
+  "byModel": {
+    "gemini-4-hydrogen-tiered-xhigh": {
+      "turns": 39,
+      "input": 322321,
+      "cacheRead": 3592791,
+      "output": 42707,
+      "total": 3957819,
+      "cacheHitRatePct": 91.8,
+      "estimatedCostUsd": 1.875684
+    },
+    "gemini-4-hydrogen-tiered-high": {
+      "turns": 87,
+      "input": 439204,
+      "cacheRead": 2854682,
+      "output": 44486,
+      "total": 3338372,
+      "cacheHitRatePct": 86.7,
+      "estimatedCostUsd": 0.328616
+    },
+    "gemini-3.5-flash-lite": {
+      "turns": 16,
+      "input": 66156,
+      "cacheRead": 353338,
+      "output": 8726,
+      "total": 428220,
+      "cacheHitRatePct": 84.2,
+      "estimatedCostUsd": 0.013639
+    }
+  },
+  "agentConversations": [
+    {
+      "conversationId": "c0a9da02-b8a1-4f61-8675-e36ebf64200b",
+      "role": "Architect: Decompose Spec",
+      "phase": "phase1_architect",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "863021fb-6fad-4054-b46a-3242eb3077fd",
+      "role": "Wave 1 Build: T-01",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "da307ad1-ef9b-48ec-b000-6855824f3776",
+      "role": "Wave 1 Build: T-02",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "047e0abf-a17c-4db8-bfcc-f2eef8727785",
+      "role": "Wave 1 Verify",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "aa931717-199d-4140-bc6e-e5f257a42181",
+      "role": "Wave 2 Build: T-03",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "881dab5d-09cb-4198-b17b-fd7e86a42f75",
+      "role": "Wave 2 Build: T-04",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "934293f4-fa48-4677-97ba-0ae3b035ed68",
+      "role": "Wave 2 Verify",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "d998e557-b40e-4d65-bd1f-cbcce434d661",
+      "role": "Wave 3 Build: T-05",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "2a40ddbb-803e-4ac5-b066-c695c148fb82",
+      "role": "Reviewer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "940e8427-da52-4f41-90ce-cf9fba0b065a",
+      "role": "QA Engineer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "054a3b43-d56b-47f6-8529-e8c9039eda22",
+      "role": "Release Manager: Gate 2 Packet",
+      "phase": "phase5_release",
+      "modelTier": "flash_lite"
+    }
+  ],
+  "budgetCaps": {
+    "maxSpendUsd": null,
+    "maxToolCalls": null,
+    "exceeded": false,
+    "reason": "",
+    "triggeredAtPhase": "",
+    "spendCheckSkipped": false
+  }
+}

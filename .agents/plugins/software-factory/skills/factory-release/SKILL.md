@@ -16,14 +16,18 @@ Package verified work for human review and execute delivery only after explicit 
 
 1. **Verify prerequisites**: Confirm `factory/runs/<run-id>/gate1-approved.json` and `factory/runs/<run-id>/verification-passed.json` exist and show `reviewerApproved: true` and `qaApproved: true`.
 2. **Inspect VCS state**: Run `git status --short` and `git diff --stat` to confirm no stray scratch files, secrets (`.env`), or unintended edits exist.
-3. **Compile Release Packet**: Write `factory/runs/<run-id>/release-packet.md` following `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`). Include a link to `factory/lessons/raw/<run-id>.jsonl` and any triggered Kaizen Promotion Proposal under `factory/proposals/`.
+3. **Compile Release Packet (non-mutating)**: Write `factory/runs/<run-id>/release-packet.md` following `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`):
+   - Populate `## 6. Linear Walkthrough & Key Trade-Offs` with an ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and **Rejected Alternatives**.
+   - Populate `## 7. Spec Delta & Public Docs Reconciliation` with any Gate-1 → implementation divergences (interfaces, edge cases, file paths) or `None — matched Gate 1`, plus **Public Docs** sync status (`README.md`, `docs/`).
+   - **Do NOT edit `factory/specs/SPEC-NNN-<slug>.md`** during Gate 2 packaging (Phase 5) so `gate1-approved.json` `specSha256` remains preserved for `resume: true`.
+   - Include a link to `factory/lessons/raw/<run-id>.jsonl` and any triggered Kaizen Promotion Proposal under `factory/proposals/`.
 4. **Release active run lock**: Update `factory/runs/.active_run` `status` to `"gate2_pending"` (or remove it).
-5. **Request Gate 2 Approval**: Present clickable links to `release-packet.md` and highlight any rollback notes or open Kaizen proposals. **Stop and wait** for explicit user approval.
+5. **Request Gate 2 Approval**: Present clickable links to `release-packet.md` and highlight walkthrough trade-offs, spec deltas, public docs sync status, rollback notes, or open Kaizen proposals. **Stop and wait** for explicit user approval.
 6. **Execute approved delivery**: Once the user approves:
    - Write `factory/runs/<run-id>/gate2-approved.json` (`runId`, `approvedAtUtc`, `approvedBy`, `deliveryAction`).
-   - Update spec status in `factory/specs/SPEC-NNN-<slug>.md` to `shipped`.
+   - Reconcile any recorded Gate-1 divergences from `## 7. Spec Delta & Public Docs Reconciliation` into `factory/specs/SPEC-NNN-<slug>.md` alongside updating `Status` to `shipped`.
    - Push the feature branch (`git push -u origin factory/<run-id>`) and optionally run `gh pr create` (note: `pre_tool_safety.ps1` will prompt `force_ask` as a final safety confirmation; never push directly to `main`/`master` or run `gh pr merge`).
 
 ## Validation
 
-Confirm `release-packet.md` links to real verification evidence and `git status` is clean after commit.
+Confirm `release-packet.md` includes the Linear Walkthrough, Rejected Alternatives, Spec Delta & Public Docs Reconciliation, and links to real verification evidence, while `factory/specs/SPEC-NNN-<slug>.md` remains untouched prior to Gate 2 approval and `git status` is clean after commit.
