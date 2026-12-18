@@ -385,22 +385,7 @@ if ($justfilePath) {
     }
 }
 
-# 9. PowerShell / Script project fallback
-if (-not $result.detected) {
-    $psTests = @(Get-ChildItem -LiteralPath $TargetPath -Filter "*.Tests.ps1" -Recurse -File -ErrorAction SilentlyContinue)
-    if ($psTests.Count -gt 0) {
-        $result.detected = $true
-        Add-Unique $langs "powershell"
-        $result.packageManager = "powershell"
-        if ($isWindowsHost) {
-            $result.commands.test = "powershell -NoProfile -ExecutionPolicy Bypass -Command '`$ProgressPreference = ''SilentlyContinue''; `$res = Invoke-Pester -PassThru; if (-not `$res -or `$res.TotalCount -eq 0 -or `$res.FailedCount -gt 0) { exit 1 }'"
-        } else {
-            $result.commands.test = "pwsh -NoProfile -Command '`$ProgressPreference = ''SilentlyContinue''; `$res = Invoke-Pester -PassThru; if (-not `$res -or `$res.TotalCount -eq 0 -or `$res.FailedCount -gt 0) { exit 1 }'"
-        }
-    }
-}
-
-# 10. CI-Aware Hints (.github/workflows/*.yml|yaml)
+# 9. CI-Aware Hints (.github/workflows/*.yml|yaml)
 $ciHints = New-Object System.Collections.Generic.List[object]
 $ghWfDir = Join-Path $TargetPath ".github\workflows"
 if (Test-Path -LiteralPath $ghWfDir) {
@@ -445,6 +430,78 @@ if (Test-Path -LiteralPath $ghWfDir) {
                 workflow = $relWf
                 runs     = $cappedRuns
             })
+        }
+    }
+}
+
+# 10. PowerShell / CI / tests/ Fallback
+if (-not $result.detected) {
+    $resolvedTarget = (Resolve-Path -LiteralPath $TargetPath).Path.TrimEnd('\', '/')
+    $ignoredSubdirs = @("examples", "node_modules", ".git", ".venv", "venv", "target", "dist", "build", "tmp")
+    $psTests = @(Get-ChildItem -LiteralPath $TargetPath -Filter "*.Tests.ps1" -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+        $rel = $_.FullName.Substring($resolvedTarget.Length).TrimStart('\', '/')
+        $parts = @($rel -split '[\\/]')
+        if ($parts.Count -le 1) { return $true }
+        $parentParts = $parts[0..($parts.Count - 2)]
+        foreach ($pp in $parentParts) {
+            if ($ignoredSubdirs -contains $pp.ToLowerInvariant()) { return $false }
+        }
+        return $true
+    })
+    if ($psTests.Count -gt 0) {
+        $result.detected = $true
+        Add-Unique $langs "powershell"
+        $result.packageManager = "powershell"
+        if ($isWindowsHost) {
+            $result.commands.test = "powershell -NoProfile -ExecutionPolicy Bypass -Command '`$ProgressPreference = ''SilentlyContinue''; `$res = Invoke-Pester -PassThru; if (-not `$res -or `$res.TotalCount -eq 0 -or `$res.FailedCount -gt 0) { exit 1 }'"
+        } else {
+            $result.commands.test = "pwsh -NoProfile -Command '`$ProgressPreference = ''SilentlyContinue''; `$res = Invoke-Pester -PassThru; if (-not `$res -or `$res.TotalCount -eq 0 -or `$res.FailedCount -gt 0) { exit 1 }'"
+        }
+    } else {
+        $testsDir = Join-Path $TargetPath "tests"
+        $ps1Tests = if (Test-Path -LiteralPath $testsDir) { @(Get-ChildItem -LiteralPath $testsDir -Filter "*.ps1" -File -ErrorAction SilentlyContinue | Sort-Object Name) } else { @() }
+        $pyTests = if (Test-Path -LiteralPath $testsDir) { @(Get-ChildItem -LiteralPath $testsDir -Filter "*.py" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(test_.*|.*_test)\.py$' } | Sort-Object Name) } else { @() }
+        $ciRuns = New-Object System.Collections.Generic.List[string]
+        foreach ($h in $ciHints) {
+            foreach ($r in $h.runs) {
+                if ($r -notmatch '^(?i)(?:python3?\s+-m\s+pip\s+install|pip3?\s+install|npm\s+(?:install|ci)|pnpm\s+install|yarn\s+install|uv\s+sync|poetry\s+install|apt-get\s+|brew\s+install|choco\s+install)\b') {
+                    [void]$ciRuns.Add($r)
+                }
+            }
+        }
+        if ($ciRuns.Count -gt 0) {
+            $psRuns = @($ciRuns | Where-Object { $_ -match '(?i)\b(?:powershell|pwsh)\b|\.ps1\b' })
+            $nonPsRuns = @($ciRuns | Where-Object { $psRuns -notcontains $_ })
+            $selected = if ($isWindowsHost -and $psRuns.Count -gt 0) { $psRuns } elseif ((-not $isWindowsHost) -and $nonPsRuns.Count -gt 0) { $nonPsRuns } else { @($ciRuns) }
+            $result.detected = $true
+            if ($psRuns.Count -gt 0 -or $ps1Tests.Count -gt 0) { Add-Unique $langs "powershell" }
+            if ($pyTests.Count -gt 0 -or (@($ciRuns | Where-Object { $_ -match '(?i)\b(?:python3?|pytest)\b' }).Count -gt 0)) { Add-Unique $langs "python" }
+            if (-not $result.packageManager) {
+                if ($isWindowsHost -and ($psRuns.Count -gt 0 -or $ps1Tests.Count -gt 0)) { $result.packageManager = "powershell" }
+                elseif ($pyTests.Count -gt 0) { $result.packageManager = "python" }
+                else { $result.packageManager = "ci" }
+            }
+            foreach ($r in $selected) { Add-Command $result.commands "test" $r }
+        } elseif ($pyTests.Count -gt 0) {
+            $result.detected = $true
+            Add-Unique $langs "python"
+            Add-Unique $manifests "tests/*.py"
+            if (-not $result.packageManager) { $result.packageManager = "python" }
+            $usesPytest = $false
+            foreach ($pt in $pyTests) {
+                $ptText = Get-Content -LiteralPath $pt.FullName -Raw -ErrorAction SilentlyContinue
+                if ($ptText -match '(?m)^\s*(import\s+pytest|from\s+pytest)\b') { $usesPytest = $true }
+            }
+            Add-Command $result.commands "test" $(if ($usesPytest) { "pytest" } else { "python -m unittest discover -s tests" })
+        } elseif (Test-Path -LiteralPath (Join-Path $testsDir "run_all_tests.ps1")) {
+            $result.detected = $true
+            Add-Unique $langs "powershell"
+            $result.packageManager = "powershell"
+            $result.commands.test = if ($isWindowsHost) {
+                "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+            } else {
+                "pwsh -NoProfile -File tests/run_all_tests.ps1"
+            }
         }
     }
 }

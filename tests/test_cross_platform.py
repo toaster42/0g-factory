@@ -379,6 +379,28 @@ def test_python_skill_helpers_and_stats(tmp_dir):
     repo_snap = json.loads(snap_proc.stdout)
     assert repo_snap["git"]["isRepo"] is True and all(".git/" not in e and e != ".git/" for e in repo_snap["directoryTree"])
 
+    # detect_stack.py retro-RUN-20261217-001: skip examples/*.Tests.ps1 & use ciHints / tests/ fallback
+    repo_det = json.loads(run_py(det_script, ["--target-path", str(REPO_ROOT)]).stdout)
+    assert repo_det["detected"] is True
+    assert "Invoke-Pester" not in repo_det["commands"]["test"], repo_det
+    assert ("run_all_tests.ps1" in repo_det["commands"]["test"]) or ("test_workflows.py" in repo_det["commands"]["test"]), repo_det
+
+    py_tests_only = tmp_dir / "py-tests-only"
+    (py_tests_only / "tests").mkdir(parents=True)
+    (py_tests_only / "tests" / "test_demo.py").write_text("import unittest\n", encoding="utf-8")
+    (py_tests_only / "examples" / "sample").mkdir(parents=True)
+    (py_tests_only / "examples" / "sample" / "Demo.Tests.ps1").write_text("Describe 'x' {}\n", encoding="utf-8")
+    py_det = json.loads(run_py(det_script, ["--target-path", str(py_tests_only)]).stdout)
+    assert py_det["detected"] is True and py_det["packageManager"] == "python", py_det
+    assert py_det["commands"]["test"] == "python -m unittest discover -s tests", py_det
+
+    pester_dir = tmp_dir / "pester-only"
+    pester_dir.mkdir()
+    (pester_dir / "Root.Tests.ps1").write_text("Describe 'root' {}\n", encoding="utf-8")
+    pester_det = json.loads(run_py(det_script, ["--target-path", str(pester_dir)]).stdout)
+    assert pester_det["detected"] is True and pester_det["packageManager"] == "powershell", pester_det
+    assert "Invoke-Pester" in pester_det["commands"]["test"], pester_det
+
     # append_lesson.py (SPEC-006 AC-1: model_tier & trace_ref)
     les_script = PLUGIN_ROOT / "skills" / "record-lesson" / "scripts" / "append_lesson.py"
     (g1_ws / "factory" / "lessons" / "raw").mkdir(parents=True, exist_ok=True)
