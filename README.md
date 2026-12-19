@@ -19,14 +19,14 @@
 Every feature or fix follows four explicit checkpoints:
 
 1. **Gate 1 — Spec & Plan Approval (Human)**
-   `factory-intake` explores the target codebase, detects its build/test stack, resolves ambiguities, confirms public doc / project page impact, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Coding does not start until you approve the spec (`gate1-approved.json`).
+   `factory-intake` explores the target codebase, detects its build/test stack, bootstraps `factory/knowledge/ROADMAP.md` from `roadmap.template.md` when missing (e.g. new projects), runs a Roadmap Alignment Check (classifying out-of-roadmap work as `minor_patch` and bumping upcoming planned spec numbers), resolves ambiguities, confirms public doc / project page impact, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Coding does not start until you approve the spec (`gate1-approved.json`).
 2. **Autonomous Production Floor**
    - **Architect** decomposes `AC-1..N` into waves with disjoint file ownership (`task-graph.json`).
-   - **Builders** implement tasks and write tests (parallel waves in Antigravity, or sequential waves in Android Studio Agent Mode).
+   - **Builders** implement tasks and write tests (parallel worktree waves or explicit `execution_mode="serial"` with `stateful_builder` in Antigravity for tightly coupled specs, or Single-Agent Sequential Mode for cohesive work and Android Studio Agent Mode).
    - **Adversarial Reviewer & QA** inspect diffs, execute the full stack build/lint/test suite, verify every `AC-N`, and run up to 3 remediation rounds before writing `verification-passed.json` (or `escalation-report.md` if blocked).
    - **Lesson Capture** records non-obvious pitfalls and verified fixes into `factory/lessons/raw/`.
 3. **Gate 2 — Release Approval (Human)**
-   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md` with a Linear Walkthrough (including rejected alternatives), Spec Delta reconciliation, and public doc-sync checks. Nothing is pushed or turned into a PR until you explicitly approve Gate 2 (`gate2-approved.json`), at which point recorded spec divergences are reconciled alongside `Status: shipped`.
+   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md` with **Patch Risk & Blast Radius** grading (`low | medium | high`, where passing CI/tests alone never auto-qualifies `low` risk), a Linear Walkthrough (including rejected alternatives), Spec Delta reconciliation, and public doc-sync checks. Nothing is pushed or turned into a PR until you explicitly approve Gate 2 (`gate2-approved.json`), at which point recorded spec divergences are reconciled alongside `Status: shipped`.
 4. **Kaizen Retro Gate (Human)**
    `retro-synthesizer` mines `factory/lessons/raw/`, checks rules-budget caps, and drafts `factory/proposals/retro-<id>.md` with exact diffs. Rules, skills, and hooks are updated only after you approve a proposal.
 
@@ -115,7 +115,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 | Agent Skills (`SKILL.md` + scripts) | Yes (`.agents/plugins/*/skills/`) | Yes (via `~/.agents/skills/` linked by `install-android-studio.ps1`) |
 | Stack auto-detection (`detect_stack.ps1`) | Yes | Yes |
 | Gate 1 / Gate 2 / Retro workflows | Enforced by rules + `hooks.json` | Enforced by `AGENTS.md` + skill checklists + IDE permissions |
-| Parallel workflows (`run_workflow`, `/swarm`) | Yes (`ship_feature.py`, worktrees) | No — uses Single-Agent Sequential Mode |
+| Parallel / Serial workflows (`run_workflow`, `/swarm`) | Yes (`ship_feature.py` parallel worktrees or `execution_mode="serial"`, plus `/swarm` for unbound parallelism) | No — uses Single-Agent Sequential Mode |
 | Custom subagents (`invoke_subagent`) | Yes (`agents/*.md`) | No — main agent follows role checklists sequentially |
 
 ---
@@ -127,21 +127,21 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.0)
+├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.1)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
 │   ├── agents/                       # 7 specialized role prompts (PM, Architect, Builder, Reviewer, QA, Release, Process Improver)
 │   ├── skills/                       # 7 progressive skills + PowerShell helper scripts
 │   ├── workflows/                    # 5 Python run_workflow orchestrators
-│   ├── templates/                    # PRD, tech-spec, release-packet, proposal, model-pricing, and JSON schemas
+│   ├── templates/                    # PRD, tech-spec, roadmap, release-packet, proposal, model-pricing, and JSON schemas
 │   └── evals/trigger-suite.json      # Skill routing evaluation suite
 ├── factory/                          # Shared backlog, run state, and Kaizen ledger
 │   ├── specs/                        # SPEC-NNN-<slug>.md specifications
 │   ├── runs/                         # Per-run receipts (gate1-approved, task-graph, verification-passed, release-packet)
 │   ├── lessons/                      # raw/ (append-only), promoted/, archive/
 │   ├── proposals/                    # Human-gated Kaizen Promotion Proposals (retro-*.md)
-│   ├── knowledge/                    # Architecture Decision Records (ADRs) and notes
+│   ├── knowledge/                    # Architecture Decision Records (ADRs), ROADMAP.md, and notes
 │   ├── examples/                     # Reference sample products (e.g., md-link-doctor)
 │   └── templates/                    # Workspace copies of spec/run/lesson templates
 └── scripts/                          # Installers and cross-run telemetry CLI (factory_stats.py / .ps1)
@@ -152,16 +152,16 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ## Included Skills, Agents & Workflows
 
 ### Skills (`.agents/plugins/0g-factory/skills/`)
-- **`factory-intake`** — Explore target repo, clarify design branches, confirm public doc / project page impact, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
+- **`factory-intake`** — Explore target repo, bootstrap `factory/knowledge/ROADMAP.md` from `roadmap.template.md` when missing, check roadmap alignment (`roadmap_feature` vs. `minor_patch` with upcoming spec-number bump), clarify design branches, confirm public doc / project page impact, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
 - **`factory-stack-detect`** — Detect languages, package managers, CI hints, and build/lint/test commands via `detect_stack.ps1` (supports Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Java/Kotlin/Android Gradle, Maven, Makefile/justfile, PowerShell).
-- **`factory-orchestrator`** — Route work to `run_workflow`, `/swarm`, `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`) and drive runs to verification.
-- **`factory-qa-gate`** — Run verification suites, adversarial review, `AC-1..N` traceability, optional visual QA, and write `verification-passed.json`.
-- **`factory-release`** — Audit VCS status/diffs, build `release-packet.md` (with Linear Walkthrough, Rejected Alternatives, Spec Delta, and public doc-sync checks), reconcile recorded spec deltas at Gate 2 execution, and handle feature-branch push / PR creation after Gate 2 approval.
+- **`factory-orchestrator`** — Route work to `run_workflow` (parallel worktree waves or explicit `execution_mode="serial"` + `stateful_builder`), `/swarm` (for unbound parallelism), `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`, with optional Antigravity hybrid fresh reviewer/QA) and drive runs to verification.
+- **`factory-qa-gate`** — Run verification suites, adversarial review (separating defect severity from `low | medium | high` Patch Risk), `AC-1..N` traceability, optional visual QA, and write `verification-passed.json`.
+- **`factory-release`** — Audit VCS status/diffs, build `release-packet.md` (with **Patch Risk & Blast Radius** `low | medium | high`, Linear Walkthrough, Rejected Alternatives, Spec Delta, and public doc-sync checks), reconcile recorded spec deltas at Gate 2 execution, and handle feature-branch push / PR creation after Gate 2 approval.
 - **`record-lesson`** — Append structured, conflict-free Kaizen lessons via `append_lesson.ps1`.
 - **`retro-synthesizer`** — Mine `factory/lessons/raw/`, verify rules budgets (`check_rules_budget.ps1`) and skill packaging (`validate_skills.ps1`), and author gated Promotion Proposals.
 
 ### Workflows (`.agents/plugins/0g-factory/workflows/`)
-- `ship_feature.py` — End-to-end feature delivery with checkpointing, wave execution, and up to 3 QA/review remediation rounds.
+- `ship_feature.py` — End-to-end feature delivery (`execution_mode="parallel"` or `"serial"` with `stateful_builder`) with checkpointing, wave execution, and up to 3 QA/review remediation rounds.
 - `bug_triage_and_fix.py` — Repro → failing regression test → minimal fix → verification.
 - `quality_audit.py` — Read-only multi-module codebase audit.
 - `kaizen_retro.py` — Automated retrospective mining and proposal drafting.
@@ -175,6 +175,8 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
   > "Use `factory-intake` to draft a PRD and tech spec for `<feature idea>`."
 - **Build an approved spec:**
   > "Run `factory-orchestrator` for `factory/specs/SPEC-002-<slug>.md`."
+- **Build a tightly coupled spec in serial mode:**
+  > "Run `factory-orchestrator` for `factory/specs/SPEC-009-<slug>.md` with `execution_mode="serial"`."
 - **Build an approved spec with spend / tool-call limits:**
   > "Run `factory-orchestrator` for `factory/specs/SPEC-008-<slug>.md` with `max_spend_usd=2.50` and `max_tool_calls=150`."
 - **Verify and prepare release (Gate 2):**
