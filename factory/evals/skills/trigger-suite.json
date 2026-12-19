@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "description": "Trigger precision/recall evaluation suite for the 7 core software-factory skills (28 queries per skill: 14 positive + 14 near-miss negatives across train, val, and locked pre-promotion test holdout splits).",
+  "description": "Trigger precision/recall evaluation suite for the 7 core 0g-factory skills (28 queries per skill: 14 positive + 14 near-miss negatives across train, val, and locked pre-promotion test holdout splits).",
   "split_policy": {
     "train": "tuning",
     "val": "selection",

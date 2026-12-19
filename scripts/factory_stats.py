@@ -90,14 +90,14 @@ def _load_telemetry_utils(ws, skills_root):
     if skills_root:
         candidates.append(Path(skills_root) / "factory-orchestrator" / "scripts" / "telemetry_utils.py")
     candidates.append(
-        ws / ".agents" / "plugins" / "software-factory" / "skills" / "factory-orchestrator" / "scripts" / "telemetry_utils.py"
+        ws / ".agents" / "plugins" / "0g-factory" / "skills" / "factory-orchestrator" / "scripts" / "telemetry_utils.py"
     )
     try:
         candidates.append(
             Path(__file__).resolve().parents[1]
             / ".agents"
             / "plugins"
-            / "software-factory"
+            / "0g-factory"
             / "skills"
             / "factory-orchestrator"
             / "scripts"
@@ -110,7 +110,7 @@ def _load_telemetry_utils(ws, skills_root):
         / ".gemini"
         / "config"
         / "plugins"
-        / "software-factory"
+        / "0g-factory"
         / "skills"
         / "factory-orchestrator"
         / "scripts"
@@ -309,7 +309,7 @@ def _print_runs_table(runs_detail):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Aggregate cross-run Software Factory verification, failure, and skill telemetry.")
+    p = argparse.ArgumentParser(description="Aggregate cross-run 0G Factory verification, failure, and skill telemetry.")
     p.add_argument("--workspace-root", "-WorkspaceRoot", default="")
     p.add_argument("--plugin-data-dir", "-PluginDataDir", default="")
     p.add_argument("--skills-root", "-SkillsRoot", default="")
@@ -328,13 +328,13 @@ def main():
         plugin_data_dir = Path(args.plugin_data_dir)
     else:
         env_pd = os.environ.get("PLUGIN_DATA", "").strip()
-        plugin_data_dir = Path(env_pd) if env_pd else Path.home() / ".gemini" / "config" / "plugin-data" / "software-factory"
+        plugin_data_dir = Path(env_pd) if env_pd else Path.home() / ".gemini" / "config" / "plugin-data" / "0g-factory"
 
     if args.skills_root:
         skills_root = Path(args.skills_root)
     else:
-        ws_skills = ws / ".agents" / "plugins" / "software-factory" / "skills"
-        global_skills = Path.home() / ".gemini" / "config" / "plugins" / "software-factory" / "skills"
+        ws_skills = ws / ".agents" / "plugins" / "0g-factory" / "skills"
+        global_skills = Path.home() / ".gemini" / "config" / "plugins" / "0g-factory" / "skills"
         skills_root = ws_skills if ws_skills.is_dir() else (global_skills if global_skills.is_dir() else None)
 
     telemetry_utils, discovered_plugin_root = _load_telemetry_utils(ws, skills_root)
@@ -742,7 +742,7 @@ def main():
         print(json.dumps(summary, indent=2))
         return
 
-    print("=== Software Factory Telemetry Summary ===")
+    print("=== 0G Factory Telemetry Summary ===")
     print(
         f"Runs            : {total_runs} total | {verified_runs} verified | {approved_runs} approved ({pass_rate_pct}%) | "
         f"{shipped_runs} shipped (Gate 2) | avg remediation: {avg_remediation}"

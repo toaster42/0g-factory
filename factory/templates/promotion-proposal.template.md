@@ -20,7 +20,7 @@ Criteria: pattern seen **>= 2 times** across lessons, OR **1x with `severity == 
 | Rule File | Current Bytes | Proposed Bytes | Per-File Limit | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `AGENTS.md` | `0` | `0` | `24,000` | `PASS` |
-| `.agents/plugins/software-factory/rules/AGENTS.md` | `0` | `0` | `24,000` | `PASS` |
+| `.agents/plugins/0g-factory/rules/AGENTS.md` | `0` | `0` | `24,000` | `PASS` |
 
 - **Estimated Aggregate Rules Tokens (Proposed)**: `<X> / 20,000` (`PASS` / `DEMOTE TO SKILL`)
 

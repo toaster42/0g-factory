@@ -1,4 +1,4 @@
-"""Tracked Python verification suite for Software Factory workflows, schemas, and checkpoint resumability."""
+"""Tracked Python verification suite for 0G Factory workflows, schemas, and checkpoint resumability."""
 
 import ast
 import asyncio
@@ -15,7 +15,7 @@ import tempfile
 sys.dont_write_bytecode = True
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-PLUGIN_ROOT = REPO_ROOT / ".agents" / "plugins" / "software-factory"
+PLUGIN_ROOT = REPO_ROOT / ".agents" / "plugins" / "0g-factory"
 WF_DIR = PLUGIN_ROOT / "workflows"
 
 
@@ -46,7 +46,7 @@ def test_workflows_ast_and_portability():
 
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
-    assert manifest["name"] == "software-factory"
+    assert manifest["name"] == "0g-factory"
     assert manifest["version"] == "0.9.0", f"Expected 0.9.0, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
@@ -1060,7 +1060,7 @@ async def test_kaizen_retro_spec006():
         async def retro_handler(role, tname, prompt, schema, model):
             seen_prompts.append((role, prompt))
             if role.startswith("Synthesize:"):
-                return {"bucket": "process::software-factory", "qualifying_patterns": [], "archive_candidates": []}
+                return {"bucket": "process::0g-factory", "qualifying_patterns": [], "archive_candidates": []}
             if role == "Author Promotion Proposal":
                 assert "regularization_status" in schema["required"]
                 return {

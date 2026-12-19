@@ -1,4 +1,4 @@
-﻿# Software Factory Roadmap (Now / Next / Later)
+﻿# 0G Factory Roadmap (Now / Next / Later)
 
 _Status: Updated 2026-12-16 (folded in deduplicated findings from the 2025–2026 Practitioner Field Catalog and 2022–2026 Academic Literature Survey). Current plugin version: **v0.7.1**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
 

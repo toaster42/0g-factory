@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-    Exposes Software Factory skills for Android Studio's built-in Gemini Agent Mode.
+    Exposes 0G Factory skills for Android Studio's built-in Gemini Agent Mode.
 
 .DESCRIPTION
     Android Studio's native Agent Mode discovers Agent Skills from .agents/skills/ or
     .android-studio/skills/ (at the user home directory or project root) rather than
-    Antigravity's .agents/plugins/software-factory/skills/ bundle path.
+    Antigravity's .agents/plugins/0g-factory/skills/ bundle path.
 
-    This script links (via directory junctions, default) or copies all Software Factory
+    This script links (via directory junctions, default) or copies all 0G Factory
     skills into ~/.agents/skills/ (Scope: User) or <TargetProject>/.agents/skills/
     (Scope: Project).
 
@@ -24,7 +24,7 @@
     Explicit destination skills directory (overrides Scope/TargetProject).
 
 .PARAMETER Uninstall
-    Remove Software Factory skill entries from the target skills directory.
+    Remove 0G Factory skill entries from the target skills directory.
 
 .PARAMETER SkipChecks
     Skip pre-install validate_skills.ps1, check_rules_budget.ps1, and audit_skill_package.ps1 checks.
@@ -61,11 +61,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$SourcePluginDir = Join-Path $RepoRoot ".agents\plugins\software-factory"
+$SourcePluginDir = Join-Path $RepoRoot ".agents\plugins\0g-factory"
 $SourceSkillsDir = Join-Path $SourcePluginDir "skills"
 
 if (-not (Test-Path -LiteralPath $SourceSkillsDir)) {
-    throw "Cannot locate source skills at '$SourceSkillsDir'. Run install-android-studio.ps1 from the Software Factory repository."
+    throw "Cannot locate source skills at '$SourceSkillsDir'. Run install-android-studio.ps1 from the 0G Factory repository."
 }
 
 if ($SkillsDirOverride) {
@@ -101,7 +101,7 @@ function Remove-SkillTarget {
 }
 
 if ($Uninstall) {
-    Write-Host "Uninstalling Software Factory skills from '$DestSkillsRoot'..." -ForegroundColor Cyan
+    Write-Host "Uninstalling 0G Factory skills from '$DestSkillsRoot'..." -ForegroundColor Cyan
     $removed = 0
     foreach ($skill in $skillDirs) {
         $dest = Join-Path $DestSkillsRoot $skill.Name
@@ -114,14 +114,14 @@ if ($Uninstall) {
         }
     }
     if ($removed -eq 0) {
-        Write-Host "[SKIP] No Software Factory skills found in '$DestSkillsRoot'." -ForegroundColor Yellow
+        Write-Host "[SKIP] No 0G Factory skills found in '$DestSkillsRoot'." -ForegroundColor Yellow
     } else {
         Write-Host "`nDone! Removed $removed skill(s) from '$DestSkillsRoot'." -ForegroundColor Cyan
     }
     exit 0
 }
 
-Write-Host "Installing Software Factory Skills for Android Studio" -ForegroundColor Cyan
+Write-Host "Installing 0G Factory Skills for Android Studio" -ForegroundColor Cyan
 Write-Host "Source : $SourceSkillsDir"
 Write-Host "Target : $DestSkillsRoot (Scope: $Scope, Mode: $Mode)"
 

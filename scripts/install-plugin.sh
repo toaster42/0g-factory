@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installs, updates, links, or uninstalls the Software Factory Antigravity plugin globally (macOS / Linux).
+# Installs, updates, links, or uninstalls the 0G Factory Antigravity plugin globally (macOS / Linux).
 # Usage:
-#   ./scripts/install-plugin.sh                        # Standalone copy to ~/.gemini/config/plugins/software-factory
+#   ./scripts/install-plugin.sh                        # Standalone copy to ~/.gemini/config/plugins/0g-factory
 #   ./scripts/install-plugin.sh --mode link            # Link repo in ~/.gemini/config/plugins.json
 #   ./scripts/install-plugin.sh --uninstall            # Remove global copy / unlink from plugins.json
 #   ./scripts/install-plugin.sh --config-dir /custom   # Override ~/.gemini/config
@@ -40,8 +40,8 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SOURCE_PLUGINS_PARENT="${REPO_ROOT}/.agents/plugins"
-SOURCE_PLUGIN_DIR="${SOURCE_PLUGINS_PARENT}/software-factory"
-PLUGIN_NAME="software-factory"
+SOURCE_PLUGIN_DIR="${SOURCE_PLUGINS_PARENT}/0g-factory"
+PLUGIN_NAME="0g-factory"
 GLOBAL_PLUGIN_DIR="${CONFIG_DIR}/plugins/${PLUGIN_NAME}"
 PLUGINS_JSON="${CONFIG_DIR}/plugins.json"
 
