@@ -14,8 +14,14 @@ Turn a user request into an approved, testable specification in `factory/specs/`
 
 ## Steps
 
-1. **Determine the next Spec ID**: Inspect `factory/specs/` (creating it if absent) to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
-2. **Inspect target project**: `<target_project>` is always `"."` (the current workspace root). Run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against `"."` to capture its build/lint/test profile.
+1. **Determine the next Spec ID & bootstrap Roadmap**:
+   - Inspect `factory/specs/` (creating it if absent) to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
+   - Whenever spinning up a new project or when `factory/knowledge/ROADMAP.md` does not yet exist, bootstrap `factory/knowledge/ROADMAP.md` from `factory/templates/roadmap.template.md` (falling back to `<plugin-root>/templates/roadmap.template.md`) before running Roadmap Alignment.
+2. **Inspect target project & run Roadmap Alignment Check**:
+   - `<target_project>` is always `"."` (the current workspace root). Run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against `"."` to capture its build/lint/test profile.
+   - Automatically review every intake spec against `factory/knowledge/ROADMAP.md`:
+     - **In roadmap scope**: Classify as `roadmap_feature` (`Track: feature`) and proceed as a planned roadmap spec.
+     - **Not in roadmap scope**: Classify as `minor_patch` (patch version target, `Track: minor_patch`), record it under `Minor Patches` in `factory/knowledge/ROADMAP.md`, and increment upcoming planned spec numbers in `ROADMAP.md` (e.g., `SPEC-009` -> `SPEC-010+`) to prevent collisions.
 3. **Clarify high-impact ambiguities (`grill-me` steering)**:
    - **Explore codebase first**: Never ask a question that reading files or running `detect_stack.ps1` can answer.
    - **Confirm public doc / project page impact**: Check whether user-facing docs (`README.md`, `docs/`, CLI help) are affected during codebase-first intake; record impacted doc files or explicitly state `None — internal change only`.
@@ -23,7 +29,7 @@ Turn a user request into an approved, testable specification in `factory/specs/`
    - **Always recommend an answer**: Propose a concrete `(Recommended)` default for every question so the user can ratify or revise rapidly. Skip trivial implementation details.
 4. **Draft the PRD & Technical Spec**:
    - Follow `factory/templates/prd.template.md` and `factory/templates/tech-spec.template.md` (falling back to `<plugin-root>/templates/` when not overridden in the workspace).
-   - Populate `### Public Docs & Project Page Impact` and include any impacted public doc files in the spec scope and `AC-1..N` so `factory_architect` assigns them to wave `owned_paths`.
+   - Populate `- **Track**:` (`feature` or `minor_patch`), `### Roadmap Alignment Check` (Roadmap File, Matches Existing Roadmap Item?, Classification, Roadmap Spec Number Adjustment), and `### Public Docs & Project Page Impact`, and include any impacted public doc files in the spec scope and `AC-1..N` so `factory_architect` assigns them to wave `owned_paths`.
    - Write concrete, testable acceptance criteria numbered `AC-1`, `AC-2`, ..., `AC-N`.
    - **Honor explicit user overrides**: Preserve user-specified file paths, directory layouts, frameworks, and constraints verbatim over template defaults.
    - Set **Status** to `draft`.

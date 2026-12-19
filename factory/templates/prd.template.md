@@ -4,6 +4,7 @@
 - **Target Project**: `.`
 - **Owner / Requester**: `<name>`
 - **Created**: `<YYYY-MM-DD>`
+- **Track**: feature | minor_patch
 
 ## 1. Problem Statement
 
@@ -21,6 +22,12 @@ Who uses this, on which platforms/environments, and what constraints apply?
 
 ### Public Docs & Project Page Impact
 - Affected public docs (`README.md`, `docs/`, CLI help): `<List affected files and updates, or state "None — internal change only">`
+
+### Roadmap Alignment Check
+- **Roadmap File**: `factory/knowledge/ROADMAP.md`
+- **Matches Existing Roadmap Item?**: `Yes` | `No`
+- **Classification**: `roadmap_feature` | `minor_patch`
+- **Roadmap Spec Number Adjustment**: `None` | `<incremented upcoming spec numbers, e.g., SPEC-009 -> SPEC-010+>`
 
 ### Non-Goals (Explicitly Out of Scope)
 - Non-goal 1
