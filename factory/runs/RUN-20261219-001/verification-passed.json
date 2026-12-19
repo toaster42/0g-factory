@@ -1,0 +1,66 @@
+{
+  "runId": "RUN-20261219-001",
+  "specPath": "factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md",
+  "verifiedAtUtc": "2026-12-19T06:02:04Z",
+  "commands": [
+    {
+      "name": "lint_validate_skills",
+      "command": "python3 -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/validate_skills.py",
+      "exitCode": 0
+    },
+    {
+      "name": "lint_check_rules_budget",
+      "command": "python3 -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root .",
+      "exitCode": 0
+    },
+    {
+      "name": "lint_audit_skill_package",
+      "command": "python3 -B .agents/plugins/0g-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path .agents/plugins/0g-factory/skills",
+      "exitCode": 0
+    },
+    {
+      "name": "test",
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "test_ship_feature_spec009_serial_mode() in tests/test_workflows.py passed (execution_mode validation incl. bools, serial pipeline+workspace='inherit' without worktree/merge churn, stateful_builder reuse & fallback, metrics.json/summary executionMode+statefulBuilder, Gate 1 SHA, checkpoints, inherit ownership, anti-test-tampering)."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "test_spec009_docs_and_rubric_contracts() in tests/test_workflows.py passed: verified factory-orchestrator/SKILL.md serial MAS row and execution_mode/stateful_builder docs, single-agent-mode.md tightly coupled & hybrid fresh-reviewer/QA option, and swarm-playbook.md unbound parallelism & Do NOT use /swarm guard."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "test_json_manifests_and_eval_suite(), test_spec009_docs_and_rubric_contracts(), and test_ship_feature_spec009_serial_mode() in tests/test_workflows.py passed: verified review-rubric.md Patch Risk vs. Problem Severity, byte-for-byte parity on both release-packet.template.md copies with Patch Risk & Blast Radius under Section 4, and Patch Risk requirements in factory-release/SKILL.md, factory_release_manager.md, and ship_feature.py Phase 5 prompt."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "test_json_manifests_and_eval_suite() and test_spec009_docs_and_rubric_contracts() in tests/test_workflows.py passed: verified byte-for-byte parity on both prd.template.md copies (- **Track**: and ### Roadmap Alignment Check) and ROADMAP.md alignment, minor_patch classification, and upcoming spec number increment rules in factory-intake/SKILL.md and factory_pm.md."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "test_json_manifests_and_eval_suite() and test_spec009_docs_and_rubric_contracts() in tests/test_workflows.py passed: verified existence and byte-for-byte parity of both roadmap.template.md copies with all 7 required sections (Shipped, Minor Patches, Now, Next, Later, Risks / Dependencies, Open Questions) and bootstrap instructions in factory-intake/SKILL.md and factory_pm.md."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "test_json_manifests_and_eval_suite() and test_spec009_docs_and_rubric_contracts() in tests/test_workflows.py passed: verified plugin.json version 0.9.1, v0.9.1 & feature sync in .agents/plugins/0g-factory/README.md, root README.md, and docs/index.html, plus read_plugin_version() fallback returning '0.9.1'."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 (running test_plugin_and_hooks.ps1, tests/test_workflows.py, and tests/test_cross_platform.py), validate_skills.py (7 skills, 0 warnings, 0 violations), check_rules_budget.py (8.24% < 50%, 0 violations), and audit_skill_package.py (27 files, 0 blocking findings) all exited 0."
+    }
+  ],
+  "reviewerApproved": true,
+  "qaApproved": true
+}

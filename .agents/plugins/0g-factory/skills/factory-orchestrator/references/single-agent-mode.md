@@ -1,6 +1,8 @@
-# Single-Agent Sequential Mode (Android Studio / Standalone IDEs)
+# Single-Agent Sequential Mode (Tightly Coupled Work & Standalone IDEs)
 
-Use this playbook when running 0G Factory inside an IDE agent (such as **Gemini in Android Studio Agent Mode**) that supports `AGENTS.md` and `.agents/skills/` (`SKILL.md`), but does not provide Antigravity's `run_workflow`, `swarm`, `invoke_subagent`, or `hooks.json` runtime.
+Use this playbook in two situations:
+1. **Tightly coupled features, deep single-bug debugging, or cohesive refactors** where preserving end-to-end context cohesion and prompt-cache warmth in a single thread outperforms parallel subagent fan-out (for multi-wave specs needing automated Gate 1, checkpoint, and diff-audit enforcement, prefer `ship_feature.py` with `execution_mode: "serial"`).
+2. **Standalone IDE agents** (such as **Gemini in Android Studio Agent Mode**) that support `AGENTS.md` and `.agents/skills/` (`SKILL.md`), but do not provide Antigravity's `run_workflow`, `swarm`, `invoke_subagent`, or `hooks.json` runtime.
 
 ## 1. Resolve Factory Ledger & Target Paths
 
@@ -37,6 +39,12 @@ Execute each phase sequentially in the active agent thread (or split disjoint wa
    - Run **every** non-empty command in `stack_profile` (`build`, `lint`, `typecheck`, `test`) and observe exit code `0`.
    - Map every `AC-1..N` to executed test/check evidence and write `<factory_root>/runs/<run-id>/verification-passed.json`.
    - If blocking defects survive 3 fix rounds, write `<factory_root>/runs/<run-id>/escalation-report.md` and stop for user guidance.
+
+### Antigravity Hybrid Option (Fresh Read-Only Review & QA)
+
+When running sequentially inside Antigravity (where `invoke_subagent` is available), keep Architect + Builder in the main thread while avoiding generator confirmation bias at verification:
+1. Run the **Architect** and **Builder** phases serially in the active main thread to preserve context cohesion and prompt-cache warmth.
+2. Before Gate 2, dispatch a fresh, read-only `factory_reviewer` and/or `factory_qa` subagent via `invoke_subagent` to evaluate against `factory-qa-gate/references/review-rubric.md` and `AC-1..N` and produce `verification-passed.json`.
 
 ## 4. Lesson Capture & Gate 2 Handoff (Manual Enforcement)
 

@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261219-001",
+    "specPath":  "factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md",
+    "specSha256":  "a6c59f33a8d876e1cbd2625c8c28ec367272cc2ed7dc2cf872953f4793cb1a6f",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-19T05:28:03Z",
+    "approvedBy":  "user"
+}

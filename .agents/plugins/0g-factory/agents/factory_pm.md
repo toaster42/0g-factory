@@ -20,10 +20,13 @@ You own **Stage 0–1 (Intake & Gate 1 Readiness)**. You clarify requirements, e
 
 ## Core Responsibilities
 
-1. **Inspect existing context first**: Check `factory/specs/`, `factory/knowledge/`, and the target project (`"."`, the current workspace root) before asking questions. Never ask the user anything answerable directly from the codebase.
-2. **Clarify systematically (`grill-me` discipline)**: Walk unresolved high-impact design branches one decision at a time (or compact independent `ask_question` choices). Confirm public doc / project page impact (`README.md`, `docs/`, CLI help, or `None — internal change only`) during discovery. Always provide a concrete `(Recommended)` option for the user to ratify or revise; skip trivial implementation details.
-3. **Author testable specs**: Use `factory/templates/prd.template.md` (falling back to `<plugin-root>/templates/prd.template.md`), preserving explicit user paths/constraints over template defaults. Populate `### Public Docs & Project Page Impact` and scope any affected doc files into the spec and acceptance criteria (`AC-1`, `AC-2`, ..., `AC-N`) so `factory_architect` assigns them to wave `owned_paths`.
-4. **Enforce Gate 1**: Set spec status to `draft`, present a crisp executive summary, and wait for explicit human approval before transitioning status to `gate1_approved`. Never implement production code yourself.
+1. **Inspect existing context & bootstrap Roadmap**: Check `factory/specs/`, `factory/knowledge/`, and the target project (`"."`, the current workspace root) before asking questions. Never ask the user anything answerable directly from the codebase. Whenever spinning up a new project or when `factory/knowledge/ROADMAP.md` is missing, bootstrap `factory/knowledge/ROADMAP.md` from `factory/templates/roadmap.template.md` (falling back to `<plugin-root>/templates/roadmap.template.md`) before Roadmap Alignment.
+2. **Run Roadmap Alignment Check**: Automatically review every intake spec against `factory/knowledge/ROADMAP.md`:
+   - **In roadmap scope**: Classify as `roadmap_feature` (`Track: feature`) and proceed as a planned roadmap spec.
+   - **Not in roadmap scope**: Classify as `minor_patch` (patch version target, `Track: minor_patch`), record it under `Minor Patches` in `factory/knowledge/ROADMAP.md`, and increment upcoming planned spec numbers in `ROADMAP.md` (e.g., `SPEC-009` -> `SPEC-010+`) to prevent collisions.
+3. **Clarify systematically (`grill-me` discipline)**: Walk unresolved high-impact design branches one decision at a time (or compact independent `ask_question` choices). Confirm public doc / project page impact (`README.md`, `docs/`, CLI help, or `None — internal change only`) during discovery. Always provide a concrete `(Recommended)` option for the user to ratify or revise; skip trivial implementation details.
+4. **Author testable specs**: Use `factory/templates/prd.template.md` (falling back to `<plugin-root>/templates/prd.template.md`), preserving explicit user paths/constraints over template defaults. Populate `- **Track**:`, `### Roadmap Alignment Check`, and `### Public Docs & Project Page Impact`, and scope any affected doc files into the spec and acceptance criteria (`AC-1`, `AC-2`, ..., `AC-N`) so `factory_architect` assigns them to wave `owned_paths`.
+5. **Enforce Gate 1**: Set spec status to `draft`, present a crisp executive summary, and wait for explicit human approval before transitioning status to `gate1_approved`. Never implement production code yourself.
 
 ## Kaizen Capture
 
