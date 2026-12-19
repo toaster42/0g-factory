@@ -1,0 +1,21 @@
+{
+  "id": "L-20261219-6a15a0",
+  "agent_role": "factory_builder",
+  "scope": "process",
+  "category": "tooling",
+  "severity": "high",
+  "outcome": "verified_fix",
+  "symptom": "PowerShell 5.1 hook returned empty/null tags and nested arrays, and stderr redirect threw RemoteException",
+  "root_cause": "PS 5.1 unrolls returned HashSet/array collections across pipeline boundaries, wraps comma-prefixed arrays inside hashtable literals as 1-element nested arrays, and treats native stderr redirection (2>) as terminating under ErrorActionPreference=Stop",
+  "recommendation": "Use 'return ,' for direct function returns, '@()' inside hashtable values, and temporarily set ErrorActionPreference='Continue' around expected-failure native commands",
+  "tags": [
+    "windows",
+    "powershell",
+    "hooks",
+    "arrays"
+  ],
+  "created_at": "2026-12-19T21:31:05Z",
+  "verified_pattern": "return , / @{ rest = @() } / ErrorActionPreference='Continue' around 2>&1",
+  "evidence_ref": "tests/run_all_tests.ps1",
+  "run_id": "RUN-20261219-002"
+}

@@ -1,6 +1,6 @@
 ﻿# 0G Factory Roadmap (Now / Next / Later)
 
-_Status: Updated 2026-12-19 (synced through `SPEC-009` / `v0.9.1`; `SPEC-009` shipped as an out-of-roadmap `minor_patch`, bumping upcoming roadmap specs to `SPEC-010+`). Current plugin version: **v0.9.1**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
+_Status: Updated 2026-12-19 (synced through `SPEC-010` / `v0.9.2`; `SPEC-010` shipped as an out-of-roadmap `minor_patch`, bumping upcoming roadmap specs to `SPEC-011+`). Current plugin version: **v0.9.2**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
 
 ## Shipped (for context)
 
@@ -20,8 +20,9 @@ _Status: Updated 2026-12-19 (synced through `SPEC-009` / `v0.9.1`; `SPEC-009` sh
 | Target Version | Spec | Status | Theme |
 |---|---|---|---|
 | v0.9.1 | SPEC-009 | `shipped` | Explicit serial execution mode, patch-risk vs. severity grading, intake roadmap alignment & new-project roadmap bootstrap |
+| v0.9.2 | SPEC-010 | `shipped` | `repo-maintainer` skill/agent & Option B scoped single-use human elevation grants for `pre_tool_safety` |
 
-## Now (next 1-2 weeks — `SPEC-010+`)
+## Now (next 1-2 weeks — `SPEC-011+`)
 
 1. **Clear the Kaizen backlog & close open proposals**
    - Run `retro-synthesizer` on unclustered raw lessons (`RUN-20261208-002.jsonl`, `RUN-20261211-001.jsonl`) and resolve open proposals (`retro-RUN-20261124-001/002`, `retro-20261211-190003`, `retro-remove-projects-dir`).
@@ -77,5 +78,5 @@ _Status: Updated 2026-12-19 (synced through `SPEC-009` / `v0.9.1`; `SPEC-009` sh
 
 ## Open Questions
 
-- Which **Now** items should be bundled into the next planned spec (`SPEC-010`) vs. kept as separate surgical changes?
+- Which **Now** items should be bundled into the next planned spec (`SPEC-011`) vs. kept as separate surgical changes?
 - Appetite for the **Later** governance and scaling items vs. staying lean?

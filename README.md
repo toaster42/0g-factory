@@ -44,7 +44,7 @@ Use this mode if you want to use **Android Studio’s built-in Gemini Agent Mode
 Android Studio discovers Agent Skills from `~/.agents/skills/` (or `<project>/.agents/skills/`) rather than `.agents/plugins/*/skills/`. Run the installer from the repository root in PowerShell:
 
 ```powershell
-# Link all 7 0G FACTORY skills into ~/.agents/skills/ (keeps project git trees clean)
+# Link all 8 0G FACTORY skills into ~/.agents/skills/ (keeps project git trees clean)
 .\scripts\install-android-studio.ps1
 ```
 
@@ -127,12 +127,12 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.1)
+├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.2)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
-│   ├── agents/                       # 7 specialized role prompts (PM, Architect, Builder, Reviewer, QA, Release, Process Improver)
-│   ├── skills/                       # 7 progressive skills + PowerShell helper scripts
+│   ├── agents/                       # 8 specialized role prompts (PM, Architect, Builder, Reviewer, QA, Release, Repo Maintainer, Process Improver)
+│   ├── skills/                       # 8 progressive skills + PowerShell/Python helper scripts
 │   ├── workflows/                    # 5 Python run_workflow orchestrators
 │   ├── templates/                    # PRD, tech-spec, roadmap, release-packet, proposal, model-pricing, and JSON schemas
 │   └── evals/trigger-suite.json      # Skill routing evaluation suite
@@ -157,6 +157,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 - **`factory-orchestrator`** — Route work to `run_workflow` (parallel worktree waves or explicit `execution_mode="serial"` + `stateful_builder`), `/swarm` (for unbound parallelism), `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`, with optional Antigravity hybrid fresh reviewer/QA) and drive runs to verification.
 - **`factory-qa-gate`** — Run verification suites, adversarial review (separating defect severity from `low | medium | high` Patch Risk), `AC-1..N` traceability, optional visual QA, and write `verification-passed.json`.
 - **`factory-release`** — Audit VCS status/diffs, build `release-packet.md` (with **Patch Risk & Blast Radius** `low | medium | high`, Linear Walkthrough, Rejected Alternatives, Spec Delta, and public doc-sync checks), reconcile recorded spec deltas at Gate 2 execution, and handle feature-branch push / PR creation after Gate 2 approval.
+- **`repo-maintainer`** — Handle routine git/`gh` hygiene (`.gitignore`, branches, rebases, empty-repo bootstrap, PR retargeting, CI checks) and request human-minted single-use Option B elevation grants (`grant_repo_elevation.{ps1,py}`) for pinned `push_main`, `pr_merge`, or `reset_hard` actions.
 - **`record-lesson`** — Append structured, conflict-free Kaizen lessons via `append_lesson.ps1`.
 - **`retro-synthesizer`** — Mine `factory/lessons/raw/`, verify rules budgets (`check_rules_budget.ps1`) and skill packaging (`validate_skills.ps1`), and author gated Promotion Proposals.
 

@@ -319,7 +319,7 @@ def test_python_skill_helpers_and_stats(tmp_dir):
     val = run_py(PLUGIN_ROOT / "skills" / "retro-synthesizer" / "scripts" / "validate_skills.py")
     assert val.returncode == 0, val.stderr
     val_json = json.loads(val.stdout)
-    assert val_json["status"] == "PASS" and val_json["skillCount"] == 7
+    assert val_json["status"] == "PASS" and val_json["skillCount"] == 8
 
     # check_rules_budget.py
     bud = run_py(PLUGIN_ROOT / "skills" / "retro-synthesizer" / "scripts" / "check_rules_budget.py", ["--workspace-root", str(REPO_ROOT)])
@@ -839,7 +839,8 @@ def test_factory_stats_spec007(tmp_dir):
 
     # Dead-skill gating: 2 runs < default 3 -> deadSkillCandidates must be empty
     assert d1["skillTelemetry"]["deadSkillThresholdRuns"] == 3
-    assert len(d1["skillTelemetry"]["zeroLoadSkills"]) == 6
+    expected_zero_load = len([d for d in skills_dir.iterdir() if d.is_dir()]) - 1
+    assert len(d1["skillTelemetry"]["zeroLoadSkills"]) == expected_zero_load
     assert d1["skillTelemetry"]["deadSkillCandidates"] == []
 
     # 2. --baseline version match + --dead-skill-min-runs 2 (>=2 runs flags candidates)
@@ -906,7 +907,7 @@ def test_factory_stats_spec007(tmp_dir):
         ps_data = json.loads(ps_proc.stdout)
         assert ps_data["trends"]["baselineRunId"] == "RUN-20261211-001"
         assert ps_data["runsDetail"][0]["backfilled"] is True
-        assert len(ps_data["skillTelemetry"]["deadSkillCandidates"]) == 6
+        assert len(ps_data["skillTelemetry"]["deadSkillCandidates"]) == expected_zero_load
 
     # 5. --write-backfill persists backfilled fields into RUN-001/metrics.json
     res_wb = run_py(stats_py, [
@@ -926,6 +927,120 @@ def test_factory_stats_spec007(tmp_dir):
     print("[PASS] scripts/factory_stats.py (and .ps1 forwarding) SPEC-007 backfill, trends & dead-skill threshold OK")
 
 
+def test_spec010_elevation_grants_and_anti_tamper(tmp_dir):
+    helper = PLUGIN_ROOT / "skills" / "repo-maintainer" / "scripts" / "grant_repo_elevation.py"
+    pre_hook = PLUGIN_ROOT / "hooks" / "pre_tool_safety.py"
+    grants_dir = tmp_dir / "0g-factory" / "grants"
+    repo = tmp_dir / "grant-repo"
+    other = tmp_dir / "other-repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    other.mkdir(parents=True, exist_ok=True)
+
+    subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], capture_output=True, check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "ci@test.local"], capture_output=True, check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "CI"], capture_output=True, check=True)
+    (repo / "f.txt").write_text("v1\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "f.txt"], capture_output=True, check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "c1"], capture_output=True, check=True)
+    sha1 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip().lower()
+    (repo / "f.txt").write_text("v2\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "f.txt"], capture_output=True, check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "c2"], capture_output=True, check=True)
+    sha2 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip().lower()
+    subprocess.run(["git", "-C", str(other), "init", "-b", "main"], capture_output=True, check=True)
+
+    env = os.environ.copy()
+    env["FACTORY_GRANTS_DIR"] = str(grants_dir)
+
+    def invoke_pre(tool_name, args_obj, cwd_path):
+        payload = json.dumps({"cwd": str(cwd_path), "toolCall": {"name": tool_name, "args": args_obj}})
+        proc = subprocess.run([sys.executable, "-B", str(pre_hook)], input=payload, text=True, capture_output=True, env=env, check=True)
+        return json.loads(proc.stdout.strip())["decision"]
+
+    # Anti-tamper guards & reviewer regression cases
+    assert invoke_pre("write_file", {"Path": str(grants_dir / "fake.json")}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": f"python3 {helper} --action push_main --repo-path {repo} --target-branch main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": f"python3.12 {helper} --act push_main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "powershell -EncodedCommand ZQBjAGgAbwAgADEA"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": f"echo x > {grants_dir / 'fake.json'}"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git --no-pager push origin main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git --no-pager clean -xdf"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git clean -f -d -x"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git reset -q --hard HEAD"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push -uf origin feature"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push --force origin feature; echo --force-with-lease"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "gh -R owner/other pr merge 12"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'cmd /c "git push --force origin feat"'}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'cmd /d /c "git push origin main"'}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'powershell -NoProfile -Command "git reset --hard HEAD"'}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'pwsh -c "git clean -fdx"'}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'bash -c "gh pr merge 12"'}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "env -i git push origin main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "sudo -u root git reset --hard HEAD"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push --force origin feat # --force-with-lease"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "powershell -enc:ZQBjAGgAbwAgADEA"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": r"cd C:\x\0g-factory\grants;dir"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git -c core.pager=cat log -- .agents/plugins/0g-factory/skills/repo-maintainer/scripts/grant_repo_elevation.py"}, repo) == "deny"
+    # Benign repo inspection referencing script name in git diff stays allowed
+    assert invoke_pre("run_command", {"CommandLine": "git diff -- .agents/plugins/0g-factory/skills/repo-maintainer/scripts/grant_repo_elevation.py"}, repo) == "allow"
+
+    # Helper rejects abbreviated flags (allow_abbrev=False) and non-exclusive modes
+    bad_abbrev = subprocess.run([sys.executable, "-B", str(helper), "--act", "pr_merge", "--target-pr", "5"], env=env, capture_output=True, text=True)
+    assert bad_abbrev.returncode != 0
+    bad_multi = subprocess.run([sys.executable, "-B", str(helper), "--list", "--action", "pr_merge", "--target-pr", "5"], env=env, capture_output=True, text=True)
+    assert bad_multi.returncode != 0
+
+    # Helper mint/list/revoke + TTL cap
+    g1 = json.loads(subprocess.check_output([sys.executable, "-B", str(helper), "--action", "push_main", "--repo-path", str(repo), "--target-branch", "main", "--target-ref", sha1, "--reason", "t"], env=env, text=True))
+    assert g1["status"] == "GRANTED" and g1["confirmMode"] == "force_ask" and g1["targetSha"] == sha1
+    l_out = json.loads(subprocess.check_output([sys.executable, "-B", str(helper), "--list"], env=env, text=True))
+    assert len(l_out["grants"]) == 1
+    rv = json.loads(subprocess.check_output([sys.executable, "-B", str(helper), "--revoke", g1["grantId"]], env=env, text=True))
+    assert rv["status"] == "REVOKED"
+    bad_ttl = subprocess.run([sys.executable, "-B", str(helper), "--action", "pr_merge", "--repo-path", str(repo), "--target-pr", "5", "--ttl-minutes", "61"], env=env, capture_output=True, text=True)
+    assert bad_ttl.returncode != 0
+
+    # push_main checks (non-grantable, mismatch, compound, wrong repo/sha, consume, replay)
+    subprocess.check_output([sys.executable, "-B", str(helper), "--action", "push_main", "--repo-path", str(repo), "--target-branch", "main", "--target-ref", sha2], env=env, text=True)
+    assert invoke_pre("run_command", {"CommandLine": "git push --force origin main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push --force-with-lease origin main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push origin main && echo pwned"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push origin +main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push origin main"}, other) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push origin MAIN"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": f"git push origin {sha1}:main"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "git push -u origin main"}, repo) == "force_ask"
+    assert invoke_pre("run_command", {"CommandLine": "git push -u origin main"}, repo) == "deny"
+
+    # Expired grant
+    g_exp = json.loads(subprocess.check_output([sys.executable, "-B", str(helper), "--action", "pr_merge", "--repo-path", str(repo), "--target-pr", "42"], env=env, text=True))
+    exp_path = Path(g_exp["grantFile"])
+    exp_doc = json.loads(exp_path.read_text(encoding="utf-8"))
+    exp_doc["expiresAtUtc"] = "2020-01-01T00:00:00Z"
+    exp_path.write_text(json.dumps(exp_doc), encoding="utf-8")
+    assert invoke_pre("run_command", {"CommandLine": "gh pr merge 42"}, repo) == "deny"
+
+    # pr_merge allow-mode + quote-escape/flag rejection + replay
+    subprocess.check_output([sys.executable, "-B", str(helper), "--action", "pr_merge", "--repo-path", str(repo), "--target-pr", "12", "--confirm-mode", "allow"], env=env, text=True)
+    assert invoke_pre("run_command", {"CommandLine": r'gh pr merge --subject "a\" --subject " --admin "12"'}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "gh pr merge 12 --admin"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "gh pr merge 12 --auto"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "gh pr merge 99"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "gh pr merge 12 --squash"}, repo) == "allow"
+    assert invoke_pre("run_command", {"CommandLine": "gh pr merge 12 --squash"}, repo) == "deny"
+
+    # reset_hard pinned SHA + replay
+    subprocess.check_output([sys.executable, "-B", str(helper), "--action", "reset_hard", "--repo-path", str(repo), "--target-ref", sha1], env=env, text=True)
+    assert invoke_pre("run_command", {"CommandLine": f"git reset --hard {sha2}"}, repo) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": f"git reset --hard {sha1}"}, repo) == "force_ask"
+    assert invoke_pre("run_command", {"CommandLine": f"git reset --hard {sha1}"}, repo) == "deny"
+
+    # Audit log written (including denials)
+    audit_events = [json.loads(ln)["event"] for ln in (grants_dir / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(audit_events) >= 6 and "grant_created" in audit_events and "grant_revoked" in audit_events and "grant_consumed" in audit_events and "grant_denied" in audit_events, audit_events
+    print("[PASS] SPEC-010 Python elevation grants, atomic consume, replay & anti-tamper guards OK")
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -935,6 +1050,7 @@ def main():
         test_posix_installer_if_non_windows(tmp)
         test_telemetry_utils_spec007(tmp)
         test_factory_stats_spec007(tmp)
+        test_spec010_elevation_grants_and_anti_tamper(tmp)
     print("ALL CROSS-PLATFORM PYTHON TESTS PASSED!")
 
 

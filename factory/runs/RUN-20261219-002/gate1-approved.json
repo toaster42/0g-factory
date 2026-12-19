@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261219-002",
+    "specPath":  "factory/specs/SPEC-010-repo-maintainer-and-scoped-elevation-grants.md",
+    "specSha256":  "022206bf985a4133780d85fcdf0b8554aa1ea2312d85bdea2fc528164a420116",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-19T21:14:57Z",
+    "approvedBy":  "user"
+}
