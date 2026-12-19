@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform verification suite (Windows, macOS, Linux) for Software Factory Python parity."""
+"""Cross-platform verification suite (Windows, macOS, Linux) for 0G Factory Python parity."""
 import hashlib
 import importlib.util
 import json
@@ -14,7 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PLUGIN_ROOT = REPO_ROOT / ".agents" / "plugins" / "software-factory"
+PLUGIN_ROOT = REPO_ROOT / ".agents" / "plugins" / "0g-factory"
 HOOKS_DIR = PLUGIN_ROOT / "hooks"
 PY = sys.executable
 
@@ -240,7 +240,7 @@ def test_python_hooks(tmp_dir):
     ss = HOOKS_DIR / "session_start.py"
     fake_global = tmp_dir / "global-plugin"
     fake_global.mkdir(parents=True)
-    (fake_global / "plugin.json").write_text('{"name":"software-factory","version":"0.0.1"}', encoding="utf-8")
+    (fake_global / "plugin.json").write_text('{"name":"0g-factory","version":"0.0.1"}', encoding="utf-8")
     ss_out = json.loads(run_py(ss, stdin_text=json.dumps({"cwd": str(REPO_ROOT)}), env={"FACTORY_GLOBAL_PLUGIN_DIR": str(fake_global)}).stdout)
     msg = ss_out["injectSteps"][0]["systemMessage"]["systemMessage"]
     assert "Global plugin copy is out of sync" in msg
@@ -438,9 +438,9 @@ def test_python_skill_helpers_and_stats(tmp_dir):
         "## 2. Rules Budget & Regularization Check\n"
         "- **Pareto Cost Justification**: Zero added prompt tokens; deterministic hook check (<10ms).\n\n"
         "## 3. Proposed Diffs\n\n"
-        "### Change 1 — `.agents/plugins/software-factory/hooks/stop_quality_gate.py` (`P-01`)\n"
-        "```diff\n--- a/.agents/plugins/software-factory/hooks/stop_quality_gate.py\n"
-        "+++ b/.agents/plugins/software-factory/hooks/stop_quality_gate.py\n@@ -1 +1 @@\n-old\n+new\n```\n\n"
+        "### Change 1 — `.agents/plugins/0g-factory/hooks/stop_quality_gate.py` (`P-01`)\n"
+        "```diff\n--- a/.agents/plugins/0g-factory/hooks/stop_quality_gate.py\n"
+        "+++ b/.agents/plugins/0g-factory/hooks/stop_quality_gate.py\n@@ -1 +1 @@\n-old\n+new\n```\n\n"
         "## 4. Candidates to Prune / Simplify\n"
         "- Reviewed audit telemetry: all 7 skills active; no dead skills to prune.\n",
         encoding="utf-8",
@@ -502,8 +502,8 @@ def test_python_skill_helpers_and_stats(tmp_dir):
         "# Kaizen Promotion Proposal: RETRO-MISS\n"
         "## 1. Qualifying Patterns\n`P-01` `process` `verification` `L-20261208-001`\n"
         "- **Prune / Rollback Criteria**: Revert if zero-lift.\n"
-        "## 3. Proposed Diffs\n### Change 1 — `.agents/plugins/software-factory/hooks/stop_quality_gate.py` (`P-01`)\n"
-        "```diff\n+++ b/.agents/plugins/software-factory/hooks/stop_quality_gate.py\n+clean\n```\n",
+        "## 3. Proposed Diffs\n### Change 1 — `.agents/plugins/0g-factory/hooks/stop_quality_gate.py` (`P-01`)\n"
+        "```diff\n+++ b/.agents/plugins/0g-factory/hooks/stop_quality_gate.py\n+clean\n```\n",
         encoding="utf-8",
     )
     reg_miss = run_py(reg_script, ["--proposal", str(miss_prop), "--json"])
@@ -547,12 +547,12 @@ def test_posix_installer_if_non_windows(tmp_dir):
     fake_cfg = tmp_dir / "posix-cfg"
     r_copy = subprocess.run(["bash", str(installer), "--mode", "copy", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
     assert r_copy.returncode == 0, r_copy.stderr + r_copy.stdout
-    assert (fake_cfg / "plugins" / "software-factory" / "assets" / "logo.svg").is_file()
-    assert (fake_cfg / "plugins" / "software-factory" / "hooks" / "session_start.py").is_file()
+    assert (fake_cfg / "plugins" / "0g-factory" / "assets" / "logo.svg").is_file()
+    assert (fake_cfg / "plugins" / "0g-factory" / "hooks" / "session_start.py").is_file()
 
     r_un = subprocess.run(["bash", str(installer), "--uninstall", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
     assert r_un.returncode == 0, r_un.stderr + r_un.stdout
-    assert not (fake_cfg / "plugins" / "software-factory").exists()
+    assert not (fake_cfg / "plugins" / "0g-factory").exists()
 
     r_link = subprocess.run(["bash", str(installer), "--mode", "link", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
     assert r_link.returncode == 0, r_link.stderr + r_link.stdout

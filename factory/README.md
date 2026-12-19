@@ -1,4 +1,4 @@
-# Software Factory
+# 0G Factory
 
 An automated, stack-agnostic, self-improving software production house built natively on Antigravity customizations (`plugins`, `skills`, `agents`, `rules`, `hooks`) and orchestrations (`run_workflow`, `swarm`).
 
@@ -7,7 +7,7 @@ An automated, stack-agnostic, self-improving software production house built nat
 Install all 7 skills, 7 custom agents, rules, lifecycle hooks, workflows, templates, and evals across every Antigravity workspace:
 
 ```powershell
-# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/software-factory/
+# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/0g-factory/
 .\scripts\install-plugin.ps1
 
 # Or link directly to this repo (git pulls update globally)
@@ -79,7 +79,7 @@ Each active workflow run under `factory/runs/<run-id>/` records structured runti
 
 ### Configurable Model Pricing & Opt-In Spend Caps
 
-- **Model Pricing Table**: Estimated USD spend (`estimatedCostUsd`, `$/AC`) resolves token rates from an optional workspace override at `factory/config/model-pricing.json` first, falling back to the plugin default `.agents/plugins/software-factory/templates/model-pricing.json` (`templates/model-pricing.json` inside `<plugin-root>`).
+- **Model Pricing Table**: Estimated USD spend (`estimatedCostUsd`, `$/AC`) resolves token rates from an optional workspace override at `factory/config/model-pricing.json` first, falling back to the plugin default `.agents/plugins/0g-factory/templates/model-pricing.json` (`templates/model-pricing.json` inside `<plugin-root>`).
 - **Opt-In Per-Run Caps (`ship_feature.py`)**: Pass `max_spend_usd` (float USD) and/or `max_tool_calls` (int) as workflow arguments (both are unlimited by default when omitted). Caps are checked between phases, waves, and remediation rounds; when exceeded, `ship_feature.py` preserves `checkpoint.json`, records `budgetCaps.exceeded = true`, writes `factory/runs/<run-id>/escalation-report.md`, and exits cleanly with `readiness: "ESCALATED"`.
 
 ### Cross-Run Aggregation & Trend Reporting (`factory_stats`)

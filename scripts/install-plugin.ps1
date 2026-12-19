@@ -1,18 +1,18 @@
 <#
 .SYNOPSIS
-    Installs, updates, links, or uninstalls the Software Factory Antigravity plugin globally.
+    Installs, updates, links, or uninstalls the 0G Factory Antigravity plugin globally.
 
 .DESCRIPTION
-    Installs the bundled `software-factory` plugin (skills, custom agents, always-on rules,
+    Installs the bundled `0g-factory` plugin (skills, custom agents, always-on rules,
     lifecycle hooks, workflows, templates, and eval suite) into Antigravity's global plugin
     configuration (~/.gemini/config/) so it is available across all workspaces.
 
     Modes:
-      - Copy (default) : Copies .agents/plugins/software-factory/ into
-                         ~/.gemini/config/plugins/software-factory/ (zero-config auto-discovery;
+      - Copy (default) : Copies .agents/plugins/0g-factory/ into
+                         ~/.gemini/config/plugins/0g-factory/ (zero-config auto-discovery;
                          re-running updates the installed copy in place).
       - Link           : Registers this repository's .agents/plugins folder in
-                         ~/.gemini/config/plugins.json (include_only: ["software-factory"])
+                         ~/.gemini/config/plugins.json (include_only: ["0g-factory"])
                          so git pulls take effect globally without re-copying.
 
 .PARAMETER Mode
@@ -22,13 +22,13 @@
     Antigravity global config directory. Defaults to ~/.gemini/config.
 
 .PARAMETER Uninstall
-    Remove the global software-factory plugin copy and/or unlink it from plugins.json.
+    Remove the global 0g-factory plugin copy and/or unlink it from plugins.json.
 
 .PARAMETER SkipChecks
     Skip pre-install validate_skills.ps1, check_rules_budget.ps1, and audit_skill_package.ps1 checks.
 
 .EXAMPLE
-    # Install or update Software Factory globally (standalone copy, recommended)
+    # Install or update 0G Factory globally (standalone copy, recommended)
     .\scripts\install-plugin.ps1
 
 .EXAMPLE
@@ -59,15 +59,15 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $SourcePluginsParent = Join-Path $RepoRoot ".agents\plugins"
-$SourcePluginDir = Join-Path $SourcePluginsParent "software-factory"
+$SourcePluginDir = Join-Path $SourcePluginsParent "0g-factory"
 $ManifestPath = Join-Path $SourcePluginDir "plugin.json"
 
 if (-not (Test-Path -LiteralPath $ManifestPath)) {
-    throw "Cannot locate source plugin at '$SourcePluginDir'. Run install-plugin.ps1 from the Software Factory repository."
+    throw "Cannot locate source plugin at '$SourcePluginDir'. Run install-plugin.ps1 from the 0G Factory repository."
 }
 
 $manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$pluginName = if ($manifest.name) { [string]$manifest.name } else { "software-factory" }
+$pluginName = if ($manifest.name) { [string]$manifest.name } else { "0g-factory" }
 $pluginVersion = if ($manifest.version) { [string]$manifest.version } else { "0.0.0" }
 
 if (-not $ConfigDir) {

@@ -63,7 +63,7 @@ Optional flags:
 #### 3. Run the Factory in Android Studio Chat
 Invoke skills in Android Studio chat using `@`:
 - `@factory-intake` — explore the codebase and draft `SPEC-NNN` + Gate 1 approval.
-- `@factory-orchestrator` — execute an approved spec using **Single-Agent Sequential Mode** ([single-agent-mode.md](.agents/plugins/software-factory/skills/factory-orchestrator/references/single-agent-mode.md)), running Gradle checks (`.\gradlew.bat :app:assembleDebug`, `.\gradlew.bat :app:testDebugUnitTest`) and writing `verification-passed.json`.
+- `@factory-orchestrator` — execute an approved spec using **Single-Agent Sequential Mode** ([single-agent-mode.md](.agents/plugins/0g-factory/skills/factory-orchestrator/references/single-agent-mode.md)), running Gradle checks (`.\gradlew.bat :app:assembleDebug`, `.\gradlew.bat :app:testDebugUnitTest`) and writing `verification-passed.json`.
 - `@factory-qa-gate` — verify acceptance criteria and build/test evidence.
 - `@factory-release` — prepare `release-packet.md` and stop for Gate 2 approval.
 - `@record-lesson` / `@retro-synthesizer` — capture lessons and draft Kaizen promotion proposals.
@@ -77,11 +77,11 @@ When opened in a standalone repo with `./factory/`, the single-agent playbook re
 Use Antigravity App, Antigravity IDE, or `agy` CLI for parallel multi-agent workflows (`run_workflow`, `/swarm`), isolated custom subagents (`invoke_subagent`), and deterministic lifecycle hooks (`hooks.json`).
 
 #### Use Directly in This Repo
-Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin under `.agents/plugins/software-factory/` and root `AGENTS.md` are discovered automatically.
+Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin under `.agents/plugins/0g-factory/` and root `AGENTS.md` are discovered automatically.
 
 #### Install Globally Across All Antigravity Workspaces
 ```powershell
-# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/software-factory/
+# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/0g-factory/
 .\scripts\install-plugin.ps1
 
 # Or link directly to this repo so git pulls update globally
@@ -127,7 +127,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/software-factory/ # Bundled Antigravity plugin (v0.9.0)
+├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
@@ -151,7 +151,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 
 ## Included Skills, Agents & Workflows
 
-### Skills (`.agents/plugins/software-factory/skills/`)
+### Skills (`.agents/plugins/0g-factory/skills/`)
 - **`factory-intake`** — Explore target repo, clarify design branches, confirm public doc / project page impact, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
 - **`factory-stack-detect`** — Detect languages, package managers, CI hints, and build/lint/test commands via `detect_stack.ps1` (supports Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Java/Kotlin/Android Gradle, Maven, Makefile/justfile, PowerShell).
 - **`factory-orchestrator`** — Route work to `run_workflow`, `/swarm`, `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`) and drive runs to verification.
@@ -160,7 +160,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 - **`record-lesson`** — Append structured, conflict-free Kaizen lessons via `append_lesson.ps1`.
 - **`retro-synthesizer`** — Mine `factory/lessons/raw/`, verify rules budgets (`check_rules_budget.ps1`) and skill packaging (`validate_skills.ps1`), and author gated Promotion Proposals.
 
-### Workflows (`.agents/plugins/software-factory/workflows/`)
+### Workflows (`.agents/plugins/0g-factory/workflows/`)
 - `ship_feature.py` — End-to-end feature delivery with checkpointing, wave execution, and up to 3 QA/review remediation rounds.
 - `bug_triage_and_fix.py` — Repro → failing regression test → minimal fix → verification.
 - `quality_audit.py` — Read-only multi-module codebase audit.
@@ -191,7 +191,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 - **Optional `ship_feature.py` budget args** *(unlimited by default)*:
   - `max_spend_usd` (`float`): Estimated USD ceiling from worker `transcript.jsonl` token counts and model pricing rates.
   - `max_tool_calls` (`int`): Hard ceiling on recorded tool calls (recommended alongside `max_spend_usd` as a guaranteed fallback inside restricted sandboxes).
-  - `pricing_config` / `brain_dir` (`str`, optional): Override pricing path (defaults to `factory/config/model-pricing.json`, then `.agents/plugins/software-factory/templates/model-pricing.json`) or Antigravity `brain/` root.
+  - `pricing_config` / `brain_dir` (`str`, optional): Override pricing path (defaults to `factory/config/model-pricing.json`, then `.agents/plugins/0g-factory/templates/model-pricing.json`) or Antigravity `brain/` root.
 - **Cap breach recovery**: Caps are checked after Phase 1, each Wave, Phase 3, and each Remediation Round. On breach, `ship_feature.py` preserves `checkpoint.json`, writes `escalation-report.md`, and exits with `readiness: "ESCALATED"`. Resume from the saved checkpoint by passing `"resume": true` with the same `run_id` and raised limits.
 - **Cross-run `$/AC` trends (`factory_stats`)**:
   ```powershell
@@ -211,11 +211,11 @@ Run these PowerShell checks anytime you edit skills, rules, or installer scripts
 
 ```powershell
 # Validate skill frontmatter, names, descriptions, and sizes
-powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\software-factory\skills\retro-synthesizer\scripts\validate_skills.ps1
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\0g-factory\skills\retro-synthesizer\scripts\validate_skills.ps1
 
 # Check AGENTS.md / GEMINI.md rules stay within the 24 KB / 20k-token budget
-powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\software-factory\skills\retro-synthesizer\scripts\check_rules_budget.ps1 -WorkspaceRoot .
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\0g-factory\skills\retro-synthesizer\scripts\check_rules_budget.ps1 -WorkspaceRoot .
 
 # Audit skill packages for banned binaries or unsafe patterns
-powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\software-factory\skills\factory-qa-gate\scripts\audit_skill_package.ps1 -TargetPath .\.agents\plugins\software-factory\skills
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\.agents\plugins\0g-factory\skills\factory-qa-gate\scripts\audit_skill_package.ps1 -TargetPath .\.agents\plugins\0g-factory\skills
 ```

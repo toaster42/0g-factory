@@ -1,6 +1,6 @@
-# Software Factory — Workspace Operating Contract
+# 0G Factory — Workspace Operating Contract
 
-This repository is an automated, gated-autonomy **Software Production House** powered by the bundled `software-factory` Antigravity plugin (`.agents/plugins/software-factory/`).
+This repository is an automated, gated-autonomy **Software Production House** powered by the bundled `0g-factory` Antigravity plugin (`.agents/plugins/0g-factory/`).
 
 ## Directory Contract
 
@@ -18,7 +18,7 @@ This repository is an automated, gated-autonomy **Software Production House** po
 
 1. **Gate 1 (Spec & Plan Approval)**: Do not begin implementation or launch `ship_feature.py` for a new feature/product until the user approves the spec and `factory/runs/<run-id>/gate1-approved.json` is recorded.
 2. **Gate 2 (Release & Merge Approval)**: Do not push to protected branches, open PRs, merge PRs, or publish packages until the user reviews `factory/runs/<run-id>/release-packet.md` and approves Gate 2.
-3. **Retro Gate (No Silent Self-Modification)**: Never directly edit `.agents/plugins/software-factory/` or this `AGENTS.md` during a product build. Capture lessons in `factory/lessons/raw/` and propose improvements via `factory/proposals/retro-<id>.md`.
+3. **Retro Gate (No Silent Self-Modification)**: Never directly edit `.agents/plugins/0g-factory/` or this `AGENTS.md` during a product build. Capture lessons in `factory/lessons/raw/` and propose improvements via `factory/proposals/retro-<id>.md`.
 
 ## Progressive Skill Routing
 

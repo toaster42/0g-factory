@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Aggregates cross-run Software Factory verification, remediation, tool-failure, and skill-activation telemetry.
+    Aggregates cross-run 0G Factory verification, remediation, tool-failure, and skill-activation telemetry.
 
 .EXAMPLE
     .\scripts\factory_stats.ps1
@@ -62,12 +62,12 @@ if (-not $WorkspaceRoot) {
 }
 
 if (-not $PluginDataDir) {
-    $PluginDataDir = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $HOME ".gemini\config\plugin-data\software-factory" }
+    $PluginDataDir = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $HOME ".gemini\config\plugin-data\0g-factory" }
 }
 
 if (-not $SkillsRoot) {
-    $wsSkills = Join-Path $WorkspaceRoot ".agents\plugins\software-factory\skills"
-    $globalSkills = Join-Path $HOME ".gemini\config\plugins\software-factory\skills"
+    $wsSkills = Join-Path $WorkspaceRoot ".agents\plugins\0g-factory\skills"
+    $globalSkills = Join-Path $HOME ".gemini\config\plugins\0g-factory\skills"
     if (Test-Path -LiteralPath $wsSkills) { $SkillsRoot = $wsSkills }
     elseif (Test-Path -LiteralPath $globalSkills) { $SkillsRoot = $globalSkills }
 }
@@ -228,7 +228,7 @@ if ($Json) {
     exit 0
 }
 
-Write-Host "=== Software Factory Telemetry Summary ===" -ForegroundColor Cyan
+Write-Host "=== 0G Factory Telemetry Summary ===" -ForegroundColor Cyan
 Write-Host ("Runs            : {0} total | {1} verified | {2} approved ({3}%) | {4} shipped (Gate 2) | avg remediation: {5}" -f `
     $totalRuns, $verifiedRuns, $approvedRuns, $passRatePct, $shippedRuns, $avgRemediation)
 Write-Host ("Tool Failures   : {0} total" -f $totalToolFailures)

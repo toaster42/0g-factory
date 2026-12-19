@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 $ws = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$plugin = Join-Path $ws ".agents\plugins\software-factory"
+$plugin = Join-Path $ws ".agents\plugins\0g-factory"
 $failures = New-Object System.Collections.Generic.List[string]
 
 function Assert-True {
@@ -28,7 +28,7 @@ $audScript = Join-Path $plugin "skills\factory-qa-gate\scripts\audit_skill_packa
 $bundledOut = powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $audScript -TargetPath $plugin
 $bundledCode = $LASTEXITCODE
 $bundledJson = ($bundledOut -join "`n") | ConvertFrom-Json
-Assert-True ($bundledCode -eq 0 -and $bundledJson.status -eq "PASS" -and $bundledJson.blockingCount -eq 0) "audit_skill_package.ps1 PASS on entire software-factory plugin ($($bundledJson.filesScanned) files)"
+Assert-True ($bundledCode -eq 0 -and $bundledJson.status -eq "PASS" -and $bundledJson.blockingCount -eq 0) "audit_skill_package.ps1 PASS on entire 0g-factory plugin ($($bundledJson.filesScanned) files)"
 
 # Check SVG logo asset & plugin.json wiring (#6)
 $manifest = Get-Content -LiteralPath (Join-Path $plugin "plugin.json") -Raw | ConvertFrom-Json
@@ -149,14 +149,14 @@ try {
     $sessHook = Join-Path $plugin "hooks\session_start.ps1"
     $fakeGlobal = Join-Path $tmpRoot "fake-global-plugin"
     New-Item -ItemType Directory -Force -Path $fakeGlobal | Out-Null
-    Set-Content (Join-Path $fakeGlobal "plugin.json") '{"name":"software-factory","version":"0.3.0"}'
+    Set-Content (Join-Path $fakeGlobal "plugin.json") '{"name":"0g-factory","version":"0.3.0"}'
     $oldEnvGlobal = $env:FACTORY_GLOBAL_PLUGIN_DIR
     $env:FACTORY_GLOBAL_PLUGIN_DIR = $fakeGlobal
     try {
         $ssPayload = @{ cwd = $ws } | ConvertTo-Json -Depth 4 -Compress
         $ssOut = (($ssPayload | powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $sessHook) -join "`n")
         Assert-True ($ssOut -match ('Global plugin copy is out of sync \(global v0\.3\.0 vs repo v' + [regex]::Escape($manifest.version) + '\)')) "SessionStart warns when global plugin version differs from repo (#6)"
-        Set-Content (Join-Path $fakeGlobal "plugin.json") ('{"name":"software-factory","version":"' + $manifest.version + '"}')
+        Set-Content (Join-Path $fakeGlobal "plugin.json") ('{"name":"0g-factory","version":"' + $manifest.version + '"}')
         $ssOutMatch = (($ssPayload | powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $sessHook) -join "`n")
         Assert-True ($ssOutMatch -notmatch 'Global plugin copy is out of sync') "SessionStart stays silent on sync when versions match (#6)"
     } finally {
@@ -233,9 +233,9 @@ try {
     $fakeCfg = Join-Path $tmpRoot "fake-config"
     $installer = Join-Path $ws "scripts\install-plugin.ps1"
     powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Mode Copy -ConfigDir $fakeCfg | Out-Null
-    Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory\assets\logo.svg"))) "install-plugin.ps1 -Mode Copy installs v$($manifest.version) including assets/logo.svg"
+    Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\0g-factory\assets\logo.svg"))) "install-plugin.ps1 -Mode Copy installs v$($manifest.version) including assets/logo.svg"
     powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall -ConfigDir $fakeCfg | Out-Null
-    Assert-True ($LASTEXITCODE -eq 0 -and (-not (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\software-factory")))) "install-plugin.ps1 -Uninstall cleans up cleanly"
+    Assert-True ($LASTEXITCODE -eq 0 -and (-not (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\0g-factory")))) "install-plugin.ps1 -Uninstall cleans up cleanly"
 
     # Workspace installer cleanliness (SPEC-006 AC-4)
     $wsInstDir = Join-Path $tmpRoot "inst-ws"

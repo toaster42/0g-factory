@@ -1,16 +1,16 @@
 ﻿<#
 .SYNOPSIS
-    Installs or bootstraps the Antigravity Software Factory plugin and workspace scaffold.
+    Installs or bootstraps the Antigravity 0G Factory plugin and workspace scaffold.
 
 .DESCRIPTION
     Supports three installation modes:
-      - Workspace  : Installs the software-factory plugin (.agents/plugins/software-factory/),
+      - Workspace  : Installs the 0g-factory plugin (.agents/plugins/0g-factory/),
                      factory/ backlog & Kaizen ledger directories, templates, and root AGENTS.md
                      into a target repository directory.
       - GlobalLink : Registers this repository's .agents/plugins folder in ~/.gemini/config/plugins.json
-                     (include_only: ["software-factory"]) so the plugin is active across all workspaces
+                     (include_only: ["0g-factory"]) so the plugin is active across all workspaces
                      while keeping a single Git-tracked source of truth.
-      - GlobalCopy : Copies the software-factory plugin standalone into ~/.gemini/config/plugins/software-factory/.
+      - GlobalCopy : Copies the 0g-factory plugin standalone into ~/.gemini/config/plugins/0g-factory/.
 
 .PARAMETER Mode
     Installation mode: Workspace (default), GlobalLink, or GlobalCopy.
@@ -28,7 +28,7 @@
     Overwrite existing root AGENTS.md / plugin files if they already exist.
 
 .EXAMPLE
-    # Bootstrap Software Factory into another repository
+    # Bootstrap 0G Factory into another repository
     .\scripts\install.ps1 -Mode Workspace -TargetWorkspace "C:\Projects\MyApp" -InitGit
 
 .EXAMPLE
@@ -40,7 +40,7 @@
     .\scripts\install.ps1 -Mode GlobalLink
 
 .EXAMPLE
-    # Copy the plugin standalone into ~/.gemini/config/plugins/software-factory/
+    # Copy the plugin standalone into ~/.gemini/config/plugins/0g-factory/
     .\scripts\install.ps1 -Mode GlobalCopy -Force
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -61,10 +61,10 @@ $ErrorActionPreference = "Stop"
 
 $SourceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $SourcePluginsParent = Join-Path $SourceRoot ".agents\plugins"
-$SourcePluginDir = Join-Path $SourcePluginsParent "software-factory"
+$SourcePluginDir = Join-Path $SourcePluginsParent "0g-factory"
 
 if (-not (Test-Path -LiteralPath (Join-Path $SourcePluginDir "plugin.json"))) {
-    throw "Cannot locate source plugin at '$SourcePluginDir'. Run install.ps1 from the Software Factory repository."
+    throw "Cannot locate source plugin at '$SourcePluginDir'. Run install.ps1 from the 0G Factory repository."
 }
 
 if (-not $ConfigDir) {
@@ -108,7 +108,7 @@ function Copy-DirectoryClean {
     }
 }
 
-Write-Host "Software Factory Installer (Mode: $Mode)" -ForegroundColor Cyan
+Write-Host "0G Factory Installer (Mode: $Mode)" -ForegroundColor Cyan
 Write-Host "Source Repository: $SourceRoot"
 
 switch ($Mode) {
@@ -129,8 +129,8 @@ switch ($Mode) {
 
         Write-Host "Target Workspace : $TargetRoot"
 
-        # 1. Install plugin bundle into .agents/plugins/software-factory/
-        $destPluginDir = Join-Path $TargetRoot ".agents\plugins\software-factory"
+        # 1. Install plugin bundle into .agents/plugins/0g-factory/
+        $destPluginDir = Join-Path $TargetRoot ".agents\plugins\0g-factory"
         Copy-DirectoryClean -Source $SourcePluginDir -Destination $destPluginDir -AllowOverwrite:$Force
 
         # 2. Create factory/ backlog & Kaizen ledger directories + .gitkeep
@@ -187,7 +187,7 @@ switch ($Mode) {
 
         # 5. Ensure transient factory run state is ignored in .gitignore
         $dstGitignore = Join-Path $TargetRoot ".gitignore"
-        $ignoreMarker = "# Software Factory transient run state"
+        $ignoreMarker = "# 0G Factory transient run state"
         $ignoreBlock = @"
 
 $ignoreMarker
@@ -207,10 +207,10 @@ factory/runs/audit.jsonl
         } else {
             $existingIgnore = Get-Content -LiteralPath $dstGitignore -Raw -ErrorAction SilentlyContinue
             if ($existingIgnore -notmatch 'factory/runs/\.active_run') {
-                if ($PSCmdlet.ShouldProcess($dstGitignore, "Append Software Factory ignore entries")) {
+                if ($PSCmdlet.ShouldProcess($dstGitignore, "Append 0G Factory ignore entries")) {
                     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
                     [System.IO.File]::AppendAllText($dstGitignore, $ignoreBlock, $utf8NoBom)
-                    Write-Host "[OK] Appended Software Factory rules to existing .gitignore" -ForegroundColor Green
+                    Write-Host "[OK] Appended 0G Factory rules to existing .gitignore" -ForegroundColor Green
                 }
             }
         }
@@ -256,7 +256,7 @@ factory/runs/audit.jsonl
             }
         }
 
-        Write-Host "`nDone! Open '$TargetRoot' in Antigravity — the 'software-factory' plugin will be discovered automatically." -ForegroundColor Cyan
+        Write-Host "`nDone! Open '$TargetRoot' in Antigravity — the '0g-factory' plugin will be discovered automatically." -ForegroundColor Cyan
     }
 
     "GlobalLink" {
@@ -299,14 +299,14 @@ factory/runs/audit.jsonl
         if ($null -eq $matchedEntry) {
             $newEntry = [ordered]@{
                 path         = $normalizedParent
-                include_only = @("software-factory")
+                include_only = @("0g-factory")
             }
             $configObj["entries"] = @($configObj["entries"]) + @($newEntry)
             $needsWrite = $true
         } elseif ($matchedEntry.PSObject.Properties.Name -contains "include_only" -and $null -ne $matchedEntry.include_only) {
             $inc = @($matchedEntry.include_only)
-            if ($inc -notcontains "software-factory") {
-                $matchedEntry.include_only = @($inc + @("software-factory"))
+            if ($inc -notcontains "0g-factory") {
+                $matchedEntry.include_only = @($inc + @("0g-factory"))
                 $needsWrite = $true
             }
         }
@@ -315,20 +315,20 @@ factory/runs/audit.jsonl
             if ($PSCmdlet.ShouldProcess($pluginsJsonPath, "Register '$normalizedParent' in global plugins.json")) {
                 $jsonOut = ($configObj | ConvertTo-Json -Depth 8) + "`n"
                 Write-Utf8NoBom -Path $pluginsJsonPath -Content $jsonOut
-                Write-Host "[OK] Registered software-factory in $pluginsJsonPath" -ForegroundColor Green
+                Write-Host "[OK] Registered 0g-factory in $pluginsJsonPath" -ForegroundColor Green
             }
         } else {
-            Write-Host "[SKIP] 'software-factory' under '$normalizedParent' is already registered in $pluginsJsonPath" -ForegroundColor Yellow
+            Write-Host "[SKIP] '0g-factory' under '$normalizedParent' is already registered in $pluginsJsonPath" -ForegroundColor Yellow
         }
 
-        Write-Host "`nDone! 'software-factory' is now globally linked across all Antigravity workspaces." -ForegroundColor Cyan
+        Write-Host "`nDone! '0g-factory' is now globally linked across all Antigravity workspaces." -ForegroundColor Cyan
         Write-Host "Note: For full backlog/Kaizen ledger & workspace-relative workflow scripts in another repo, also run '-Mode Workspace -TargetWorkspace <path>'." -ForegroundColor DarkGray
     }
 
     "GlobalCopy" {
-        $globalTarget = Join-Path $ConfigDir "plugins\software-factory"
+        $globalTarget = Join-Path $ConfigDir "plugins\0g-factory"
         Copy-DirectoryClean -Source $SourcePluginDir -Destination $globalTarget -AllowOverwrite:$Force
-        Write-Host "`nDone! 'software-factory' is installed globally at '$globalTarget'." -ForegroundColor Cyan
+        Write-Host "`nDone! '0g-factory' is installed globally at '$globalTarget'." -ForegroundColor Cyan
         Write-Host "Note: For full backlog/Kaizen ledger & workspace-relative workflow scripts in another repo, also run '-Mode Workspace -TargetWorkspace <path>'." -ForegroundColor DarkGray
     }
 }
