@@ -9,6 +9,11 @@ Args:
     max_fix_rounds (int, optional): Max autonomous remediation loops (default: 3).
     builder_workspace (str, optional): "share" (default, shared .git store for clean merges),
         "inherit", or "branch".
+    execution_mode (str, optional): "parallel" (default) or "serial" (runs all waves
+        sequentially via pipeline in workspace="inherit" without branch/merge churn).
+    stateful_builder (bool, optional): Reuse a single builder conversation across sequential
+        tasks and waves in serial mode (defaults to True when execution_mode=="serial",
+        False when execution_mode=="parallel").
     auto_retro_threshold (int, optional): Raw lesson count that triggers automatic
         Kaizen Promotion Proposal generation at run end (default: 5).
     visual_qa (bool, optional): Dispatch a fresh read-only visual QA subagent in Phase 3
@@ -48,6 +53,7 @@ sys.dont_write_bytecode = True
 # Inputs, Model Tiers & Paths
 # ---------------------------------------------------------------------------
 VALID_MODELS = {"inherit", "flash_lite", "flash", "pro"}
+VALID_EXECUTION_MODES = {"parallel", "serial"}
 
 
 def resolve_model(arg_name, default_tier):
@@ -106,6 +112,16 @@ run_id = args.get("run_id") or f"RUN-{datetime.datetime.now(datetime.timezone.ut
 resume_run = _parse_bool(args.get("resume"), False)
 max_fix_rounds = int(args.get("max_fix_rounds", 3))
 builder_workspace = args.get("builder_workspace", "share")
+raw_em = args.get("execution_mode")
+if raw_em is None:
+    execution_mode = "parallel"
+elif isinstance(raw_em, bool):
+    raise ValueError(f"Invalid execution_mode={raw_em!r}. Must be one of: {sorted(VALID_EXECUTION_MODES)}")
+else:
+    execution_mode = str(raw_em).strip().lower()
+    if execution_mode not in VALID_EXECUTION_MODES:
+        raise ValueError(f"Invalid execution_mode='{raw_em}'. Must be one of: {sorted(VALID_EXECUTION_MODES)}")
+stateful_builder = _parse_bool(args.get("stateful_builder"), execution_mode == "serial")
 auto_retro_threshold = int(args.get("auto_retro_threshold", 5))
 visual_qa = _parse_bool(args.get("visual_qa"), False)
 max_spend_usd = _parse_optional_float(args.get("max_spend_usd"), "max_spend_usd")
@@ -945,7 +961,7 @@ def read_plugin_version(plug_root):
                 return ver
         except Exception:
             pass
-    return "0.9.0"
+    return "0.9.1"
 
 
 telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)
@@ -1025,8 +1041,12 @@ def build_run_metrics(
     pricing_cfg_obj=None,
     brain_dir_val=None,
     plugin_ver_val=None,
+    execution_mode_val=None,
+    stateful_builder_val=None,
 ):
-    """Build SPEC-005/SPEC-007 metrics.json payload combining timings, trace counters, tokens & $/AC."""
+    """Build SPEC-005/SPEC-007/SPEC-009 metrics.json payload combining timings, trace counters, tokens & $/AC."""
+    eff_execution_mode = execution_mode if execution_mode_val is None else str(execution_mode_val)
+    eff_stateful_builder = stateful_builder if stateful_builder_val is None else bool(stateful_builder_val)
     tool_calls, tool_failures, timeout_events = count_trace_metrics(
         run_folder, ws_root, conv_id_val, agent_conversations_list
     )
@@ -1093,6 +1113,8 @@ def build_run_metrics(
         "specPath": spec_rel,
         "targetProject": target_rel,
         "pluginVersion": str(plugin_ver_val or plugin_version),
+        "executionMode": eff_execution_mode,
+        "statefulBuilder": eff_stateful_builder,
         "generatedAtUtc": _utc_now(),
         "totalDurationSec": dur_rounded,
         "phaseDurationsSec": {k: round(max(0.0, float(v)), 2) for k, v in phase_durations_map.items()},
@@ -1172,6 +1194,8 @@ def _new_checkpoint():
         "spec_sha256": actual_spec_sha,
         "target_project": target_project,
         "builder_workspace": builder_workspace,
+        "execution_mode": execution_mode,
+        "stateful_builder": stateful_builder,
         "owner_conversation_id": CONVERSATION_ID or "",
         "agent_conversations": [],
         "budget_caps": {
@@ -1589,6 +1613,8 @@ def check_budget_caps(phase_label):
         pricing_cfg_obj=pricing_cfg,
         brain_dir_val=brain_dir_arg,
         plugin_ver_val=plugin_version,
+        execution_mode_val=execution_mode,
+        stateful_builder_val=stateful_builder,
     )
     write_run_metrics(esc_metrics, metrics_file)
 
@@ -1599,6 +1625,8 @@ def check_budget_caps(phase_label):
         "spec_path": spec_path,
         "target_project": target_project,
         "builder_workspace": builder_workspace,
+        "executionMode": execution_mode,
+        "statefulBuilder": stateful_builder,
         "readiness": "ESCALATED",
         "packet_path": f"factory/runs/{run_id}/escalation-report.md",
         "progress_path": f"factory/runs/{run_id}/progress.md",
@@ -1698,7 +1726,11 @@ try:
     # -----------------------------------------------------------------------
     phase("1. Architecture & Task Decomposition")
     _p1_start = time.monotonic()
-    log(f"Starting 0G Factory run {run_id} (resume={resume_run}) for {spec_path} -> {target_project}")
+    log(
+        f"Starting 0G Factory run {run_id} (resume={resume_run}, "
+        f"execution_mode={execution_mode}, stateful_builder={stateful_builder}) "
+        f"for {spec_path} -> {target_project}"
+    )
     log(f"Model routing: {json.dumps(models_config)}")
     task_graph_path = run_dir / "task-graph.json"
 
@@ -1785,63 +1817,93 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
         tracker.write_md("waves complete")
         log(f"[RESUME] Skipping Phase 2; all waves already completed ({len(all_build_results)} task result(s) restored).")
     else:
-        for pos, wave in enumerate(sorted_waves, start=1):
-            w_idx = wave["wave_index"]
-            tasks = wave.get("tasks", [])
+        use_stateful_builder = (execution_mode == "serial" and stateful_builder)
+        # 1-element holder works identically under top-level await and async def __wf__() test wrappers.
+        serial_builder_ref = [None]
 
-            if resume_run and w_idx in completed_waves:
-                restored = [task_results_cp[t["id"]] for t in tasks if t["id"] in task_results_cp]
-                all_build_results.extend(restored)
-                tracker.mark_wave_complete(w_idx, ok=True, cached=True)
-                continue
+        def make_serial_builder():
+            init_prompt = f"""You are the Stateful Builder for run {run_id} (execution_mode=serial).
+Spec: {spec_path}
+Target Project: {target_project}
+Stack Profile:
+{stack_json}
+{env_prompt_block}
+Across sequential tasks and waves in Phase 2, keep architectural context cohesive while obeying each task's strict boundaries:
+- Stay strictly within each task's assigned owned_paths.
+- Never edit 0g-factory plugin files ('{plugin_root_str}') or root AGENTS.md.
+- Non-interactive & timeout discipline: pass non-interactive/CI flags (e.g., CI=true, --no-daemon, -NonInteractive) and never silence, delete, or skip pre-existing tests (anti-test-tampering enforced).
+- Write unit tests for each task and run relevant stack build/lint/test checks.
+- Emit structured lessons[] whenever you hit a non-obvious failure, retry loop, or OS/tooling quirk."""
+            return agent(
+                init_prompt,
+                role="Builder (Stateful)",
+                type_name="factory_builder",
+                workspace="inherit",
+                model=builder_model,
+            )
 
-            wave_label = f"Wave {w_idx}/{num_waves}" if w_idx == pos else f"Wave {w_idx} ({pos}/{num_waves})"
-            phase(f"2.{pos}. {wave_label}")
+        try:
+            for pos, wave in enumerate(sorted_waves, start=1):
+                w_idx = wave["wave_index"]
+                tasks = wave.get("tasks", [])
 
-            overlaps = has_overlapping_paths(tasks)
-            if overlaps:
-                log(f"W{w_idx} overlapping owned_paths ({overlaps}); running sequentially.")
-                wave_runner = pipeline
-                ws_mode = "inherit"
-            else:
-                ws_mode = builder_workspace if len(tasks) > 1 else "inherit"
-                wave_runner = parallel if len(tasks) > 1 else pipeline
+                if resume_run and w_idx in completed_waves:
+                    restored = [task_results_cp[t["id"]] for t in tasks if t["id"] in task_results_cp]
+                    all_build_results.extend(restored)
+                    tracker.mark_wave_complete(w_idx, ok=True, cached=True)
+                    continue
 
-            pending_tasks = []
-            restored_entries = []
-            for t in tasks:
-                prior = task_results_cp.get(t["id"]) if resume_run else None
-                if prior and prior.get("status") == "completed":
-                    exp_branch = prior.get("branch_or_commit") or f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(t['id'])}"
-                    restored_entries.append({"task": t, "result": prior, "expected_branch": exp_branch, "from_checkpoint": True})
+                wave_label = f"Wave {w_idx}/{num_waves}" if w_idx == pos else f"Wave {w_idx} ({pos}/{num_waves})"
+                phase(f"2.{pos}. {wave_label}")
+
+                if execution_mode == "serial":
+                    wave_runner = pipeline
+                    ws_mode = "inherit"
                 else:
-                    pending_tasks.append(t)
+                    overlaps = has_overlapping_paths(tasks)
+                    if overlaps:
+                        log(f"W{w_idx} overlapping owned_paths ({overlaps}); running sequentially.")
+                        wave_runner = pipeline
+                        ws_mode = "inherit"
+                    else:
+                        ws_mode = builder_workspace if len(tasks) > 1 else "inherit"
+                        wave_runner = parallel if len(tasks) > 1 else pipeline
 
-            tracker.mark_wave_running(w_idx, pending_tasks)
-            if restored_entries:
-                log(f"W{w_idx} resume: {len(restored_entries)} cached, {len(pending_tasks)} pending ({ws_mode})")
-            else:
-                log(f"W{w_idx} start: {len(pending_tasks)}T ({ws_mode})")
+                pending_tasks = []
+                restored_entries = []
+                for t in tasks:
+                    prior = task_results_cp.get(t["id"]) if resume_run else None
+                    if prior and prior.get("status") == "completed":
+                        exp_branch = prior.get("branch_or_commit") or f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(t['id'])}"
+                        restored_entries.append({"task": t, "result": prior, "expected_branch": exp_branch, "from_checkpoint": True})
+                    else:
+                        pending_tasks.append(t)
 
-            shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel and len(pending_tasks) > 1)
+                tracker.mark_wave_running(w_idx, pending_tasks)
+                if restored_entries:
+                    log(f"W{w_idx} resume: {len(restored_entries)} cached, {len(pending_tasks)} pending ({ws_mode})")
+                else:
+                    log(f"W{w_idx} start: {len(pending_tasks)}T ({ws_mode})")
 
-            async def run_builder_safe(task, ws, defer_full_checks=False):
-                branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
-                git_instructions = ""
-                if ws in ("share", "branch"):
-                    git_instructions = (
-                        f"\nGit Isolation Requirement (MANDATORY):\n"
-                        f"- Create and switch to branch '{branch_name}' (`git checkout -B {branch_name}`).\n"
-                        f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
-                        f"- Set branch_or_commit to '{branch_name}' in your finish output."
+                shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel and len(pending_tasks) > 1)
+
+                async def run_builder_safe(task, ws, defer_full_checks=False):
+                    branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
+                    git_instructions = ""
+                    if ws in ("share", "branch"):
+                        git_instructions = (
+                            f"\nGit Isolation Requirement (MANDATORY):\n"
+                            f"- Create and switch to branch '{branch_name}' (`git checkout -B {branch_name}`).\n"
+                            f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
+                            f"- Set branch_or_commit to '{branch_name}' in your finish output."
+                        )
+
+                    verify_req = (
+                        "Write unit tests for your implementation, but do NOT run shared full-module build/test suites concurrently while sibling tasks run in workspace='inherit' (a serialized post-wave smoke check will verify the combined wave)."
+                        if defer_full_checks
+                        else "Write unit tests for your implementation and run relevant stack build/lint/test checks."
                     )
-
-                verify_req = (
-                    "Write unit tests for your implementation, but do NOT run shared full-module build/test suites concurrently while sibling tasks run in workspace='inherit' (a serialized post-wave smoke check will verify the combined wave)."
-                    if defer_full_checks
-                    else "Write unit tests for your implementation and run relevant stack build/lint/test checks."
-                )
-                prompt = f"""Implement Task {task['id']}: {task['title']}
+                    prompt = f"""Implement Task {task['id']}: {task['title']}
 
 Run ID: {run_id}
 Spec: {spec_path}
@@ -1861,152 +1923,143 @@ Requirements:
 - Non-interactive & timeout discipline: pass non-interactive/CI flags (e.g., CI=true, --no-daemon, -NonInteractive) and never silence, delete, or skip pre-existing tests.
 - {verify_req}
 - If you hit any non-obvious failure, retry loop, or OS/tooling quirk, record it in finish.lessons[]."""
-                task_before_snap = (
+                    task_before_snap = (
+                        snapshot_workspace_files(workspace_root, target_project)
+                        if (ws == "inherit" and not defer_full_checks)
+                        else None
+                    )
+                    builder_agent = None
+                    try:
+                        if use_stateful_builder:
+                            sb_handle = serial_builder_ref[0]
+                            try:
+                                if sb_handle is None:
+                                    sb_handle = make_serial_builder()
+                                    serial_builder_ref[0] = sb_handle
+                                res = await sb_handle(prompt, BUILD_RESULT_SCHEMA)
+                            except Exception as sb_exc:
+                                record_agent_conversation(
+                                    sb_handle, "Builder (Stateful)", "phase2_waves", builder_model
+                                )
+                                serial_builder_ref[0] = None
+                                sb_handle = None
+                                log(
+                                    f"  [SERIAL BUILDER FALLBACK] Stateful builder failed on {task['id']} "
+                                    f"({sb_exc}); falling back to one-shot builder."
+                                )
+                                builder_agent = agent(
+                                    prompt,
+                                    schema=BUILD_RESULT_SCHEMA,
+                                    role=f"Wave {w_idx} Build: {task['id']}",
+                                    type_name="factory_builder",
+                                    workspace="inherit",
+                                    model=builder_model,
+                                )
+                                res = await builder_agent
+                            else:
+                                record_agent_conversation(
+                                    sb_handle, "Builder (Stateful)", "phase2_waves", builder_model
+                                )
+                        else:
+                            builder_agent = agent(
+                                prompt,
+                                schema=BUILD_RESULT_SCHEMA,
+                                role=f"Wave {w_idx} Build: {task['id']}",
+                                type_name="factory_builder",
+                                workspace=ws,
+                                model=builder_model,
+                            )
+                            res = await builder_agent
+                        if task_before_snap is not None and res.get("status") == "completed":
+                            task_after_snap = snapshot_workspace_files(workspace_root, target_project)
+                            inh_violations = audit_inherit_ownership(
+                                task_before_snap, task_after_snap, task.get("owned_paths", []), target_project
+                            )
+                            if inh_violations:
+                                log(f"  [OWNERSHIP VIOLATION] Task {task['id']} (inherit) modified out-of-bounds files: {inh_violations}")
+                                res["status"] = "blocked"
+                                res["notes"] = f"Inherit ownership violation: {inh_violations}"
+                                res.setdefault("lessons", []).append({
+                                    "agent_role": "factory_builder",
+                                    "scope": "process",
+                                    "category": "workflow",
+                                    "severity": "high",
+                                    "symptom": f"Task {task['id']} edited files outside owned_paths in inherit mode: {inh_violations}",
+                                    "root_cause": "Builder modified unowned files in shared workspace.",
+                                    "recommendation": "Tighten task owned_paths or move shared contracts to Wave 1.",
+                                    "tags": ["owned-paths", "inherit-guard"],
+                                })
+                        if res.get("status") == "completed":
+                            task_results_cp[task["id"]] = res
+                            save_checkpoint(checkpoint)
+                            tracker.mark_task(w_idx, task["id"], "completed", len(res.get("changed_files") or []))
+                        else:
+                            tracker.mark_task(w_idx, task["id"], "blocked", note=str(res.get("notes") or "")[:80])
+                        return {"task": task, "result": res, "expected_branch": branch_name, "from_checkpoint": False}
+                    except Exception as exc:
+                        err_msg = str(exc)
+                        tracker.mark_task(w_idx, task["id"], "blocked", note=err_msg[:80])
+                        return {
+                            "task": task,
+                            "expected_branch": branch_name,
+                            "from_checkpoint": False,
+                            "result": {
+                                "task_id": task["id"],
+                                "status": "blocked",
+                                "changed_files": [],
+                                "branch_or_commit": "",
+                                "verification_summary": f"Builder execution failed: {err_msg}",
+                                "notes": err_msg,
+                                "lessons": [
+                                    {
+                                        "id": f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}",
+                                        "agent_role": "factory_builder",
+                                        "scope": "process",
+                                        "category": "workflow",
+                                        "severity": "high",
+                                        "symptom": f"Parallel builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
+                                        "root_cause": "Builder agent exited with error before calling finish.",
+                                        "recommendation": "Inspect builder transcript and tighten task instructions or owned_paths scope.",
+                                        "tags": ["workflow", "parallel-builder"],
+                                    }
+                                ],
+                            },
+                        }
+                    finally:
+                        if builder_agent is not None:
+                            record_agent_conversation(
+                                builder_agent,
+                                f"Wave {w_idx} Build: {task['id']}",
+                                "phase2_waves",
+                                builder_model,
+                            )
+
+                wave_before_snap = (
                     snapshot_workspace_files(workspace_root, target_project)
-                    if (ws == "inherit" and not defer_full_checks)
+                    if (shared_parallel_inherit and pending_tasks)
                     else None
                 )
-                builder_agent = None
-                try:
-                    builder_agent = agent(
-                        prompt,
-                        schema=BUILD_RESULT_SCHEMA,
-                        role=f"Wave {w_idx} Build: {task['id']}",
-                        type_name="factory_builder",
-                        workspace=ws,
-                        model=builder_model,
-                    )
-                    res = await builder_agent
-                    if task_before_snap is not None and res.get("status") == "completed":
-                        task_after_snap = snapshot_workspace_files(workspace_root, target_project)
-                        inh_violations = audit_inherit_ownership(
-                            task_before_snap, task_after_snap, task.get("owned_paths", []), target_project
-                        )
-                        if inh_violations:
-                            log(f"  [OWNERSHIP VIOLATION] Task {task['id']} (inherit) modified out-of-bounds files: {inh_violations}")
-                            res["status"] = "blocked"
-                            res["notes"] = f"Inherit ownership violation: {inh_violations}"
-                            res.setdefault("lessons", []).append({
-                                "agent_role": "factory_builder",
-                                "scope": "process",
-                                "category": "workflow",
-                                "severity": "high",
-                                "symptom": f"Task {task['id']} edited files outside owned_paths in inherit mode: {inh_violations}",
-                                "root_cause": "Builder modified unowned files in shared workspace.",
-                                "recommendation": "Tighten task owned_paths or move shared contracts to Wave 1.",
-                                "tags": ["owned-paths", "inherit-guard"],
-                            })
-                    if res.get("status") == "completed":
-                        task_results_cp[task["id"]] = res
-                        save_checkpoint(checkpoint)
-                        tracker.mark_task(w_idx, task["id"], "completed", len(res.get("changed_files") or []))
-                    else:
-                        tracker.mark_task(w_idx, task["id"], "blocked", note=str(res.get("notes") or "")[:80])
-                    return {"task": task, "result": res, "expected_branch": branch_name, "from_checkpoint": False}
-                except Exception as exc:
-                    err_msg = str(exc)
-                    tracker.mark_task(w_idx, task["id"], "blocked", note=err_msg[:80])
-                    return {
-                        "task": task,
-                        "expected_branch": branch_name,
-                        "from_checkpoint": False,
-                        "result": {
-                            "task_id": task["id"],
-                            "status": "blocked",
-                            "changed_files": [],
-                            "branch_or_commit": "",
-                            "verification_summary": f"Builder execution failed: {err_msg}",
-                            "notes": err_msg,
-                            "lessons": [
-                                {
-                                    "id": f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}",
-                                    "agent_role": "factory_builder",
-                                    "scope": "process",
-                                    "category": "workflow",
-                                    "severity": "high",
-                                    "symptom": f"Parallel builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
-                                    "root_cause": "Builder agent exited with error before calling finish.",
-                                    "recommendation": "Inspect builder transcript and tighten task instructions or owned_paths scope.",
-                                    "tags": ["workflow", "parallel-builder"],
-                                }
-                            ],
-                        },
-                    }
-                finally:
-                    record_agent_conversation(
-                        builder_agent,
-                        f"Wave {w_idx} Build: {task['id']}",
-                        "phase2_waves",
-                        builder_model,
-                    )
-
-            wave_before_snap = (
-                snapshot_workspace_files(workspace_root, target_project)
-                if (shared_parallel_inherit and pending_tasks)
-                else None
-            )
-            new_outputs = (
-                await wave_runner(pending_tasks, lambda t, _ws=ws_mode, _defer=shared_parallel_inherit: run_builder_safe(t, _ws, _defer))
-                if pending_tasks
-                else []
-            )
-            if wave_before_snap is not None:
-                wave_after_snap = snapshot_workspace_files(workspace_root, target_project)
-                wave_union_paths = [p for t in pending_tasks for p in (t.get("owned_paths") or [])]
-                wave_inh_violations = audit_inherit_ownership(
-                    wave_before_snap, wave_after_snap, wave_union_paths, target_project
+                new_outputs = (
+                    await wave_runner(pending_tasks, lambda t, _ws=ws_mode, _defer=shared_parallel_inherit: run_builder_safe(t, _ws, _defer))
+                    if pending_tasks
+                    else []
                 )
-                if wave_inh_violations:
-                    log(f"  [OWNERSHIP VIOLATION] Parallel inherit Wave {w_idx} modified files outside combined owned_paths: {wave_inh_violations}")
-                    for entry in new_outputs:
-                        r = entry["result"]
-                        if r.get("status") == "completed":
-                            r["status"] = "blocked"
-                            r["notes"] = f"Wave {w_idx} inherit ownership violation: {wave_inh_violations}"
-                            task_results_cp.pop(entry["task"]["id"], None)
-                            tracker.mark_task(w_idx, entry["task"]["id"], "blocked", note="wave ownership violation")
-                    save_checkpoint(checkpoint)
-                    harvest_lessons(
-                        {
-                            "lessons": [
-                                {
-                                    "agent_role": "factory_builder",
-                                    "scope": "process",
-                                    "category": "workflow",
-                                    "severity": "high",
-                                    "symptom": f"Parallel inherit Wave {w_idx} edited files outside combined owned_paths: {wave_inh_violations}",
-                                    "root_cause": "One or more parallel builders edited unowned files in shared inherit workspace.",
-                                    "recommendation": "Tighten wave owned_paths or isolate shared edits in Wave 1.",
-                                    "tags": ["owned-paths", "inherit-guard"],
-                                }
-                            ]
-                        },
-                        "factory_builder",
-                        model_tier=builder_model,
+                if wave_before_snap is not None:
+                    wave_after_snap = snapshot_workspace_files(workspace_root, target_project)
+                    wave_union_paths = [p for t in pending_tasks for p in (t.get("owned_paths") or [])]
+                    wave_inh_violations = audit_inherit_ownership(
+                        wave_before_snap, wave_after_snap, wave_union_paths, target_project
                     )
-            wave_outputs = restored_entries + list(new_outputs)
-            branches_to_merge = []
-            wave_results = []
-            for entry in wave_outputs:
-                res = entry["result"]
-                task = entry["task"]
-                if not entry.get("from_checkpoint"):
-                    harvest_lessons(res, "factory_builder", model_tier=builder_model)
-                wave_results.append(res)
-                all_build_results.append(res)
-
-                if ws_mode == "share" and res.get("status") == "completed":
-                    branch = res.get("branch_or_commit") or entry["expected_branch"]
-                    violations, audit_err = audit_branch_ownership(branch, task.get("owned_paths", []))
-                    if audit_err:
-                        log(f"  [WARN] {audit_err}")
-                    if violations:
-                        log(f"  [OWNERSHIP VIOLATION] Task {task['id']} modified out-of-bounds files: {violations}")
-                        res["status"] = "blocked"
-                        res["notes"] = f"Ownership violation on branch {branch}: {violations}"
-                        task_results_cp.pop(task["id"], None)
+                    if wave_inh_violations:
+                        log(f"  [OWNERSHIP VIOLATION] Parallel inherit Wave {w_idx} modified files outside combined owned_paths: {wave_inh_violations}")
+                        for entry in new_outputs:
+                            r = entry["result"]
+                            if r.get("status") == "completed":
+                                r["status"] = "blocked"
+                                r["notes"] = f"Wave {w_idx} inherit ownership violation: {wave_inh_violations}"
+                                task_results_cp.pop(entry["task"]["id"], None)
+                                tracker.mark_task(w_idx, entry["task"]["id"], "blocked", note="wave ownership violation")
                         save_checkpoint(checkpoint)
-                        tracker.mark_task(w_idx, task["id"], "blocked", note="ownership violation")
                         harvest_lessons(
                             {
                                 "lessons": [
@@ -2015,24 +2068,65 @@ Requirements:
                                         "scope": "process",
                                         "category": "workflow",
                                         "severity": "high",
-                                        "symptom": f"Task {task['id']} edited files outside owned_paths: {violations}",
-                                        "root_cause": "Builder modified unowned shared files during parallel wave.",
-                                        "recommendation": "Move shared contracts/files to Wave 1 or tighten task owned_paths.",
-                                        "tags": ["owned-paths", "parallel-wave"],
+                                        "symptom": f"Parallel inherit Wave {w_idx} edited files outside combined owned_paths: {wave_inh_violations}",
+                                        "root_cause": "One or more parallel builders edited unowned files in shared inherit workspace.",
+                                        "recommendation": "Tighten wave owned_paths or isolate shared edits in Wave 1.",
+                                        "tags": ["owned-paths", "inherit-guard"],
                                     }
                                 ]
                             },
                             "factory_builder",
                             model_tier=builder_model,
                         )
-                    else:
-                        branches_to_merge.append({"task_id": task["id"], "branch": branch})
+                wave_outputs = restored_entries + list(new_outputs)
+                branches_to_merge = []
+                wave_results = []
+                for entry in wave_outputs:
+                    res = entry["result"]
+                    task = entry["task"]
+                    if not entry.get("from_checkpoint"):
+                        harvest_lessons(res, "factory_builder", model_tier=builder_model)
+                    wave_results.append(res)
+                    all_build_results.append(res)
 
-            # Deterministic Git branch wave integration for workspace="share"
-            if ws_mode == "share" and branches_to_merge:
-                log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
-                integ_agent = agent(
-                    f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
+                    if ws_mode == "share" and res.get("status") == "completed":
+                        branch = res.get("branch_or_commit") or entry["expected_branch"]
+                        violations, audit_err = audit_branch_ownership(branch, task.get("owned_paths", []))
+                        if audit_err:
+                            log(f"  [WARN] {audit_err}")
+                        if violations:
+                            log(f"  [OWNERSHIP VIOLATION] Task {task['id']} modified out-of-bounds files: {violations}")
+                            res["status"] = "blocked"
+                            res["notes"] = f"Ownership violation on branch {branch}: {violations}"
+                            task_results_cp.pop(task["id"], None)
+                            save_checkpoint(checkpoint)
+                            tracker.mark_task(w_idx, task["id"], "blocked", note="ownership violation")
+                            harvest_lessons(
+                                {
+                                    "lessons": [
+                                        {
+                                            "agent_role": "factory_builder",
+                                            "scope": "process",
+                                            "category": "workflow",
+                                            "severity": "high",
+                                            "symptom": f"Task {task['id']} edited files outside owned_paths: {violations}",
+                                            "root_cause": "Builder modified unowned shared files during parallel wave.",
+                                            "recommendation": "Move shared contracts/files to Wave 1 or tighten task owned_paths.",
+                                            "tags": ["owned-paths", "parallel-wave"],
+                                        }
+                                    ]
+                                },
+                                "factory_builder",
+                                model_tier=builder_model,
+                            )
+                        else:
+                            branches_to_merge.append({"task_id": task["id"], "branch": branch})
+
+                # Deterministic Git branch wave integration for workspace="share"
+                if ws_mode == "share" and branches_to_merge:
+                    log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
+                    integ_agent = agent(
+                        f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
 
 Branches to merge (in order):
 {json.dumps(branches_to_merge, indent=2)}
@@ -2045,23 +2139,23 @@ Instructions:
 2. If any merge conflict occurs, resolve it cleanly preserving all tasks' contracts.
 3. Run the stack profile build/lint/test smoke check on '{target_project}' to confirm the integrated wave compiles cleanly.
 4. Report any merge conflicts or integration issues in finish.lessons[].""",
-                    schema=BUILD_RESULT_SCHEMA,
-                    role=f"Wave {w_idx} Integrator",
-                    type_name="factory_builder",
-                    workspace="inherit",
-                    model=builder_model,
-                )
-                try:
-                    integration = await integ_agent
-                finally:
-                    record_agent_conversation(integ_agent, f"Wave {w_idx} Integrator", "phase2_waves", builder_model)
-                harvest_lessons(integration, "factory_builder", model_tier=builder_model)
-            elif ws_mode == "branch" and len(tasks) > 1:
-                log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
-            elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
-                log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
-                verify_agent = agent(
-                    f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
+                        schema=BUILD_RESULT_SCHEMA,
+                        role=f"Wave {w_idx} Integrator",
+                        type_name="factory_builder",
+                        workspace="inherit",
+                        model=builder_model,
+                    )
+                    try:
+                        integration = await integ_agent
+                    finally:
+                        record_agent_conversation(integ_agent, f"Wave {w_idx} Integrator", "phase2_waves", builder_model)
+                    harvest_lessons(integration, "factory_builder", model_tier=builder_model)
+                elif ws_mode == "branch" and len(tasks) > 1:
+                    log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
+                elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
+                    log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
+                    verify_agent = agent(
+                        f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
 
 Stack Profile:
 {stack_json}
@@ -2070,35 +2164,40 @@ Instructions:
 1. Run the stack profile build/lint/test smoke check on '{target_project}' once in isolation to verify the combined Wave {w_idx} changes compile and pass cleanly.
 2. Do NOT modify product files unless resolving a trivial cross-task syntax/import glitch left by the wave.
 3. Report any integration issues in finish.lessons[].""",
-                    schema=BUILD_RESULT_SCHEMA,
-                    role=f"Wave {w_idx} Verify",
-                    type_name="factory_builder",
-                    workspace="inherit",
-                    model=builder_model,
-                )
-                try:
-                    wave_check = await verify_agent
-                finally:
-                    record_agent_conversation(verify_agent, f"Wave {w_idx} Verify", "phase2_waves", builder_model)
-                harvest_lessons(wave_check, "factory_builder", model_tier=builder_model)
+                        schema=BUILD_RESULT_SCHEMA,
+                        role=f"Wave {w_idx} Verify",
+                        type_name="factory_builder",
+                        workspace="inherit",
+                        model=builder_model,
+                    )
+                    try:
+                        wave_check = await verify_agent
+                    finally:
+                        record_agent_conversation(verify_agent, f"Wave {w_idx} Verify", "phase2_waves", builder_model)
+                    harvest_lessons(wave_check, "factory_builder", model_tier=builder_model)
 
-            if all(r.get("status") == "completed" for r in wave_results):
-                completed_waves.add(w_idx)
-                checkpoint["completed_waves"] = sorted(completed_waves)
-                save_checkpoint(checkpoint)
-                tracker.mark_wave_complete(w_idx, ok=True)
+                if all(r.get("status") == "completed" for r in wave_results):
+                    completed_waves.add(w_idx)
+                    checkpoint["completed_waves"] = sorted(completed_waves)
+                    save_checkpoint(checkpoint)
+                    tracker.mark_wave_complete(w_idx, ok=True)
+                else:
+                    tracker.mark_wave_complete(w_idx, ok=False)
+
+                phase_durations["phase2_waves"] = time.monotonic() - _p2_start
+                if check_budget_caps(f"phase2_wave_{w_idx}"):
+                    raise _BudgetCapExceeded()
+
+            all_waves_ok = all(w["wave_index"] in completed_waves for w in sorted_waves)
+            if all_waves_ok:
+                save_checkpoint(checkpoint, "phase2_waves")
             else:
-                tracker.mark_wave_complete(w_idx, ok=False)
-
-            phase_durations["phase2_waves"] = time.monotonic() - _p2_start
-            if check_budget_caps(f"phase2_wave_{w_idx}"):
-                raise _BudgetCapExceeded()
-
-        all_waves_ok = all(w["wave_index"] in completed_waves for w in sorted_waves)
-        if all_waves_ok:
-            save_checkpoint(checkpoint, "phase2_waves")
-        else:
-            log("[WARN] Not all waves completed cleanly; Phase 2 remains resumable for blocked tasks.")
+                log("[WARN] Not all waves completed cleanly; Phase 2 remains resumable for blocked tasks.")
+        finally:
+            if serial_builder_ref[0] is not None:
+                _sb_cleanup = serial_builder_ref[0]
+                serial_builder_ref[0] = None
+                del _sb_cleanup
     phase_durations["phase2_waves"] = time.monotonic() - _p2_start
 
     # -----------------------------------------------------------------------
@@ -2435,6 +2534,8 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
         pricing_cfg_obj=pricing_cfg,
         brain_dir_val=brain_dir_arg,
         plugin_ver_val=plugin_version,
+        execution_mode_val=execution_mode,
+        stateful_builder_val=stateful_builder,
     )
     write_run_metrics(pre_metrics, metrics_file)
 
@@ -2455,7 +2556,7 @@ Efficiency Metrics File: factory/runs/{run_id}/metrics.json
 Captured Lessons File: {'factory/lessons/raw/' + run_id + '.jsonl' if pre_flush_path else 'None'}
 
 Instructions:
-- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' (including `## 5. Efficiency & Cost Telemetry` from metrics.json, `## 6. Linear Walkthrough & Key Trade-Offs` with an ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and Rejected Alternatives, and `## 7. Spec Delta & Public Docs Reconciliation` with any Gate-1 to implementation divergences plus `README.md` / `docs/` Public Docs sync status) and set readiness='READY_FOR_GATE_2'. Do NOT edit '{spec_path}' prior to Gate 2 approval (keep `gate1-approved.json` `specSha256` intact for `resume: true`; reconcile recorded spec divergences into the spec only at Gate 2 execution alongside setting `Status: shipped`), and do NOT push or open a PR yet (Gate 2 human approval is required).
+- If All Approved is True: write 'factory/runs/{run_id}/release-packet.md' following '{release_template_path}' (including `## 4. Adversarial Review & Remediation Summary` with `### Patch Risk & Blast Radius` grading `Patch Risk` as `low | medium | high`, blast radius, rationale, and caveats — explicitly noting `low` risk means shippable as-is with no caveats and passing CI/tests alone never auto-qualifies a patch as `low` risk; `## 5. Efficiency & Cost Telemetry` from metrics.json; `## 6. Linear Walkthrough & Key Trade-Offs` with an ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and Rejected Alternatives; and `## 7. Spec Delta & Public Docs Reconciliation` with any Gate-1 to implementation divergences plus `README.md` / `docs/` Public Docs sync status) and set readiness='READY_FOR_GATE_2'. Do NOT edit '{spec_path}' prior to Gate 2 approval (keep `gate1-approved.json` `specSha256` intact for `resume: true`; reconcile recorded spec divergences into the spec only at Gate 2 execution alongside setting `Status: shipped`), and do NOT push or open a PR yet (Gate 2 human approval is required).
 - If All Approved is False: write 'factory/runs/{run_id}/escalation-report.md' summarizing remaining blocking defects and set readiness='ESCALATED'.""",
             schema=RELEASE_SCHEMA,
             role="Release Manager: Gate 2 Packet",
@@ -2526,6 +2627,8 @@ Instructions:
         "spec_path": spec_path,
         "target_project": target_project,
         "builder_workspace": builder_workspace,
+        "executionMode": execution_mode,
+        "statefulBuilder": stateful_builder,
         "readiness": release_result["readiness"],
         "packet_path": release_result["packet_path"],
         "progress_path": f"factory/runs/{run_id}/progress.md",
@@ -2568,6 +2671,8 @@ finally:
             pricing_cfg_obj=pricing_cfg,
             brain_dir_val=brain_dir_arg,
             plugin_ver_val=plugin_version,
+            execution_mode_val=execution_mode,
+            stateful_builder_val=stateful_builder,
         )
         write_run_metrics(final_metrics, metrics_file)
     except Exception:
