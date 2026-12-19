@@ -1,6 +1,13 @@
 # Swarm Mode Playbook (Collaborative Multi-Agent Board)
 
-Use Antigravity's `swarm` tool instead of `run_workflow` when the task requires **live cross-worker negotiation** — such as simultaneous frontend/backend API co-design, visual UI iteration with screenshot verification, or large ambiguous refactors where workers must react to each other's discoveries.
+Use Antigravity's `swarm` tool instead of `run_workflow` when the task fits **unbound parallelism** (independent cleanups, repository-wide sweeps, loosely coupled modules) or requires **live cross-worker negotiation** — such as simultaneous frontend/backend API co-design, visual UI iteration with screenshot verification, or large ambiguous refactors where workers must react to each other's discoveries.
+
+## Do NOT use /swarm for...
+
+Avoid `/swarm` when shared context and sequential reasoning outweigh parallel fan-out:
+- **Deep single-bug debugging** — Repro → root-cause diagnosis → minimal fix loses signal when split across workers; use `bug_triage_and_fix.py` or [single-agent-mode.md](./single-agent-mode.md).
+- **Tightly coupled greenfield builds** — Interdependent files cause coordination drift and merge churn; use `ship_feature.py` with `execution_mode: "serial"` or [single-agent-mode.md](./single-agent-mode.md).
+- **Cohesive sequential refactors** — Sequential contract/AST changes benefit from prompt-cache warmth and one continuous thread; use `ship_feature.py` with `execution_mode: "serial"` or [single-agent-mode.md](./single-agent-mode.md).
 
 ## Setup Procedure
 
