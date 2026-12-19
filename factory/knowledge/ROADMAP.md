@@ -1,6 +1,6 @@
 ﻿# 0G Factory Roadmap (Now / Next / Later)
 
-_Status: Updated 2026-12-16 (folded in deduplicated findings from the 2025–2026 Practitioner Field Catalog and 2022–2026 Academic Literature Survey). Current plugin version: **v0.7.1**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
+_Status: Updated 2026-12-19 (synced through `SPEC-009` / `v0.9.1`; `SPEC-009` shipped as an out-of-roadmap `minor_patch`, bumping upcoming roadmap specs to `SPEC-010+`). Current plugin version: **v0.9.1**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
 
 ## Shipped (for context)
 
@@ -12,23 +12,27 @@ _Status: Updated 2026-12-16 (folded in deduplicated findings from the 2025–202
 | v0.6.0 | SPEC-005 | Runtime harness: traces, env snapshot, verifier guards |
 | v0.7.0 | SPEC-006 | Regularized Kaizen & multi-tier eval harness |
 | v0.7.1 | SPEC-006 | Single-workspace targeting (retire `projects/`) |
+| v0.8.0 | SPEC-007 | Quantitative output-efficiency metrics (`$/AC`), token telemetry & opt-in spend caps |
+| v0.9.0 | SPEC-008 | Gate 2 comprehension walkthrough, spec reconciliation & public doc-sync guards |
 
-## Now (next 1-2 weeks)
+## Minor Patches (In Flight / Out-of-Roadmap)
 
-1. **Quantitative output-efficiency metrics (`$/AC`, spend & retry telemetry)**
-   - Extend `metrics.json`, `ship_feature.py`, and `factory_stats.py` to track token/dollar spend, **`$/AC`** (cost per accepted criterion), run duration, remediation retry rates, and dead-skill detection thresholds—plus configurable hard spend/turn caps per run—so efficiency gains are measured quantitatively as we refine the factory.
-2. **Clear the Kaizen backlog & close open proposals**
+| Target Version | Spec | Status | Theme |
+|---|---|---|---|
+| v0.9.1 | SPEC-009 | `shipped` | Explicit serial execution mode, patch-risk vs. severity grading, intake roadmap alignment & new-project roadmap bootstrap |
+
+## Now (next 1-2 weeks — `SPEC-010+`)
+
+1. **Clear the Kaizen backlog & close open proposals**
    - Run `retro-synthesizer` on unclustered raw lessons (`RUN-20261208-002.jsonl`, `RUN-20261211-001.jsonl`) and resolve open proposals (`retro-RUN-20261124-001/002`, `retro-20261211-190003`, `retro-remove-projects-dir`).
-3. **Harden `PreToolUse` safety, secret guards, edit-scope & honest-abort rules**
+2. **Harden `PreToolUse` safety, secret guards, edit-scope & honest-abort rules**
    - Intercept `read_file`/`view_file`/`grep_search` (and shell `cat`/`Get-Content`) in `hooks.json` + `pre_tool_safety.py` to block `.env`, `*.pem`, and credential files *before* secrets enter context/transcripts.
    - Block `git commit --no-verify`, enforce read-only protection on `.github/workflows/*` and pre-existing acceptance tests during builder waves, and extend `ship_feature.py` anti-tampering checks to golden-snapshot regeneration (`jest -u`, `--update-snapshots`), `sys.exit(0)`/`__eq__`/self-mocking signatures, and rename-based test tampering / cache-dir false positives; add an adversarial regression test suite.
    - Add an edit-scope / rewrite-ratio warning when a targeted fix needlessly rewrites an entire file.
    - Add an explicit **"honest abort"** clause to `factory_builder.md` authorizing immediate abort on broken, impossible, or contradictory specs/tests (complementing the 3-attempt halt rule).
-4. **Upgrade Gate 2 against comprehension debt & spec drift**
-   - Add a required **Linear Walkthrough & Key Trade-Offs** section (key files, control flow, non-obvious trade-offs, *rejected alternatives*) and a mandatory **Spec Delta / Reconciliation** check (updating the spec to match what was actually built and listing divergences from Gate 1) to `release-packet.template.md` and `factory-release/SKILL.md`.
-5. **Test-oracle sufficiency & red-state checks for newly written tests**
+3. **Test-oracle sufficiency & red-state checks for newly written tests**
    - Add lightweight QA verification in `factory-qa-gate/SKILL.md` (and `ship_feature.py`) to catch weak/tautological newly written tests via negative-case/boundary assertions, optional mutation spot-checks on critical logic, or confirming new tests fail before implementation and pass after.
-6. **Model-upgrade `/doctor` pruning & multi-trial paired evals**
+4. **Model-upgrade `/doctor` pruning & multi-trial paired evals**
    - Extend `retro-synthesizer/SKILL.md` and `kaizen_retro.py` with a periodic model-upgrade subtraction audit of `AGENTS.md`, agent prompts, and `SKILL.md` to strip obsolete model workarounds alongside zero-load skill pruning.
    - Upgrade `eval_skills.py` `paired` mode from single-trial to multi-trial execution with variance/confidence reporting.
 
@@ -73,5 +77,5 @@ _Status: Updated 2026-12-16 (folded in deduplicated findings from the 2025–202
 
 ## Open Questions
 
-- Which **Now** items should be bundled into the next spec (`SPEC-007`) vs. kept as separate surgical changes?
+- Which **Now** items should be bundled into the next planned spec (`SPEC-010`) vs. kept as separate surgical changes?
 - Appetite for the **Later** governance and scaling items vs. staying lean?

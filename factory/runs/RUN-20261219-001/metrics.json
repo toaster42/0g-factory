@@ -1,0 +1,233 @@
+{
+  "runId": "RUN-20261219-001",
+  "specPath": "factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md",
+  "targetProject": ".",
+  "pluginVersion": "0.9.0",
+  "generatedAtUtc": "2026-12-19T06:08:17Z",
+  "totalDurationSec": 2320.42,
+  "phaseDurationsSec": {
+    "phase1_architect": 176.09,
+    "phase2_waves": 1169.63,
+    "phase3_verify": 210.44,
+    "phase4_remediation": 420.57,
+    "phase5_release": 62.97,
+    "phase6_retro": 274.6
+  },
+  "toolCalls": 191,
+  "toolFailures": 0,
+  "timeoutEvents": 0,
+  "remediationRounds": 1,
+  "firstPassApproved": false,
+  "readiness": "gate2_pending",
+  "models": {
+    "architect": "pro",
+    "builder": "flash",
+    "fix_escalation": "pro",
+    "reviewer": "pro",
+    "qa": "flash",
+    "visual_qa": "pro",
+    "release": "flash_lite",
+    "retro": "pro"
+  },
+  "acTotal": 7,
+  "acPassed": 7,
+  "tokenSource": "unavailable",
+  "conversationsTotal": 17,
+  "conversationsReadable": 0,
+  "turns": 0,
+  "tokens": {
+    "input": 0,
+    "cacheRead": 0,
+    "output": 0,
+    "total": 0,
+    "cacheHitRatePct": 0.0
+  },
+  "estimatedCostUsd": 0.0,
+  "efficiencyRatios": {
+    "costPerAcUsd": null,
+    "tokensPerAc": null,
+    "durationPerAcSec": 331.49,
+    "toolCallsPerAc": 27.29
+  },
+  "byPhase": {
+    "phase1_architect": {
+      "conversationsTotal": 1,
+      "conversationsReadable": 0,
+      "turns": 0,
+      "input": 0,
+      "cacheRead": 0,
+      "output": 0,
+      "total": 0,
+      "cacheHitRatePct": 0.0,
+      "estimatedCostUsd": 0.0
+    },
+    "phase2_waves": {
+      "conversationsTotal": 8,
+      "conversationsReadable": 0,
+      "turns": 0,
+      "input": 0,
+      "cacheRead": 0,
+      "output": 0,
+      "total": 0,
+      "cacheHitRatePct": 0.0,
+      "estimatedCostUsd": 0.0
+    },
+    "phase3_verify": {
+      "conversationsTotal": 2,
+      "conversationsReadable": 0,
+      "turns": 0,
+      "input": 0,
+      "cacheRead": 0,
+      "output": 0,
+      "total": 0,
+      "cacheHitRatePct": 0.0,
+      "estimatedCostUsd": 0.0
+    },
+    "phase4_remediation": {
+      "conversationsTotal": 4,
+      "conversationsReadable": 0,
+      "turns": 0,
+      "input": 0,
+      "cacheRead": 0,
+      "output": 0,
+      "total": 0,
+      "cacheHitRatePct": 0.0,
+      "estimatedCostUsd": 0.0
+    },
+    "phase5_release": {
+      "conversationsTotal": 1,
+      "conversationsReadable": 0,
+      "turns": 0,
+      "input": 0,
+      "cacheRead": 0,
+      "output": 0,
+      "total": 0,
+      "cacheHitRatePct": 0.0,
+      "estimatedCostUsd": 0.0
+    },
+    "phase6_retro": {
+      "conversationsTotal": 1,
+      "conversationsReadable": 0,
+      "turns": 0,
+      "input": 0,
+      "cacheRead": 0,
+      "output": 0,
+      "total": 0,
+      "cacheHitRatePct": 0.0,
+      "estimatedCostUsd": 0.0
+    }
+  },
+  "byModel": {},
+  "agentConversations": [
+    {
+      "conversationId": "61a7a842-6fd8-4441-b68f-89a0471176e3",
+      "role": "Architect: Decompose Spec",
+      "phase": "phase1_architect",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "3a24825e-f547-42cd-bffb-6bf42998063e",
+      "role": "Wave 1 Build: T-02",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "9327e938-a6c0-466c-ac5b-dacd3c96408e",
+      "role": "Wave 1 Build: T-03",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "988b39b5-3e59-430e-bac6-68cf07b09a45",
+      "role": "Wave 1 Build: T-01",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "5f98cdd4-b683-45d2-8baa-e7a53e96e2af",
+      "role": "Wave 1 Integrator",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "54bc0e06-1c78-4f30-b912-4a6f5b3a9642",
+      "role": "Wave 2 Build: T-05",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "b7e9c6f2-72a8-417a-b958-0e97ec4c44df",
+      "role": "Wave 2 Build: T-04",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "753b2fe3-77f5-428b-b214-89cb081c212b",
+      "role": "Wave 2 Integrator",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "d495e379-a950-4aff-945c-5b81ae95668e",
+      "role": "Wave 3 Build: T-06",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "54b55d2d-83a3-47f4-92a7-84b8ae1e77d3",
+      "role": "Reviewer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "484b6478-d73b-4566-ac12-16140d5c449c",
+      "role": "QA Engineer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "a20a6965-4192-4ed4-90bf-94dafa90d03a",
+      "role": "Fix R1: SKILL.md",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "bcb60931-a8ff-4f30-a119-71e718603e5f",
+      "role": "Fix R1: release-packet.template.md",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "52e79383-5fbb-4840-aeee-b56f52fd6cb0",
+      "role": "Fix R1: test_workflows.py",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "223b30f2-17db-4c46-8bc7-749be7624500",
+      "role": "Fix R1: ship_feature.py",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "1e485e15-981a-4d42-92cb-daea68dafa2f",
+      "role": "Release Manager: Gate 2 Packet",
+      "phase": "phase5_release",
+      "modelTier": "flash_lite"
+    },
+    {
+      "conversationId": "2894f520-be0a-4448-887d-97c105827c6a",
+      "role": "Process Improver: Retro Proposal",
+      "phase": "phase6_retro",
+      "modelTier": "pro"
+    }
+  ],
+  "budgetCaps": {
+    "maxSpendUsd": null,
+    "maxToolCalls": null,
+    "exceeded": false,
+    "reason": "",
+    "triggeredAtPhase": "",
+    "spendCheckSkipped": false
+  }
+}

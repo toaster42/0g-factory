@@ -1,0 +1,8 @@
+{
+  "runId": "RUN-20261219-001",
+  "specPath": "factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md",
+  "approvedAtUtc": "2026-12-19T07:32:00Z",
+  "approvedBy": "user",
+  "deliveryAction": "branch_push_and_pr",
+  "branch": "feat/spec-009-v0.9.1"
+}

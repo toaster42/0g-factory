@@ -514,6 +514,27 @@ def audit_branch_ownership(branch_name, owned_paths):
         return [], f"ownership audit error for '{branch_name}': {exc}"
 
 
+def is_branch_merged_into_head(repo_dir, branch_name):
+    """Verify via `git merge-base --is-ancestor <branch> HEAD` that branch is integrated."""
+    branch_ref = str(branch_name or "").strip()
+    if not branch_ref or branch_ref.startswith("-"):
+        return False, f"invalid branch name {branch_name!r}"
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "merge-base", "--is-ancestor", branch_ref, "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return True, ""
+        detail = proc.stderr.strip() or proc.stdout.strip() or f"exit code {proc.returncode}"
+        return False, detail
+    except Exception as exc:
+        return False, str(exc)
+
+
 def _safe_branch_slug(value):
     return re.sub(r"[^a-zA-Z0-9._-]+", "-", str(value)).strip("-") or "task"
 
@@ -2079,8 +2100,10 @@ Requirements:
                             model_tier=builder_model,
                         )
                 wave_outputs = restored_entries + list(new_outputs)
+                res_by_task_id = {entry["task"]["id"]: entry["result"] for entry in wave_outputs}
                 branches_to_merge = []
                 wave_results = []
+                integration_ok = True
                 for entry in wave_outputs:
                     res = entry["result"]
                     task = entry["task"]
@@ -2145,11 +2168,71 @@ Instructions:
                         workspace="inherit",
                         model=builder_model,
                     )
+                    integration = None
+                    integ_exc_msg = ""
                     try:
                         integration = await integ_agent
+                    except Exception as exc:
+                        integ_exc_msg = str(exc)
                     finally:
                         record_agent_conversation(integ_agent, f"Wave {w_idx} Integrator", "phase2_waves", builder_model)
-                    harvest_lessons(integration, "factory_builder", model_tier=builder_model)
+                    if isinstance(integration, dict):
+                        harvest_lessons(integration, "factory_builder", model_tier=builder_model)
+
+                    integ_status = integration.get("status") if isinstance(integration, dict) else "error"
+                    integ_status_ok = integ_status == "completed"
+                    unmerged = []
+                    for item in branches_to_merge:
+                        merged_ok, merge_err = is_branch_merged_into_head(workspace_root, item["branch"])
+                        if not merged_ok:
+                            unmerged.append((item["task_id"], item["branch"], merge_err))
+
+                    integration_ok = integ_status_ok and not unmerged
+                    if not integration_ok:
+                        reason_parts = []
+                        if not integ_status_ok:
+                            integ_note = (
+                                integ_exc_msg
+                                or (integration.get("notes") if isinstance(integration, dict) else "")
+                                or (integration.get("verification_summary") if isinstance(integration, dict) else "")
+                                or f"status={integ_status!r}"
+                            )
+                            reason_parts.append(f"integrator status={integ_status!r} ({integ_note})")
+                        if unmerged:
+                            unmerged_desc = [f"{tid}:{br} ({err})" for tid, br, err in unmerged]
+                            reason_parts.append(f"unmerged branches={unmerged_desc}")
+                        reason_msg = "; ".join(reason_parts)
+                        log(f"  [INTEGRATION FAILURE] Wave {w_idx} integration incomplete: {reason_msg}")
+
+                        for tid, br, err in unmerged:
+                            res = res_by_task_id.get(tid)
+                            if res is not None:
+                                res["status"] = "blocked"
+                                res["notes"] = f"Wave {w_idx} integration failed: branch '{br}' is not an ancestor of HEAD ({err})"
+                            task_results_cp.pop(tid, None)
+                            tracker.mark_task(w_idx, tid, "blocked", note=f"unmerged branch {br}")
+
+                        completed_waves.discard(w_idx)
+                        checkpoint["completed_waves"] = sorted(completed_waves)
+                        save_checkpoint(checkpoint)
+                        harvest_lessons(
+                            {
+                                "lessons": [
+                                    {
+                                        "agent_role": "factory_builder",
+                                        "scope": "process",
+                                        "category": "workflow",
+                                        "severity": "high",
+                                        "symptom": f"Wave {w_idx} share-mode integration incomplete: {reason_msg[:240]}",
+                                        "root_cause": "Wave Integrator did not complete cleanly or left branch(es) unmerged relative to HEAD.",
+                                        "recommendation": "Verify integrator status=='completed' and git merge-base --is-ancestor for all merged branches before advancing completed_waves.",
+                                        "tags": ["wave-integration", "git-merge", "share-mode"],
+                                    }
+                                ]
+                            },
+                            "factory_builder",
+                            model_tier=builder_model,
+                        )
                 elif ws_mode == "branch" and len(tasks) > 1:
                     log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
                 elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
@@ -2176,12 +2259,15 @@ Instructions:
                         record_agent_conversation(verify_agent, f"Wave {w_idx} Verify", "phase2_waves", builder_model)
                     harvest_lessons(wave_check, "factory_builder", model_tier=builder_model)
 
-                if all(r.get("status") == "completed" for r in wave_results):
+                if integration_ok and all(r.get("status") == "completed" for r in wave_results):
                     completed_waves.add(w_idx)
                     checkpoint["completed_waves"] = sorted(completed_waves)
                     save_checkpoint(checkpoint)
                     tracker.mark_wave_complete(w_idx, ok=True)
                 else:
+                    completed_waves.discard(w_idx)
+                    checkpoint["completed_waves"] = sorted(completed_waves)
+                    save_checkpoint(checkpoint)
                     tracker.mark_wave_complete(w_idx, ok=False)
 
                 phase_durations["phase2_waves"] = time.monotonic() - _p2_start
