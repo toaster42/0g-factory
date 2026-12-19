@@ -20,11 +20,12 @@ Avoid paying multi-agent orchestration overhead when a focused single-agent pass
 | :--- | :--- | :--- |
 | Small, single-module approved spec (`≤3` files, 1 wave, no parallel split) | **SAS Fast Path** | Single `factory_builder` + `factory_qa` / `factory_reviewer` pass (still enforcing Gate 1, `verification-passed.json`, and Gate 2) |
 | Multi-module / multi-wave approved spec (`SPEC-NNN`, `≥2` waves) | **`run_workflow` (MAS)** | `<plugin-root>/workflows/ship_feature.py` (pass `visual_qa: true` for UI/visual specs) |
+| Medium/large tightly coupled multi-wave spec or deep refactor (cohesion & prompt-cache warmth beat worktree fan-out) | **Serial MAS (`ship_feature.py` with `execution_mode: "serial"`)** | `<plugin-root>/workflows/ship_feature.py` (`execution_mode: "serial"`, `stateful_builder` defaults `true`; forces `pipeline` + `workspace="inherit"` with no worktree merge churn while preserving Gate 1, checkpoints, anti-test-tampering diff audits, and separate read-only `factory_reviewer` + `factory_qa`) |
 | Bug report needing repro → failing test → minimal fix | **`run_workflow`** | `<plugin-root>/workflows/bug_triage_and_fix.py` |
 | Read-only multi-module codebase audit | **`run_workflow`** | `<plugin-root>/workflows/quality_audit.py` (`build_context_dossier="auto"` skips dossier overhead on small/known repos `<3` modules) |
 | Exploratory, cross-cutting, or visual UI co-design | **`swarm`** | Follow [references/swarm-playbook.md](./references/swarm-playbook.md) and load `swarm_pane` |
 | Single focused task or research lookup | **`invoke_subagent`** | Invoke one specialized agent (`factory_architect`, `factory_reviewer`, etc.) |
-| IDE host without `run_workflow` / `swarm` (e.g. Android Studio Agent Mode) | **Single-Agent Sequential** | Follow [references/single-agent-mode.md](./references/single-agent-mode.md) directly in the active thread |
+| Tightly coupled features, deep debugging, or IDE host without `run_workflow` / `swarm` (e.g. Android Studio Agent Mode) | **Single-Agent Sequential** | Follow [references/single-agent-mode.md](./references/single-agent-mode.md) directly in the active thread (supports Antigravity hybrid with fresh read-only reviewer/QA) |
 
 > **Override Escape Hatch**: Explicit user or Gate-1 spec directives (file paths, stack commands, architectural choices) always override default templates or heuristics.
 
@@ -64,6 +65,7 @@ When delegating directly with `invoke_subagent`, apply the same tier guidance (`
 ## 4. Execute & Monitor
 
 - Call `run_workflow` with `ScriptPath` pointing to the absolute path of the selected workflow script under `<plugin-root>/workflows/` and pass structured `Args` (`spec_path`, `target_project` defaulting to `"."`, `run_id`, plus any model tier overrides).
+- **Execution mode & stateful builder**: `ship_feature.py` accepts `execution_mode` (`"parallel"` default, or `"serial"`) and `stateful_builder` (defaults `true` when `execution_mode: "serial"` to reuse a single builder conversation across waves for cohesion and prompt-cache warmth, `false` for `"parallel"`).
 - **Live progress & resumability**: `ship_feature.py` emits a compact `Plan (NW, MT)` wave/task list once, checks off tasks and waves live (`[x]`/`[!]`) via O(W+T) log lines, writes a zero-token live checklist to `factory/runs/<run-id>/progress.md`, and checkpoints to `factory/runs/<run-id>/checkpoint.json` after Phase 1, each completed task/wave, and Phases 3–6. If a run fails or times out mid-flight, re-run with the same `run_id` and `"resume": true` to skip already-completed phases/waves cleanly.
 - **Efficiency telemetry (`$/AC`) & opt-in spend caps**: `ship_feature.py` tracks worker `agentConversations[]` and writes token usage, estimated USD spend, `$/AC`, and `tokens/AC` (`efficiencyRatios`) to `factory/runs/<run-id>/metrics.json` (override pricing via `factory/config/model-pricing.json` or `pricing_config`, and transcript root via `brain_dir`). Pass optional `max_spend_usd` (float) or `max_tool_calls` (int) to enforce hard caps between phases/waves/remediation rounds (unlimited by default).
 - Let the workflow run in the background; do not poll. When it finishes, inspect both `Logs:` and `Output:`.
