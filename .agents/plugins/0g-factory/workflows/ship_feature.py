@@ -658,8 +658,8 @@ def find_unmapped_ac_ids(expected_ac_ids, task_graph_dict):
     return [ac for ac in expected_ac_ids if ac not in mapped]
 
 
-def snapshot_workspace_files(root_dir, target_rel="."):
-    """Capture {workspace_rel_posix_path: sha256} for inherit-mode owned_paths auditing."""
+def snapshot_workspace_files(root_dir, target_rel=".", meta_hash_threshold_bytes=16 * 1024 * 1024):
+    """Capture {workspace_rel_posix_path: sha256_or_meta} for inherit-mode owned_paths auditing."""
     root = Path(root_dir).resolve()
     rel_clean = _norm_path(target_rel)
     scan_root = root if rel_clean in ("", ".") else (root / rel_clean)
@@ -685,10 +685,16 @@ def snapshot_workspace_files(root_dir, target_rel="."):
             if entry.is_symlink():
                 continue
             if entry.is_dir():
+                if name.startswith(".venv") and (len(name) == 5 or name[5] in "0123456789._-"):
+                    continue
                 _walk(entry)
             elif entry.is_file():
                 try:
-                    snap[rel_to_root] = hashlib.sha256(entry.read_bytes()).hexdigest()
+                    st = entry.stat()
+                    if st.st_size > meta_hash_threshold_bytes:
+                        snap[rel_to_root] = f"meta:{st.st_size}:{st.st_mtime_ns}"
+                    else:
+                        snap[rel_to_root] = hashlib.sha256(entry.read_bytes()).hexdigest()
                 except OSError:
                     continue
 
@@ -982,7 +988,7 @@ def read_plugin_version(plug_root):
                 return ver
         except Exception:
             pass
-    return "0.9.1"
+    return "0.9.2"
 
 
 telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)

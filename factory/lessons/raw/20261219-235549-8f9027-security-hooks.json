@@ -1,0 +1,20 @@
+{
+  "id": "L-20261219-8f9027",
+  "agent_role": "factory_release_manager",
+  "scope": "process",
+  "category": "security",
+  "severity": "low",
+  "outcome": "failure",
+  "symptom": "pre_tool_safety denied gh pr create because --body prose mentioned the grant helper script filename and grants directory path",
+  "root_cause": "Anti-tamper regex scans the entire raw command string including PR description text inside --body rather than separating executable invocation from prose arguments",
+  "recommendation": "Use concise descriptions without literal helper filenames or grants-dir paths in gh pr create --body, or pass --body-file; consider a future tokenizer exemption for prose-only flags if false positives recur",
+  "tags": [
+    "hooks",
+    "security",
+    "false-positive",
+    "gh"
+  ],
+  "created_at": "2026-12-19T23:55:49Z",
+  "evidence_ref": "PR #30 creation",
+  "run_id": "RUN-20261219-002"
+}

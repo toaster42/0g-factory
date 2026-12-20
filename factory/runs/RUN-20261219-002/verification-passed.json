@@ -1,0 +1,63 @@
+{
+  "runId": "RUN-20261219-002",
+  "specPath": "factory/specs/SPEC-010-repo-maintainer-and-scoped-elevation-grants.md",
+  "specSha256": "022206bf985a4133780d85fcdf0b8554aa1ea2312d85bdea2fc528164a420116",
+  "targetProject": ".",
+  "verifiedAtUtc": "2026-12-19T21:34:30Z",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "reviewerConversationId": "dd2160b6-968b-4bb6-af69-9fc43573992b",
+  "reviewerRounds": 3,
+  "blockingDefectsRemaining": 0,
+  "patchRisk": "medium",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "PASS",
+      "evidence": "validate_skills.ps1 PASS (8 skills, 0 warnings, 0 violations); validate_skills.py PASS inside test_cross_platform.py"
+    },
+    {
+      "id": "AC-2",
+      "status": "PASS",
+      "evidence": "grant_repo_elevation.ps1 & .py verified for schema v1, OS state dirs, XDG_STATE_HOME, TTL cap 60, allow_abbrev=False, exclusive modes, list/revoke tombstone, POSIX 700/600, audit.jsonl"
+    },
+    {
+      "id": "AC-3",
+      "status": "PASS",
+      "evidence": "Anti-tamper, encoded PowerShell (-e/-en/-ec/-enc* & colon), grants-dir shell/write/ancestor NTFS junction, quoted shell wrappers (cmd /c, cmd /d /c, powershell -Command, pwsh -c, bash -c, env -i, sudo -u), and non-grantable hard-denies all PASS"
+    },
+    {
+      "id": "AC-4",
+      "status": "PASS",
+      "evidence": "Strict tokenizer rejecting quote escapes/embedded quotes, ASCII PR regex, GH_REPO check, confirmMode/targetPr parity, case-sensitive dst_ref, max-TTL & future issuedAtUtc skew check, compound rejection, grant_denied audit PASS"
+    },
+    {
+      "id": "AC-5",
+      "status": "PASS",
+      "evidence": "Atomic exclusive consumed/<nonce>.used creation, .consumed rename, force_ask/allow decision with grantId & action reason, replay denial, grant_consumed & grant_denied audit PASS"
+    },
+    {
+      "id": "AC-6",
+      "status": "PASS",
+      "evidence": "plugin.json=0.9.2, README.md, .agents/plugins/0g-factory/README.md, docs/index.html, factory-release/SKILL.md, factory_release_manager.md, ship_feature.py fallback synced; AGENTS.md files 0 bytes changed"
+    },
+    {
+      "id": "AC-7",
+      "status": "PASS",
+      "evidence": "tests/run_all_tests.ps1 exited 0 (test_plugin_and_hooks.ps1, test_workflows.py, test_cross_platform.py ALL PASSED)"
+    }
+  ],
+  "commandsRun": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0,
+      "status": "PASS"
+    }
+  ],
+  "hygieneChecks": {
+    "validateSkills": "PASS (8 skills, 0 warnings, 0 violations)",
+    "checkRulesBudget": "PASS (8.24% < 50%, 0 violations)",
+    "auditSkillPackage": "PASS (66 files scanned, 0 blocking findings)",
+    "agentsMdDiffBytes": 0
+  }
+}
