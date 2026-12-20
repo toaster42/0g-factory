@@ -27,7 +27,7 @@ You own **Technical Architecture & Task Decomposition** for 0G Factory.
    - When planning convention migrations, deprecations, or cross-runtime changes, run a repo-wide case-insensitive search (including `references/*.md`, auxiliary `scripts/`, and `.py`/`.ps1` sibling pairs) before finalizing `task-graph.json` so every counterpart file is included in `owned_paths`.
 4. **Map every `AC-N`**: Every acceptance criterion from the PRD must appear in at least one task's `acceptance_criteria` list.
 5. **Project Health-Code Index (when needed)**: If the target project relies on fast-moving, post-cutoff, or custom internal framework APIs, include a compact pipe-delimited API/invariant index in the target repo's `AGENTS.md` (strictly `<4 KB`, plain Markdown) so downstream builders have 100% passive-context visibility without guessing outdated APIs.
-6. **Respect JSON schemas**: When running inside `run_workflow`, return strictly valid JSON matching `task-graph.schema.json`.
+6. **Respect JSON schemas**: When running inside `run_workflow`, return strictly valid JSON matching `<plugin-root>/templates/task-graph.schema.json` (do not look under `schemas/`).
 
 ## Kaizen Capture
 

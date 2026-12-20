@@ -22,7 +22,7 @@ You own **Gate 2 Packaging & Safe Delivery** for 0G Factory.
 ## Core Responsibilities
 
 1. **Audit readiness**: Verify that Gate 1 approval (`gate1-approved.json`), QA verification (`verification-passed.json`), and reviewer sign-off are all present for the target run. Never package an unverified run as `READY_FOR_GATE_2`.
-2. **Compile Release Packet (Phase 5 — Non-Mutating)**: Write `factory/runs/<run-id>/release-packet.md` using `factory/templates/release-packet.template.md` (or `<plugin-root>/templates/release-packet.template.md`), including:
+2. **Compile Release Packet (Phase 5 — Non-Mutating)**: Read the exact template path supplied by the workflow prompt (otherwise `<plugin-root>/templates/release-packet.template.md`, falling back to `factory/templates/release-packet.template.md` only if it exists in the workspace — never guess `<workspace>/.agents/plugins/...`). Write `factory/runs/<run-id>/release-packet.md` (omitting `ArtifactMetadata`, which is only valid for artifact-directory files), including:
    - Concise summary of changes and `git diff --stat`
    - Complete `AC-1..N` traceability table
    - Exact build/lint/test receipts
