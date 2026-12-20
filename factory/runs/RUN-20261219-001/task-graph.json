@@ -1,0 +1,183 @@
+{
+  "lessons": [
+    {
+      "agent_role": "factory_architect",
+      "category": "workflow",
+      "evidence_ref": ".agents/plugins/0g-factory/workflows/ship_feature.py#L948",
+      "id": "L-20261219-arch01",
+      "model_tier": "pro",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Assign read_plugin_version() fallback bump (0.9.0 -> 0.9.1) to the task owning ship_feature.py (T-04) alongside the plugin.json/README version bump task (T-05).",
+      "root_cause": "SPEC-009's T-05 version-bump ownership list covers plugin.json, READMEs, and docs/index.html, while read_plugin_version() in .agents/plugins/0g-factory/workflows/ship_feature.py#L948 also hardcodes return \"0.9.0\" as its fallback.",
+      "scope": "project",
+      "severity": "medium",
+      "symptom": "Repo-wide search for '0.9.0' found a stale hardcoded fallback version in ship_feature.py:948 outside SPEC-009's T-05 owned_paths.",
+      "tags": [
+        "version-bump",
+        "ship_feature",
+        "cross-file-parity"
+      ],
+      "verified_pattern": "Run a Python repo-wide search (skipping .git, tmp, __pycache__, and factory/runs) for the previous version string before locking task-graph owned_paths."
+    },
+    {
+      "agent_role": "factory_architect",
+      "category": "tooling",
+      "evidence_ref": "tmp/gradle-home/caches/",
+      "id": "L-20261219-arch02",
+      "model_tier": "pro",
+      "outcome": "verified_procedure",
+      "project": ".",
+      "recommendation": "Use Python pathlib.rglob with explicit directory pruning ({'.git', 'tmp', '__pycache__', '.idea'}) and skip factory/runs/ for repo-wide text searches on Windows.",
+      "root_cause": "Get-ChildItem -Recurse traverses into tmp/gradle-home/caches/ before Where-Object filters it out, hitting Windows MAX_PATH IOException errors on deep Gradle cache class files.",
+      "scope": "project",
+      "severity": "low",
+      "symptom": "PowerShell Get-ChildItem -Recurse piped to Where-Object fails with exit code 1 and IOException on tmp/gradle-home/caches/ files.",
+      "tags": [
+        "windows",
+        "powershell",
+        "max-path",
+        "search"
+      ],
+      "verified_pattern": "python -B search pruning {'.git', 'tmp', '__pycache__', '.idea'} exits 0 cleanly in under a second."
+    }
+  ],
+  "spec_id": "SPEC-009",
+  "stack_profile": {
+    "build_cmd": "",
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "lint_cmd": "python3 -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/validate_skills.py; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python3 -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root .; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python3 -B .agents/plugins/0g-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path .agents/plugins/0g-factory/skills",
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+    "typecheck_cmd": ""
+  },
+  "target_project": ".",
+  "waves": [
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-4",
+            "AC-5"
+          ],
+          "depends_on": [],
+          "id": "T-01",
+          "instructions": "Implement intake roadmap alignment, minor-patch classification, and the reusable starter roadmap template without modifying factory/knowledge/ROADMAP.md or factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md:\n1. Create BOTH `.agents/plugins/0g-factory/templates/roadmap.template.md` and `factory/templates/roadmap.template.md` **byte-for-byte identical** (matching line endings and trailing newline). Include concise starter structure and placeholder rows covering ALL required sections: `Shipped`, `Minor Patches`, `Now`, `Next`, `Later`, `Risks / Dependencies`, and `Open Questions`.\n2. Update BOTH `.agents/plugins/0g-factory/templates/prd.template.md` and `factory/templates/prd.template.md` **byte-for-byte identical** (preserving existing line endings, `### Public Docs & Project Page Impact`, and all existing headings):\n   - Add `- **Track**: feature | minor_patch` in the header metadata block (right after `- **Created**:`).\n   - Add a `### Roadmap Alignment Check` subsection under `## 3. Scope` (next to `### Public Docs & Project Page Impact`, before `### Non-Goals (Explicitly Out of Scope)`) capturing: Roadmap File (`factory/knowledge/ROADMAP.md`), Matches Existing Roadmap Item? (`Yes` / `No`), Classification (`roadmap_feature` | `minor_patch`), and Roadmap Spec Number Adjustment (`None` | incremented upcoming spec numbers, e.g., `SPEC-009` -> `SPEC-010+`).\n3. Update `.agents/plugins/0g-factory/skills/factory-intake/SKILL.md`:\n   - In Step 1 / before Roadmap Alignment, instruct that whenever spinning up a new project or when `factory/knowledge/ROADMAP.md` does not yet exist, bootstrap `factory/knowledge/ROADMAP.md` from `factory/templates/roadmap.template.md` (falling back to `<plugin-root>/templates/roadmap.template.md`).\n   - Automatically review every intake spec against `factory/knowledge/ROADMAP.md`: if in roadmap scope, proceed as a planned roadmap feature (`roadmap_feature` / `Track: feature`); if NOT in roadmap scope, classify as `minor_patch` (patch version target), record it under `Minor Patches` in `factory/knowledge/ROADMAP.md`, and increment upcoming planned spec numbers in `ROADMAP.md` (e.g., `SPEC-009` -> `SPEC-010+`) to prevent collisions.\n   - Instruct populating `- **Track**:` and `### Roadmap Alignment Check` in Step 4.\n   - Keep YAML frontmatter valid, `<300` lines, `<2500` est tokens, no broken relative links, and zero warnings/violations in `validate_skills.py`.\n4. Update `.agents/plugins/0g-factory/agents/factory_pm.md` to mirror the exact same Roadmap Alignment Check (`roadmap_feature` vs `minor_patch`, `Minor Patches` entry, incrementing upcoming planned spec numbers in `ROADMAP.md`) and new-project `factory/knowledge/ROADMAP.md` bootstrap from `roadmap.template.md` when missing.\n5. Verify byte-for-byte equality for both `prd.template.md` copies and both `roadmap.template.md` copies, and run `validate_skills.py` and `audit_skill_package.py` to confirm exit 0 with 0 warnings/violations. Do NOT touch `tests/test_workflows.py` or `plugin.json`.",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/templates/prd.template.md",
+            "factory/templates/prd.template.md",
+            ".agents/plugins/0g-factory/templates/roadmap.template.md",
+            "factory/templates/roadmap.template.md",
+            ".agents/plugins/0g-factory/skills/factory-intake/SKILL.md",
+            ".agents/plugins/0g-factory/agents/factory_pm.md"
+          ],
+          "title": "Intake roadmap alignment, minor-patch rule & roadmap.template.md"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-2"
+          ],
+          "depends_on": [],
+          "id": "T-02",
+          "instructions": "Update the orchestrator right-sizing gate, single-agent playbook, and swarm playbook (keeping all existing relative links valid and zero warnings/violations in `validate_skills.py`):\n1. Update `.agents/plugins/0g-factory/skills/factory-orchestrator/SKILL.md`:\n   - In Section 1 (`Choose the Orchestration Engine (Right-Sizing Gate)`), add an explicit **Serial MAS (`ship_feature.py` with `execution_mode: \"serial\"`)** row for medium/large tightly coupled multi-wave specs or deep refactors where context cohesion and prompt-cache warmth beat parallel worktree fan-out (`stateful_builder` defaults to `true`, forces `pipeline` + `workspace=\"inherit\"` with no worktree merge churn, while preserving Gate 1, checkpoints, anti-test-tampering diff audits, and separate read-only `factory_reviewer` + `factory_qa`).\n   - Broaden the `Single-Agent Sequential` row beyond IDE-only fallback to also cover tightly coupled features / deep debugging alongside standalone IDEs such as Android Studio Agent Mode.\n   - In Section 4 (`Execute & Monitor`), note `execution_mode` (`\"parallel\"` default, or `\"serial\"`) and `stateful_builder` (defaults `true` for serial) alongside `resume`, `max_spend_usd`, and `max_tool_calls`.\n   - Keep `SKILL.md` compact (`<300` lines, `<2500` est tokens) and verify relative links resolve cleanly.\n2. Update `.agents/plugins/0g-factory/skills/factory-orchestrator/references/single-agent-mode.md`:\n   - Broaden the opening trigger beyond IDE-only fallback to include tightly coupled features, deep single-bug debugging, and cohesive refactors (as well as standalone IDEs like Android Studio Agent Mode).\n   - Document the **Antigravity Hybrid Option**: run Architect + Builder serially in the main thread to preserve cohesion and prompt-cache warmth, then dispatch a fresh read-only `factory_reviewer` and/or `factory_qa` subagent before Gate 2 so review stays free of generator confirmation bias.\n   - Preserve existing Android Studio guidance without unrelated edits.\n3. Update `.agents/plugins/0g-factory/skills/factory-orchestrator/references/swarm-playbook.md`:\n   - Explicitly identify **unbound parallelism** (independent cleanups, sweeps, loosely coupled modules) as the swarm sweet spot alongside live cross-worker negotiation.\n   - Add an explicit **`## Do NOT use /swarm for...`** callout covering deep single-bug debugging, tightly coupled greenfield builds, and cohesive sequential refactors (pointing to `ship_feature.py` with `execution_mode: \"serial\"` or `single-agent-mode.md` instead).\n4. Run `validate_skills.py` and `audit_skill_package.py` to confirm exit 0 with 0 warnings/violations. Do NOT touch `ship_feature.py` or `tests/test_workflows.py`.",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-orchestrator/SKILL.md",
+            ".agents/plugins/0g-factory/skills/factory-orchestrator/references/single-agent-mode.md",
+            ".agents/plugins/0g-factory/skills/factory-orchestrator/references/swarm-playbook.md"
+          ],
+          "title": "Orchestrator serial mode, single-agent & swarm playbook updates"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-3"
+          ],
+          "depends_on": [],
+          "id": "T-03",
+          "instructions": "Add Patch Risk vs. Problem Severity grading and update both Gate 2 release packet templates and release guidance (preserving all existing SPEC-007/SPEC-008 markers):\n1. Update `.agents/plugins/0g-factory/skills/factory-qa-gate/references/review-rubric.md`:\n   - Add a `## Patch Risk vs. Problem Severity` section distinguishing defect *severity* (`critical | high | medium | low` \u2014 impact of an identified defect) from shipping **`Patch Risk`** (`low | medium | high` \u2014 blast radius and confidence in shipping the patch).\n   - Define `low`, `medium`, and `high` patch risk levels.\n   - Explicitly state that **`low` risk means shippable as-is with no caveats**, and **passing CI / green tests alone never auto-qualify a patch as `low` risk** (e.g., untested edge cases, auth/migration/config blast radius, incomplete observability, or unverified manual flows keep risk at `medium` or `high`).\n2. Update BOTH `.agents/plugins/0g-factory/templates/release-packet.template.md` and `factory/templates/release-packet.template.md` **byte-for-byte identical** (preserving line endings and ALL section numbers 1..10):\n   - Under `## 4. Adversarial Review & Remediation Summary`, add a `### Patch Risk & Blast Radius` block with `Patch Risk` (`low | medium | high`), `Blast Radius`, `Risk Rationale` (noting passing CI/tests alone never auto-qualify as `low` risk), and `Caveats / Residual Risk` (`None \u2014 shippable as-is` or explicit caveats).\n   - Keep every existing SPEC-007/SPEC-008 heading and marker intact (`## 5. Efficiency & Cost Telemetry` with `ACs Passed`, `Tokens`, `Cache Hit Rate`, `Estimated Spend (USD)`, `Cost per AC ($/AC)`, `Tokens per AC`, `Budget Cap Status`; `## 6. Linear Walkthrough & Key Trade-Offs` with `Rejected Alternatives`; `## 7. Spec Delta & Public Docs Reconciliation` with `Public Docs`; `## 8. Kaizen Lessons Captured`; `## 9. Rollback Plan`; `## 10. Gate 2 Approval Checklist`).\n3. Update `.agents/plugins/0g-factory/skills/factory-release/SKILL.md`:\n   - In Step 3 (`Compile Release Packet (non-mutating)`), require populating **Patch Risk & Blast Radius** (`low | medium | high`, blast radius, rationale, caveats; `low` means shippable as-is with no caveats and passing CI/tests alone never auto-qualifies as `low` risk) under `## 4. Adversarial Review & Remediation Summary`.\n   - Note Patch Risk in Step 5 (`Request Gate 2 Approval`) and `## Validation`.\n4. Update `.agents/plugins/0g-factory/agents/factory_release_manager.md`:\n   - In Responsibility 2 (`Compile Release Packet (Phase 5 \u2014 Non-Mutating)`), require populating **Patch Risk & Blast Radius** (`low | medium | high`, rationale, caveats; passing tests/CI alone never auto-qualifies as `low` risk).\n5. Verify byte-for-byte equality of both `release-packet.template.md` copies and run `validate_skills.py` and `audit_skill_package.py` to confirm exit 0 with 0 warnings/violations. Do NOT touch `ship_feature.py` or `tests/test_workflows.py`.",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-qa-gate/references/review-rubric.md",
+            ".agents/plugins/0g-factory/templates/release-packet.template.md",
+            "factory/templates/release-packet.template.md",
+            ".agents/plugins/0g-factory/skills/factory-release/SKILL.md",
+            ".agents/plugins/0g-factory/agents/factory_release_manager.md"
+          ],
+          "title": "Patch risk vs. severity rubric & Gate 2 release packet updates"
+        }
+      ],
+      "wave_index": 1
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-3",
+            "AC-6"
+          ],
+          "depends_on": [
+            "T-02",
+            "T-03"
+          ],
+          "id": "T-04",
+          "instructions": "Implement explicit serial execution mode, stateful builder reuse, Phase 5 Patch Risk prompt requirement, and the 0.9.1 fallback version in `.agents/plugins/0g-factory/workflows/ship_feature.py` (keep pure Python 3.8+ stdlib only, preserve all existing AST-extracted helper names and SPEC-005/006/007/008 contracts):\n1. Document `execution_mode` (`\"parallel\"` default, or `\"serial\"`) and `stateful_builder` (optional bool; defaults to `True` when `execution_mode == \"serial\"`, `False` when `\"parallel\"`) in the top docstring `Args:` block.\n2. Add `VALID_EXECUTION_MODES = {\"parallel\", \"serial\"}` and parse args next to `builder_workspace`:\n   - `raw_em = args.get(\"execution_mode\")`: if `None`, default to `\"parallel\"`; if `isinstance(raw_em, bool)` raise `ValueError`; otherwise `execution_mode = str(raw_em).strip().lower()`. If `execution_mode not in VALID_EXECUTION_MODES`, raise `ValueError(f\"Invalid execution_mode='{raw_em}'. Must be one of: {sorted(VALID_EXECUTION_MODES)}\")`.\n   - `stateful_builder = _parse_bool(args.get(\"stateful_builder\"), execution_mode == \"serial\")`.\n3. Update `read_plugin_version()` fallback (around line 948) from `return \"0.9.0\"` to `return \"0.9.1\"`.\n4. Add `\"execution_mode\": execution_mode` and `\"stateful_builder\": stateful_builder` to `_new_checkpoint()` (without breaking loading older checkpoints).\n5. Add optional `execution_mode_val=None, stateful_builder_val=None` to `build_run_metrics(...)` (defaulting to module-level `execution_mode` and `stateful_builder`), and emit `\"executionMode\"` and `\"statefulBuilder\"` in `metrics.json`.\n6. Emit `\"executionMode\": execution_mode` and `\"statefulBuilder\": stateful_builder` in BOTH workflow summary JSON dicts (`esc_summary` in `check_budget_caps` and final `summary`). Keep all existing keys unchanged.\n7. Update Phase 1 startup `log(...)` to include `execution_mode={execution_mode}, stateful_builder={stateful_builder}` while keeping existing `phase(...)` names (such as `\"2.1. Wave 1/2\"`) and compact `tracker.log_plan()` format intact.\n8. In Phase 2 wave loop:\n   - When `execution_mode == \"serial\"`, force `wave_runner = pipeline` and `ws_mode = \"inherit\"` across ALL waves regardless of `builder_workspace` or disjoint `owned_paths` (so no worktree branches, `audit_branch_ownership`, `git merge --no-ff` integrator, or `shared_parallel_inherit` `Wave * Verify` runs). Preserve `task_before_snap`/`task_after_snap` + `audit_inherit_ownership`, `checkpoint.json` saves, `progress.md`, `check_budget_caps`, and `harvest_lessons` for every task/wave.\n   - When `execution_mode == \"parallel\"`, preserve the exact existing runner/workspace behavior.\n   - Implement stateful builder reuse when `use_stateful_builder = (execution_mode == \"serial\" and stateful_builder)`:\n     - Maintain `serial_builder = None` across all sequential tasks and waves in Phase 2 (cleaning up `if serial_builder is not None: del serial_builder` when Phase 2 exits).\n     - `make_serial_builder()` creates `agent(init_prompt, role=\"Builder (Stateful)\", type_name=\"factory_builder\", workspace=\"inherit\", model=builder_model)` with NO `schema` and NOT awaited (matching `make_reviewer()`/`make_qa()`). `init_prompt` carries `run_id`, `spec_path`, `target_project`, `stack_json`, `env_prompt_block`, strict `owned_paths`, no plugin/`AGENTS.md` edits, anti-test-tampering, and `lessons[]` instructions.\n     - In `run_builder_safe`, when `use_stateful_builder` is True, create `serial_builder` if `None` and invoke `res = await serial_builder(prompt, BUILD_RESULT_SCHEMA)`, recording its conversation ID via `record_agent_conversation(serial_builder, \"Builder (Stateful)\", \"phase2_waves\", builder_model)`. If creation or awaiting the stateful handle fails, discard `serial_builder = None`, log `[SERIAL BUILDER FALLBACK]`, record its conversation ID, and fall back to a fresh one-shot `agent(prompt, schema=BUILD_RESULT_SCHEMA, role=f\"Wave {w_idx} Build: {task['id']}\", type_name=\"factory_builder\", workspace=\"inherit\", model=builder_model)` (recording the fallback agent's conversation ID in `finally`; if the fallback also fails, let the outer `except` mark the task `blocked` with a lesson).\n     - When `use_stateful_builder` is False, keep the existing one-shot `agent(..., role=f\"Wave {w_idx} Build: {task['id']}\", ...)` path untouched.\n   - Keep Phase 3 & 4 separate read-only `factory_reviewer`, `factory_qa`, and `audit_test_tampering` / `apply_deterministic_verdict_gates` unchanged.\n9. In Phase 5 `release_agent` prompt (around line 2457), add the requirement to populate **Patch Risk & Blast Radius** (`low | medium | high`, blast radius, rationale, caveats \u2014 explicitly stating `low` risk means shippable as-is with no caveats and passing CI/tests alone never auto-qualifies a patch as `low` risk) under `## 4. Adversarial Review & Remediation Summary`. Preserve ALL existing SPEC-008 markers (`## 6. Linear Walkthrough & Key Trade-Offs`, `Rejected Alternatives`, `## 7. Spec Delta & Public Docs Reconciliation`, `Public Docs`, `Do NOT edit '{spec_rel}' prior to Gate 2 approval`, `specSha256`, `Status: shipped`).\n10. Verify syntax using read-only `ast.parse` (wrapped in `async def __wf__():`) and `compile(..., flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)`. Note: do NOT edit `tests/test_workflows.py` or `plugin.json`; Wave 3 (`T-06`) updates `test_workflows.py` version assertions to `0.9.1`.",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/workflows/ship_feature.py"
+          ],
+          "title": "execution_mode='serial', stateful_builder, Phase 5 patch-risk prompt & 0.9.1 fallback in ship_feature.py"
+        },
+        {
+          "acceptance_criteria": [
+            "AC-6"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02",
+            "T-03"
+          ],
+          "id": "T-05",
+          "instructions": "Bump plugin version to `0.9.1` and sync public docs (do NOT edit `ship_feature.py` or `tests/test_workflows.py` \u2014 `T-04` owns `ship_feature.py` and Wave 3 `T-06` updates `tests/test_workflows.py` version assertions):\n1. Update `.agents/plugins/0g-factory/plugin.json`: change `\"version\"` from `\"0.9.0\"` to `\"0.9.1\"`.\n2. Update `.agents/plugins/0g-factory/README.md`:\n   - Change `# 0G Factory Plugin (v0.9.0)` to `# 0G Factory Plugin (v0.9.1)`.\n   - Update the release callout to `> **Release v0.9.1**:` summarizing explicit serial execution mode (`execution_mode=\"serial\"` + `stateful_builder`), Patch Risk vs. Problem Severity grading (`low | medium | high`), intake roadmap alignment (`minor_patch` + upcoming spec-number bump), and new-project `ROADMAP.md` bootstrap.\n3. Update root `README.md`:\n   - Update the repository structure comment `.agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.0)` to `(v0.9.1)`.\n   - Concisely document serial execution mode (`execution_mode=\"serial\"` / `stateful_builder`), Gate 2 Patch Risk grading (`low | medium | high`), and intake roadmap alignment / new-project `ROADMAP.md` bootstrap in the appropriate sections (`How It Works`, `Included Skills, Agents & Workflows`, and/or `Example Prompts`).\n4. Update `docs/index.html`:\n   - Concisely reflect explicit serial execution mode (`execution_mode=\"serial\"`), Gate 2 **Patch Risk & Blast Radius** grading (`low | medium | high`), and intake roadmap alignment / starter `ROADMAP.md` bootstrap in the existing sections while preserving semantic HTML and styling.\n5. Verify JSON validity of `plugin.json` and confirm `v0.9.1` appears consistently across `plugin.json`, `.agents/plugins/0g-factory/README.md`, and root `README.md`. Note that `tests/test_workflows.py` line 50 still expects `0.9.0` until Wave 3 (`T-06`).",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/plugin.json",
+            ".agents/plugins/0g-factory/README.md",
+            "README.md",
+            "docs/index.html"
+          ],
+          "title": "Bump plugin.json to 0.9.1 & sync public docs"
+        }
+      ],
+      "wave_index": 2
+    },
+    {
+      "tasks": [
+        {
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6",
+            "AC-7"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02",
+            "T-03",
+            "T-04",
+            "T-05"
+          ],
+          "id": "T-06",
+          "instructions": "Extend `tests/test_workflows.py` to test every SPEC-009 acceptance criterion (AC-1..AC-7) and run the complete verification suite:\n1. Update `test_json_manifests_and_eval_suite()`:\n   - Update `assert manifest[\"version\"] == \"0.9.0\"` to `\"0.9.1\"`. Keep dynamic `f\"v{manifest['version']}\"` checks on `.agents/plugins/0g-factory/README.md` and root `README.md`.\n   - Extend `prd.template.md` parity checks to also assert `- **Track**:` and `### Roadmap Alignment Check` (preserving `### Public Docs & Project Page Impact`).\n   - Extend `release-packet.template.md` parity checks to also assert `Patch Risk`, `Blast Radius`, and `low | medium | high` under `## 4. Adversarial Review & Remediation Summary` (preserving all existing SPEC-007/SPEC-008 markers).\n   - Add existence, byte-for-byte parity, and section checks for BOTH `.agents/plugins/0g-factory/templates/roadmap.template.md` and `factory/templates/roadmap.template.md`: `Shipped`, `Minor Patches`, `Now`, `Next`, `Later`, `Risks / Dependencies`, and `Open Questions`.\n2. Add a contract test function (e.g., `test_spec009_docs_and_rubric_contracts()`):\n   - `factory-orchestrator/SKILL.md` lists the explicit `execution_mode` `\"serial\"` `ship_feature.py` path and references `single-agent-mode.md` & `swarm-playbook.md`.\n   - `single-agent-mode.md` covers tightly coupled work and the hybrid fresh-reviewer (`factory_reviewer` / `factory_qa`) option.\n   - `swarm-playbook.md` names `unbound parallelism` and includes a `\"Do NOT use\"` `/swarm` guard.\n   - `review-rubric.md` contains `Patch Risk`, separates severity from shipping risk (`low`, `medium`, `high`), states `low` means shippable as-is with no caveats, and states passing tests/CI alone never auto-qualifies a patch as `low` risk.\n   - `factory-release/SKILL.md` and `factory_release_manager.md` require `Patch Risk`.\n   - `factory-intake/SKILL.md` and `factory_pm.md` require `ROADMAP.md` alignment, `minor_patch`, incrementing upcoming spec numbers, and bootstrapping `factory/knowledge/ROADMAP.md` from `roadmap.template.md` when missing.\n   - `docs/index.html` mentions serial mode and patch risk; `.agents/plugins/0g-factory/README.md` and root `README.md` mention `v0.9.1`.\n   - Extract `read_plugin_version` from `ship_feature.py` via AST and assert its fallback returns `\"0.9.1\"` when `plugin.json` is missing.\n3. Add async `ship_feature.py` tests (e.g., `test_ship_feature_spec009_serial_mode()`):\n   - Invalid `execution_mode` (e.g., `\"turbo\"`, `\"\"`) raises `ValueError`.\n   - Default run (omitted `execution_mode`) records `executionMode == \"parallel\"` and `statefulBuilder == False` in both `metrics.json` and summary JSON.\n   - `execution_mode=\"serial\"` with multi-task disjoint Wave 1 (`T-01`, `T-02`) and Wave 2 (`T-03`), even when `builder_workspace=\"share\"` is passed:\n     - Forces sequential `workspace=\"inherit\"` execution with NO `Wave * Integrator` and NO `Wave * Verify` calls.\n     - Reuses a single `Builder (Stateful)` handle across sequential tasks/waves (`turn == 1, 2, 3`), defaults `statefulBuilder == True`, records `executionMode == \"serial\"` and `statefulBuilder == True` in both `metrics.json` and summary JSON.\n     - Preserves `audit_inherit_ownership`, `checkpoint.json`, `progress.md`, `audit_test_tampering`, and separate read-only `Reviewer (Stateful)` + `QA Engineer (Stateful)`.\n     - Phase 5 `Release Manager: Gate 2 Packet` prompt requires `Patch Risk` (including passing CI/tests alone never auto-qualifying as `low` risk).\n   - Fallback test: in `execution_mode=\"serial\"` with `stateful_builder=True`, make `Builder (Stateful)` raise on task 2 and assert fallback to a fresh `Wave ... Build: T-02` `factory_builder` agent succeeds cleanly.\n   - `execution_mode=\"serial\"` with `stateful_builder=False`: assert sequential one-shot `Wave ... Build: T-*` agents run (no `Builder (Stateful)`) and `statefulBuilder == False` in `metrics.json` and summary JSON.\n4. Call the new test functions from `if __name__ == \"__main__\":`.\n5. Run ALL verification commands and confirm exit 0:\n   - `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1`\n   - `python3 -B tests/test_workflows.py`\n   - `python3 -B tests/test_cross_platform.py`\n   - `python3 -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/validate_skills.py` (`7` skills, `0` warnings, `0` violations)\n   - `python3 -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root .`\n   - `python3 -B .agents/plugins/0g-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path .agents/plugins/0g-factory/skills`",
+          "owned_paths": [
+            "tests/test_workflows.py"
+          ],
+          "title": "Automated unit/contract tests for serial mode, patch risk, roadmap templates & v0.9.1 sync"
+        }
+      ],
+      "wave_index": 3
+    }
+  ]
+}

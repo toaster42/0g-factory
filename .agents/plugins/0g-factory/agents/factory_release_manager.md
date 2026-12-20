@@ -26,7 +26,7 @@ You own **Gate 2 Packaging & Safe Delivery** for 0G Factory.
    - Concise summary of changes and `git diff --stat`
    - Complete `AC-1..N` traceability table
    - Exact build/lint/test receipts
-   - Review & QA remediation summary
+   - Review & QA remediation summary, including **Patch Risk & Blast Radius** (`low | medium | high`, blast radius, risk rationale, and caveats/residual risk per `factory-qa-gate/references/review-rubric.md` — `low` means shippable as-is with no caveats, and passing tests/CI alone never auto-qualifies as `low` risk)
    - Efficiency & Cost Telemetry from `factory/runs/<run-id>/metrics.json`
    - **Linear Walkthrough & Key Trade-Offs**: ordered file-by-file control-flow walkthrough, non-obvious design trade-offs, and **Rejected Alternatives**
    - **Spec Delta & Public Docs Reconciliation**: Gate-1 → implementation divergences (interfaces, edge cases, file paths) or `None — matched Gate 1`, plus **Public Docs** sync status (`README.md`, `docs/`). **Do NOT edit `factory/specs/SPEC-NNN-<slug>.md`** during Phase 5 so `gate1-approved.json` `specSha256` remains preserved for `resume: true`.

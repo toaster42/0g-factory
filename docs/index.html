@@ -51,7 +51,7 @@
         <div class="hero-copy">
           <div class="pill">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span>Build, Weightlessly</span>
+            <span>Build, Weightlessly · v0.9.1</span>
           </div>
           <h1>Autonomous multi-agent delivery, anchored by human gates.</h1>
           <p class="lead">
@@ -80,16 +80,16 @@
             <span class="card-badge badge-human">Gate 1 · Human</span>
             <h3>Spec &amp; Plan Approval</h3>
             <p>
-              <code>factory-intake</code> explores the target repo, detects its stack, resolves ambiguities, and drafts
+              <code>factory-intake</code> explores the target repo, detects its stack, bootstraps a starter <code>ROADMAP.md</code> when missing, checks roadmap alignment (<code>minor_patch</code> + spec-number bump when out of scope), and drafts
               <code>SPEC-NNN</code> with numbered acceptance criteria (<code>AC-1..N</code>). Implementation waits for <code>gate1-approved.json</code>.
             </p>
           </article>
 
           <article class="card">
             <span class="card-badge badge-auto">Autonomous Floor</span>
-            <h3>Disjoint Waves &amp; QA</h3>
+            <h3>Disjoint Waves, Serial Mode &amp; QA</h3>
             <p>
-              The Architect splits <code>AC-1..N</code> into non-overlapping <code>owned_paths</code>. Builders execute in parallel (or sequential mode),
+              The Architect splits <code>AC-1..N</code> into non-overlapping <code>owned_paths</code>. Builders run in parallel waves, explicit <code>execution_mode="serial"</code> (with <code>stateful_builder</code> for cohesive refactors), or sequential mode,
               followed by adversarial review and up to 3 remediation rounds before writing <code>verification-passed.json</code> and <code>$/AC</code> telemetry.
             </p>
           </article>
@@ -98,7 +98,7 @@
             <span class="card-badge badge-human">Gate 2 · Human</span>
             <h3>Release Packet</h3>
             <p>
-              <code>factory-release</code> audits git status and diffs and compiles <code>release-packet.md</code> with a Linear Walkthrough &amp; Rejected Alternatives, Spec Delta reconciliation, and public doc-sync checks. Nothing is pushed or opened as a PR until you explicitly approve Gate 2.
+              <code>factory-release</code> audits git status and diffs and compiles <code>release-packet.md</code> with <strong>Patch Risk &amp; Blast Radius</strong> grading (<code>low | medium | high</code>—never auto-qualified by CI alone), a Linear Walkthrough &amp; Rejected Alternatives, Spec Delta reconciliation, and public doc-sync checks. Nothing is pushed or opened as a PR until you explicitly approve Gate 2.
             </p>
           </article>
 
@@ -138,9 +138,9 @@
           </div>
 
           <div class="feature-item">
-            <h3>Dual-Runtime Support</h3>
+            <h3>Dual-Runtime &amp; Serial Support</h3>
             <p>
-              Run full parallel <code>run_workflow</code> / <code>/swarm</code> orchestration in Antigravity, or link skills into Android Studio’s built-in Gemini Agent Mode.
+              Run parallel <code>run_workflow</code> waves, <code>/swarm</code> for unbound parallelism, or explicit <code>execution_mode="serial"</code> (<code>stateful_builder</code>) in Antigravity—or link skills into Android Studio’s built-in Gemini Agent Mode.
             </p>
           </div>
 

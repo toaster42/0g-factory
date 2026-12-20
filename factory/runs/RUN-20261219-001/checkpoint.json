@@ -1,0 +1,259 @@
+{
+  "run_id": "RUN-20261219-001",
+  "spec_path": "factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md",
+  "spec_sha256": "a6c59f33a8d876e1cbd2625c8c28ec367272cc2ed7dc2cf872953f4793cb1a6f",
+  "target_project": ".",
+  "builder_workspace": "share",
+  "owner_conversation_id": "db868c6d-cccf-4781-94be-8ca69fd6dd5f",
+  "agent_conversations": [
+    {
+      "conversationId": "61a7a842-6fd8-4441-b68f-89a0471176e3",
+      "role": "Architect: Decompose Spec",
+      "phase": "phase1_architect",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "3a24825e-f547-42cd-bffb-6bf42998063e",
+      "role": "Wave 1 Build: T-02",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "9327e938-a6c0-466c-ac5b-dacd3c96408e",
+      "role": "Wave 1 Build: T-03",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "988b39b5-3e59-430e-bac6-68cf07b09a45",
+      "role": "Wave 1 Build: T-01",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "5f98cdd4-b683-45d2-8baa-e7a53e96e2af",
+      "role": "Wave 1 Integrator",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "54bc0e06-1c78-4f30-b912-4a6f5b3a9642",
+      "role": "Wave 2 Build: T-05",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "b7e9c6f2-72a8-417a-b958-0e97ec4c44df",
+      "role": "Wave 2 Build: T-04",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "753b2fe3-77f5-428b-b214-89cb081c212b",
+      "role": "Wave 2 Integrator",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "d495e379-a950-4aff-945c-5b81ae95668e",
+      "role": "Wave 3 Build: T-06",
+      "phase": "phase2_waves",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "54b55d2d-83a3-47f4-92a7-84b8ae1e77d3",
+      "role": "Reviewer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "pro"
+    },
+    {
+      "conversationId": "484b6478-d73b-4566-ac12-16140d5c449c",
+      "role": "QA Engineer (Stateful)",
+      "phase": "phase3_verify",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "a20a6965-4192-4ed4-90bf-94dafa90d03a",
+      "role": "Fix R1: SKILL.md",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "bcb60931-a8ff-4f30-a119-71e718603e5f",
+      "role": "Fix R1: release-packet.template.md",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "52e79383-5fbb-4840-aeee-b56f52fd6cb0",
+      "role": "Fix R1: test_workflows.py",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "223b30f2-17db-4c46-8bc7-749be7624500",
+      "role": "Fix R1: ship_feature.py",
+      "phase": "phase4_remediation",
+      "modelTier": "flash"
+    },
+    {
+      "conversationId": "1e485e15-981a-4d42-92cb-daea68dafa2f",
+      "role": "Release Manager: Gate 2 Packet",
+      "phase": "phase5_release",
+      "modelTier": "flash_lite"
+    },
+    {
+      "conversationId": "2894f520-be0a-4448-887d-97c105827c6a",
+      "role": "Process Improver: Retro Proposal",
+      "phase": "phase6_retro",
+      "modelTier": "pro"
+    }
+  ],
+  "budget_caps": {
+    "maxSpendUsd": null,
+    "maxToolCalls": null,
+    "exceeded": false,
+    "reason": "",
+    "triggeredAtPhase": "",
+    "spendCheckSkipped": false
+  },
+  "last_completed_phase": "phase6_retro",
+  "completed_waves": [
+    1,
+    2
+  ],
+  "task_results": {
+    "T-02": {
+      "branch_or_commit": "factory/RUN-20261219-001/T-02",
+      "changed_files": [
+        ".agents/plugins/0g-factory/skills/factory-orchestrator/SKILL.md",
+        ".agents/plugins/0g-factory/skills/factory-orchestrator/references/single-agent-mode.md",
+        ".agents/plugins/0g-factory/skills/factory-orchestrator/references/swarm-playbook.md"
+      ],
+      "notes": "Committed T-02 changes on branch factory/RUN-20261219-001/T-02 (d39040f) without touching unowned worktree files. factory-orchestrator/SKILL.md is 79 lines and 2318 estimated tokens (under the 300-line and 2500-token budgets).",
+      "status": "completed",
+      "task_id": "T-02",
+      "verification_summary": "Passed validate_skills.py (7 skills, 0 warnings, 0 violations; factory-orchestrator at 79 lines / 2318 est tokens), check_rules_budget.py (PASS, 8.24% budget utilization, 0 violations), audit_skill_package.py (PASS, 27 files scanned, 0 blocking findings), and full test suite tests/run_all_tests.ps1 (exit 0; plugin/hook tests, Python workflow tests, and cross-platform tests all passed)."
+    },
+    "T-03": {
+      "branch_or_commit": "factory/RUN-20261219-001/T-03",
+      "changed_files": [
+        ".agents/plugins/0g-factory/skills/factory-qa-gate/references/review-rubric.md",
+        ".agents/plugins/0g-factory/templates/release-packet.template.md",
+        "factory/templates/release-packet.template.md",
+        ".agents/plugins/0g-factory/skills/factory-release/SKILL.md",
+        ".agents/plugins/0g-factory/agents/factory_release_manager.md"
+      ],
+      "notes": "Committed on branch factory/RUN-20261219-001/T-03 (commit 95b96fd). Both release-packet.template.md copies are byte-for-byte identical (4610 bytes, CRLF) with all SPEC-007/SPEC-008 markers intact. Pre-existing dirty/untracked run state (factory/knowledge/ROADMAP.md, TODO/, factory/runs/RUN-20261219-001/, factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md) was left untouched and excluded from the commit.",
+      "status": "completed",
+      "task_id": "T-03",
+      "verification_summary": "All verification checks passed after final edits: byte-for-byte parity check on both release-packet.template.md copies (4610 bytes, 0 LF-only lines); validate_skills.py (7 skills, 0 warnings, 0 violations); check_rules_budget.py (8.24%, 0 violations); audit_skill_package.py (27 files, 0 blocking findings); powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 (exit 0, all PowerShell plugin/hook tests, test_workflows.py, and test_cross_platform.py passed)."
+    },
+    "T-01": {
+      "branch_or_commit": "factory/RUN-20261219-001/T-01",
+      "changed_files": [
+        ".agents/plugins/0g-factory/templates/prd.template.md",
+        "factory/templates/prd.template.md",
+        ".agents/plugins/0g-factory/templates/roadmap.template.md",
+        "factory/templates/roadmap.template.md",
+        ".agents/plugins/0g-factory/skills/factory-intake/SKILL.md",
+        ".agents/plugins/0g-factory/agents/factory_pm.md"
+      ],
+      "lessons": [],
+      "notes": "Committed strictly the 6 owned paths on branch factory/RUN-20261219-001/T-01 (commit aae15ce). Pre-existing dirty/untracked files (factory/knowledge/ROADMAP.md, factory/specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md, factory/runs/RUN-20261219-001/, TODO/) were left untouched.",
+      "status": "completed",
+      "task_id": "T-01",
+      "verification_summary": "Verified byte-for-byte CRLF parity between workspace and plugin copies of prd.template.md (1755 bytes) and roadmap.template.md (947 bytes), plus all AC-4 and AC-5 markers. Ran validate_skills.py (PASS: 7 skills, 0 warnings, 0 violations; factory-intake at 46 lines / 1298 est tokens), check_rules_budget.py (PASS: 8.24%, 0 violations), audit_skill_package.py (PASS: 0 blocking findings), and powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 (ALL 0G FACTORY VERIFICATION SUITES PASSED: test_plugin_and_hooks.ps1, test_workflows.py, test_cross_platform.py, with install-plugin.sh skipped on Windows host)."
+    },
+    "T-05": {
+      "branch_or_commit": "factory/RUN-20261219-001/T-05",
+      "changed_files": [
+        ".agents/plugins/0g-factory/plugin.json",
+        ".agents/plugins/0g-factory/README.md",
+        "README.md",
+        "docs/index.html"
+      ],
+      "lessons": [],
+      "notes": "Bumped plugin.json to 0.9.1 and synced .agents/plugins/0g-factory/README.md, README.md, and docs/index.html with serial execution mode (execution_mode=\"serial\" + stateful_builder), Gate 2 Patch Risk & Blast Radius grading (low | medium | high), intake roadmap alignment (minor_patch + spec-number bump), and new-project ROADMAP.md bootstrap. Committed on branch factory/RUN-20261219-001/T-05 (commit 2526e2d). Note: tests/test_workflows.py line 50 still asserts 0.9.0 until Wave 3 T-06 updates it, as expected.",
+      "status": "completed",
+      "task_id": "T-05",
+      "verification_summary": "JSON validity and v0.9.1 consistency across plugin.json, .agents/plugins/0g-factory/README.md, README.md, and docs/index.html passed; validate_skills.py (7/7 PASS, 0 warnings/violations), check_rules_budget.py (8.24% / PASS), audit_skill_package.py (PASS), tests/test_cross_platform.py (PASS, 1 macOS/Linux-only skip), and tests/test_plugin_and_hooks.ps1 (ALL PASSED, including v0.9.1 install-plugin check) all passed. tests/run_all_tests.ps1 exited 1 solely at tests/test_workflows.py:50 (AssertionError: Expected 0.9.0, got 0.9.1), which is deferred to Wave 3 T-06."
+    },
+    "T-04": {
+      "branch_or_commit": "factory/RUN-20261219-001/T-04",
+      "changed_files": [
+        ".agents/plugins/0g-factory/workflows/ship_feature.py"
+      ],
+      "lessons": [],
+      "notes": "Implemented execution_mode ('parallel' | 'serial'), stateful_builder reuse with [SERIAL BUILDER FALLBACK] one-shot recovery, 0.9.1 read_plugin_version fallback, checkpoint/metrics/summary executionMode+statefulBuilder fields, Phase 1 startup log updates, and Phase 5 Patch Risk & Blast Radius prompt instructions in ship_feature.py. Committed on factory/RUN-20261219-001/T-04 (49145a9).",
+      "status": "completed",
+      "task_id": "T-04",
+      "verification_summary": "Verified AST parse (wrapped in async def __wf__()) and compile(..., PyCF_ALLOW_TOP_LEVEL_AWAIT), ran targeted in-memory _run_ship_mock tests for serial mode / stateful builder / fallback / invalid execution_mode / 0.9.1 fallback / Patch Risk prompt (ALL_T04_BEHAVIOR_CHECKS_PASSED), ran python3 -B tests/test_workflows.py (ALL PYTHON WORKFLOW TESTS PASSED!), ran validate_skills.py + check_rules_budget.py + audit_skill_package.py (all PASS), and ran powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1 (ALL 0G FACTORY VERIFICATION SUITES PASSED!)."
+    }
+  },
+  "review_verdict": {
+    "advisory_notes": [
+      "REV-001 RESOLVED: factory/RUN-20261219-001/T-02 (d39040f) is merged into main at commit 3742c52; validate_skills.py reports factory-orchestrator PASS (79 lines, 2318 est tokens, 0 warnings/violations) and test_spec009_docs_and_rubric_contracts() passes.",
+      "REV-002 RESOLVED in workspace: all 5 T-03 files match commit 95b96fd exactly after CRLF normalization (lf_match=True for all 5), and both release-packet.template.md copies are byte-for-byte identical (4610 bytes, CRLF). Git branch factory/RUN-20261219-001/T-03 remains in 'git branch --no-merged HEAD' because .git was read-only in the sandbox; at Gate 2, commit the verified working-tree files and delete the superseded branch (or restore those 5 files and merge 95b96fd outside the sandbox before committing).",
+      "REV-003 RESOLVED: .agents/plugins/0g-factory/workflows/ship_feature.py adds is_branch_merged_into_head() (lines 517-535, rejecting empty and flag-like '-...' refs via git merge-base --is-ancestor with timeout=15) and gates checkpoint['completed_waves'] (lines 2171-2271) on both integration['status']=='completed' and every branch in branches_to_merge being an ancestor of HEAD, safely catching integrator exceptions and popping unmerged tasks from task_results. Follow-up: add a permanent regression test in tests/test_workflows.py for is_branch_merged_into_head() / unmerged-branch gating (currently verified only via ad-hoc temp-repo runs).",
+      "Test-integrity & anti-tampering audit PASSED: test-diff-audit.json reports hardViolations: [], 1 removed assertion (tests/test_workflows.py:50 '0.9.0' -> '0.9.1', justified by SPEC-009 Version Target and AC-6/AC-7), and 72 added assertions including Round 1 bool invalid-value checks (True, False) for execution_mode at tests/test_workflows.py:1708.",
+      "Gate 1 specSha256 immutability PASSED: SPEC-009 SHA-256 matches gate1-approved.json (a6c59f33a8d876e1cbd2625c8c28ec367272cc2ed7dc2cf872953f4793cb1a6f).",
+      "Pre-existing uncommitted factory/knowledge/ROADMAP.md line 3 still shows 'Current plugin version: **v0.9.0**' and line 22 lists SPEC-009 as 'draft'; reconcile to v0.9.1 / shipped at Gate 2 execution alongside setting Status: shipped in the spec.",
+      "Minor non-blocking polish items in ship_feature.py: line 2020 labels builder failures 'Parallel builder' (tag 'parallel-builder') in serial mode; load_or_init_checkpoint() (line 1221) does not validate or restore execution_mode/stateful_builder when resume=True; and is_branch_merged_into_head() does not reject literal 'HEAD' (low risk since audit_branch_ownership and Wave Integrator operate on expected task branch names)."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [
+      {
+        "agent_role": "factory_reviewer",
+        "category": "tooling",
+        "evidence_ref": "factory/runs/RUN-20261219-001/traces/events.jsonl; git branch --no-merged HEAD",
+        "id": "L-20261219-rev02",
+        "model_tier": "inherit",
+        "outcome": "verified_fix",
+        "project": ".",
+        "recommendation": "In Windows AppContainer sandboxes, treat git merge/ref-lock operations inside workspace='inherit' as requiring unsandboxed execution or deterministic post-wave ancestry checks; do not split multi-branch merges across partial sandbox-bypass retries without asserting every wave branch is an ancestor of HEAD.",
+        "root_cause": "Windows sandbox ACLs block writes to .git/ORIG_HEAD.lock during git merge --no-ff, causing partial BypassSandbox retries (dropping T-02/T-03 in Wave 1) and forcing manual working-tree diff application for T-03 during Round 1 remediation.",
+        "scope": "process",
+        "severity": "high",
+        "symptom": "Sandboxed workspace='inherit' builders fail 'git merge --no-ff' with 'fatal: update_ref failed for ref ORIG_HEAD: Permission denied', leaving task branch refs unmerged even when file diffs have zero conflicts.",
+        "tags": [
+          "windows",
+          "sandbox",
+          "git-merge",
+          "wave-integrator"
+        ],
+        "verified_pattern": "Verify integration['status']=='completed' and git merge-base --is-ancestor <branch> HEAD for every branch in branches_to_merge before advancing checkpoint['completed_waves']."
+      }
+    ],
+    "open_questions": [
+      "install-plugin.sh lifecycle test was skipped on this Windows host (covered on ubuntu-latest & macos-latest per tests/test_cross_platform.py).",
+      "Add permanent unit tests in tests/test_workflows.py covering the new is_branch_merged_into_head() and Phase 2 post-integrator gating added for REV-003 (follow-up).",
+      "At Gate 2, decide whether to commit the verified working-tree edits (including T-03, REV-003, and T-06) and remove the superseded factory/RUN-20261219-001/T-03 branch, or restore the 5 T-03 files and merge 95b96fd cleanly outside the sandbox before committing."
+    ],
+    "summary": "APPROVED (0 critical/high blocking defects remaining). Remediation Round 1 resolved REV-001 (T-02 merged at 3742c52), REV-002 (all 5 T-03 files match commit 95b96fd with byte-for-byte release-packet.template.md parity at 4610 bytes CRLF), and REV-003 (ship_feature.py adds is_branch_merged_into_head() and gates completed_waves on integrator status plus git merge-base --is-ancestor). Full verification suite passes cleanly: validate_skills.py (7 skills, 0 warnings, 0 violations), check_rules_budget.py (8.24%, 0 violations), audit_skill_package.py (27 files, 0 blocking findings), and tests/run_all_tests.ps1 (exit 0: plugin/hook tests, all 13 Python workflow tests including SPEC-009, and cross-platform tests with 1 Windows-host skip for install-plugin.sh). Non-blocking Gate 2 hygiene notes (superseded unmerged ref factory/RUN-20261219-001/T-03, ROADMAP.md v0.9.0/draft sync) are recorded in advisory_notes."
+  },
+  "qa_verdict": {
+    "advisory_notes": [
+      "Note: Remediation Round 1 merged T-02 cleanly into main (commit 3742c52) and applied T-03, ship_feature.py REV-003 integration guard, and tests/test_workflows.py QA-03 updates in the working tree (uncommitted); Gate 2 release packaging should verify/commit working-tree changes as appropriate.",
+      "install-plugin.sh lifecycle test in tests/test_cross_platform.py was skipped on this Windows host (covered on ubuntu-latest and macos-latest)."
+    ],
+    "approved": true,
+    "blocking_defects": [],
+    "lessons": [],
+    "summary": "QA verification PASSED (approved=true). After Remediation Round 1, all stack verification commands exited 0: validate_skills.py (7 skills, 0 warnings, 0 violations), check_rules_budget.py (8.24% < 50%, 0 violations), audit_skill_package.py (27 files, 0 blocking findings), and tests/run_all_tests.ps1 (running test_plugin_and_hooks.ps1, tests/test_workflows.py, and tests/test_cross_platform.py). All acceptance criteria AC-1..AC-7 are traced and verified, template byte-for-byte parity and Gate 1 specSha256 immutability hold, and schema-validated factory/runs/RUN-20261219-001/verification-passed.json has been written."
+  },
+  "visual_verdict": {
+    "approved": true,
+    "summary": "Visual QA disabled (visual_qa=False).",
+    "blocking_defects": []
+  },
+  "fix_round": 1,
+  "release_result": {
+    "packet_path": "factory/runs/RUN-20261219-001/release-packet.md",
+    "readiness": "READY_FOR_GATE_2",
+    "summary": "Run RUN-20261219-001 (SPEC-009: Serial Execution Mode, Patch-Risk Grading & Roadmap Alignment) has been successfully packaged into factory/runs/RUN-20261219-001/release-packet.md. All AC-1..AC-7 traceability checks, automated verification receipts (validate_skills.py, check_rules_budget.py, audit_skill_package.py, run_all_tests.ps1), adversarial review/QA verdicts (approved, round 1 remediation resolved REV-001, REV-002, and REV-003), efficiency telemetry, linear walkthrough, key trade-offs, spec delta reconciliation, and public docs sync to v0.9.1 are fully documented. Active run lock status updated to gate2_pending. Ready for explicit human Gate 2 approval, spec reconciliation, branch push, and PR creation."
+  },
+  "updated_at_utc": "2026-12-19T06:08:17Z",
+  "base_head_ref": "4ec505ffe890b823d0e02ac2e904ff642b79f258"
+}

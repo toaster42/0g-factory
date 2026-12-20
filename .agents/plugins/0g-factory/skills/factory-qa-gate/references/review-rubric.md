@@ -7,6 +7,16 @@
 - **medium** *(Non-blocking unless repeated)*: Maintainability issue, missing negative-path unit test, suboptimal error message, or minor tech debt.
 - **low** *(Advisory)*: Style nit, naming polish, or optional cleanup.
 
+## Patch Risk vs. Problem Severity
+
+Defect **severity** (`critical | high | medium | low`) measures the impact of an identified defect; **Patch Risk** (`low | medium | high`) measures the blast radius and overall confidence in shipping the patch. A patch with `0` open blocking defects can still carry `medium` or `high` shipping risk.
+
+- **low**: Shippable as-is with no caveats. Small, well-isolated blast radius; behavior and edge cases are thoroughly covered by automated checks and/or verified manual evidence; rollback is trivial and no hidden operational or config dependencies remain.
+- **medium**: Shippable with explicit caveats or targeted follow-up. Moderate blast radius (cross-module contracts, shared configuration, partial test coverage, or unverified manual/UI edge cases) whose residual risk must be surfaced explicitly at Gate 2.
+- **high**: Broad blast radius or low shipping confidence (auth/security boundaries, data migrations, destructive state changes, critical-path rewrites, missing integration coverage, or unproven rollback). Requires heightened human scrutiny or additional verification before Gate 2 approval.
+
+> **Invariant**: **`low` risk means shippable as-is with no caveats.** **Passing CI / green tests alone never auto-qualify a patch as `low` risk** — untested edge cases, auth/migration/config blast radius, incomplete observability, or unverified manual flows keep Patch Risk at `medium` or `high`.
+
 ## Security Quick-Check
 
 1. No hardcoded API keys, tokens, passwords, or private keys in source or tests.

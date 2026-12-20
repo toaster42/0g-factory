@@ -28,6 +28,13 @@ Concise changelog of user-visible and architectural changes.
 - **Reviewer Verdict**: `APPROVED` (Rounds: `<N>`, Blocking Defects Remaining: `0`)
 - **QA Verdict**: `APPROVED` (Rounds: `<N>`, Blocking Defects Remaining: `0`)
 
+### Patch Risk & Blast Radius
+
+- **Patch Risk**: `low` | `medium` | `high` *(see `factory-qa-gate/references/review-rubric.md` — `low` means shippable as-is with no caveats; passing CI/tests alone never auto-qualifies as `low` risk)*
+- **Blast Radius**: `<affected subsystems, contracts, configs, or user flows>`
+- **Risk Rationale**: `<evidence-backed justification covering blast radius, test/edge-case coverage, and operational exposure — never "CI passed" alone>`
+- **Caveats / Residual Risk**: `<None — shippable as-is | explicit caveats, unverified flows, or follow-up monitoring>`
+
 ## 5. Efficiency & Cost Telemetry
 
 - **Metrics File**: `factory/runs/<RUN-ID>/metrics.json`

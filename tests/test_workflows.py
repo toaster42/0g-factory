@@ -47,7 +47,7 @@ def test_workflows_ast_and_portability():
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "0g-factory"
-    assert manifest["version"] == "0.9.0", f"Expected 0.9.0, got {manifest['version']}"
+    assert manifest["version"] == "0.9.1", f"Expected 0.9.1, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
     expected_ver_tag = f"v{manifest['version']}"
@@ -78,12 +78,38 @@ def test_json_manifests_and_eval_suite():
     ws_prd_bytes = (REPO_ROOT / "factory" / "templates" / "prd.template.md").read_bytes()
     assert plugin_prd_bytes == ws_prd_bytes, "Workspace and plugin prd.template.md diverged"
     prd_text = plugin_prd_bytes.decode("utf-8")
+    assert "- **Track**:" in prd_text, "Missing '- **Track**:' in prd.template.md"
     assert "### Public Docs & Project Page Impact" in prd_text, "Missing '### Public Docs & Project Page Impact' in prd.template.md"
+    assert "### Roadmap Alignment Check" in prd_text, "Missing '### Roadmap Alignment Check' in prd.template.md"
+
+    plugin_rm_path = PLUGIN_ROOT / "templates" / "roadmap.template.md"
+    ws_rm_path = REPO_ROOT / "factory" / "templates" / "roadmap.template.md"
+    assert plugin_rm_path.is_file(), f"Missing {plugin_rm_path}"
+    assert ws_rm_path.is_file(), f"Missing {ws_rm_path}"
+    plugin_rm_bytes = plugin_rm_path.read_bytes()
+    ws_rm_bytes = ws_rm_path.read_bytes()
+    assert plugin_rm_bytes == ws_rm_bytes, "Workspace and plugin roadmap.template.md diverged"
+    rm_text = plugin_rm_bytes.decode("utf-8")
+    for sec in (
+        "Shipped",
+        "Minor Patches",
+        "Now",
+        "Next",
+        "Later",
+        "Risks / Dependencies",
+        "Open Questions",
+    ):
+        assert sec in rm_text, f"Missing '{sec}' in roadmap.template.md"
 
     plugin_rp_bytes = (PLUGIN_ROOT / "templates" / "release-packet.template.md").read_bytes()
     ws_rp_bytes = (REPO_ROOT / "factory" / "templates" / "release-packet.template.md").read_bytes()
     assert plugin_rp_bytes == ws_rp_bytes, "Workspace and plugin release-packet.template.md diverged"
     rp_text = plugin_rp_bytes.decode("utf-8")
+    assert "## 4. Adversarial Review & Remediation Summary" in rp_text
+    sec4 = rp_text.split("## 4. Adversarial Review & Remediation Summary", 1)[1].split("## 5.", 1)[0]
+    assert "Patch Risk" in sec4, "Missing 'Patch Risk' in release-packet.template.md Section 4"
+    assert "Blast Radius" in sec4, "Missing 'Blast Radius' in release-packet.template.md Section 4"
+    assert "low | medium | high" in sec4.replace("`", ""), "Missing 'low | medium | high' in release-packet.template.md Section 4"
     assert "## 5. Efficiency & Cost Telemetry" in rp_text
     sec5 = rp_text.split("## 5. Efficiency & Cost Telemetry", 1)[1].split("## 6.", 1)[0]
     for marker in (
@@ -146,7 +172,7 @@ def test_json_manifests_and_eval_suite():
     print(f"[PASS] plugin.json (v{manifest['version']}), hooks.json, lesson.schema.json (model_tier/trace_ref), and trigger-suite.json v2.0 ({total} queries across train/val/test)")
 
 
-async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phases=None, conv_id_fn=None):
+async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phases=None, conv_id_fn=None, on_agent_init=None):
     wf_path = WF_DIR / wf_name
     src = wf_path.read_text(encoding="utf-8")
     wrapped = "async def __wf__():\n" + "\n".join("    " + ln for ln in src.splitlines()) + "\n"
@@ -157,10 +183,13 @@ async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phas
             self.schema = schema
             self.role = role
             self.type_name = type_name
+            self.workspace = workspace
             self.model = model
             self.turns = 0
             if conv_id_fn is not None:
                 self.conversation_id = conv_id_fn(role, type_name, model)
+            if on_agent_init is not None:
+                on_agent_init(self)
 
         def __await__(self):
             async def _go():
@@ -206,9 +235,16 @@ async def _run_workflow_mock(wf_name, ws_dir, run_args, handler, logs=None, phas
     return buf.getvalue()
 
 
-async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None, conv_id_fn=None):
+async def _run_ship_mock(ws_dir, run_args, handler, logs=None, phases=None, conv_id_fn=None, on_agent_init=None):
     return await _run_workflow_mock(
-        "ship_feature.py", ws_dir, run_args, handler, logs=logs, phases=phases, conv_id_fn=conv_id_fn
+        "ship_feature.py",
+        ws_dir,
+        run_args,
+        handler,
+        logs=logs,
+        phases=phases,
+        conv_id_fn=conv_id_fn,
+        on_agent_init=on_agent_init,
     )
 
 
@@ -1560,9 +1596,447 @@ async def test_ship_feature_spec008_phase5_release_prompt():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_spec009_docs_and_rubric_contracts():
+    """Verify SPEC-009 AC-2..AC-6 contracts across orchestrator, rubric, release, intake, docs, and read_plugin_version."""
+    orch_skill = (PLUGIN_ROOT / "skills" / "factory-orchestrator" / "SKILL.md").read_text(encoding="utf-8")
+    assert "execution_mode" in orch_skill and '"serial"' in orch_skill and "ship_feature.py" in orch_skill, (
+        "factory-orchestrator/SKILL.md must document explicit execution_mode 'serial' ship_feature.py path"
+    )
+    assert "single-agent-mode.md" in orch_skill and "swarm-playbook.md" in orch_skill
+
+    sam_text = (PLUGIN_ROOT / "skills" / "factory-orchestrator" / "references" / "single-agent-mode.md").read_text(encoding="utf-8")
+    assert "tightly coupled" in sam_text.lower(), "single-agent-mode.md must cover tightly coupled work"
+    assert "hybrid" in sam_text.lower() and "factory_reviewer" in sam_text and "factory_qa" in sam_text, (
+        "single-agent-mode.md must document hybrid fresh-reviewer/QA option"
+    )
+
+    swarm_text = (PLUGIN_ROOT / "skills" / "factory-orchestrator" / "references" / "swarm-playbook.md").read_text(encoding="utf-8")
+    assert "unbound parallelism" in swarm_text.lower(), "swarm-playbook.md must name unbound parallelism"
+    assert "Do NOT use" in swarm_text and "/swarm" in swarm_text, "swarm-playbook.md must include Do NOT use /swarm guard"
+
+    rubric_text = (PLUGIN_ROOT / "skills" / "factory-qa-gate" / "references" / "review-rubric.md").read_text(encoding="utf-8")
+    assert "Patch Risk" in rubric_text, "review-rubric.md must define Patch Risk"
+    assert "severity" in rubric_text.lower() and "low | medium | high" in rubric_text.replace("`", ""), (
+        "review-rubric.md must separate defect severity from low | medium | high Patch Risk"
+    )
+    assert "shippable as-is with no caveats" in rubric_text.lower(), (
+        "review-rubric.md must state low risk means shippable as-is with no caveats"
+    )
+    rubric_lower = rubric_text.lower()
+    assert ("passing ci" in rubric_lower or "passing tests" in rubric_lower) and "never auto-qualif" in rubric_lower, (
+        "review-rubric.md must state passing tests/CI alone never auto-qualifies a patch as low risk"
+    )
+
+    rel_skill = (PLUGIN_ROOT / "skills" / "factory-release" / "SKILL.md").read_text(encoding="utf-8")
+    rel_agent = (PLUGIN_ROOT / "agents" / "factory_release_manager.md").read_text(encoding="utf-8")
+    assert "Patch Risk" in rel_skill, "factory-release/SKILL.md must require Patch Risk"
+    assert "Patch Risk" in rel_agent, "factory_release_manager.md must require Patch Risk"
+
+    intake_skill = (PLUGIN_ROOT / "skills" / "factory-intake" / "SKILL.md").read_text(encoding="utf-8")
+    pm_agent = (PLUGIN_ROOT / "agents" / "factory_pm.md").read_text(encoding="utf-8")
+    for label, txt in (("factory-intake/SKILL.md", intake_skill), ("factory_pm.md", pm_agent)):
+        assert "ROADMAP.md" in txt and "Roadmap Alignment" in txt, f"{label} must require ROADMAP.md alignment"
+        assert "minor_patch" in txt, f"{label} must classify out-of-roadmap work as minor_patch"
+        assert "increment" in txt.lower() and "spec" in txt.lower(), (
+            f"{label} must instruct incrementing upcoming planned spec numbers"
+        )
+        assert (
+            "factory/knowledge/ROADMAP.md" in txt
+            and "roadmap.template.md" in txt
+            and "bootstrap" in txt.lower()
+        ), f"{label} must instruct bootstrapping factory/knowledge/ROADMAP.md from roadmap.template.md"
+
+    docs_html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    assert "serial" in docs_html.lower() and "patch risk" in docs_html.lower(), (
+        "docs/index.html must mention serial mode and patch risk"
+    )
+    assert "v0.9.1" in (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "v0.9.1" in (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+
+    ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
+    ship_tree = ast.parse(
+        "async def __wf__():\n" + "\n".join("    " + ln for ln in ship_src.splitlines()) + "\n",
+        filename="ship_feature.py",
+    )
+    rpv_ns = {"Path": pathlib.Path, "json": json}
+    for node in ship_tree.body[0].body:
+        if isinstance(node, ast.FunctionDef) and node.name == "read_plugin_version":
+            exec(compile(ast.Module(body=[node], type_ignores=[]), "ship_feature.py", "exec"), rpv_ns)
+            break
+    assert "read_plugin_version" in rpv_ns, "Missing read_plugin_version in ship_feature.py"
+    tmp_missing = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-rpv-"))
+    try:
+        assert rpv_ns["read_plugin_version"](tmp_missing) == "0.9.1"
+    finally:
+        shutil.rmtree(tmp_missing, ignore_errors=True)
+
+    print("[PASS] SPEC-009 docs, rubric, intake roadmap alignment, v0.9.1 sync & read_plugin_version fallback OK")
+
+
+async def test_ship_feature_spec009_serial_mode():
+    """Verify SPEC-009 AC-1 & AC-3: execution_mode validation, serial/stateful_builder execution, fallback, and Patch Risk prompt."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-s009-"))
+    try:
+        def _setup_ws(name, run_id, spec_rel, ac_ids, with_git=False):
+            ws = tmp / name
+            (ws / "src").mkdir(parents=True)
+            (ws / "tests").mkdir(parents=True)
+            (ws / "factory" / "specs").mkdir(parents=True)
+            run_dir = ws / "factory" / "runs" / run_id
+            run_dir.mkdir(parents=True)
+            (ws / "factory" / "lessons" / "raw").mkdir(parents=True)
+            (ws / "src" / "a.py").write_text("a = 1\n", encoding="utf-8")
+            (ws / "src" / "b.py").write_text("b = 1\n", encoding="utf-8")
+            (ws / "src" / "c.py").write_text("c = 1\n", encoding="utf-8")
+            (ws / "tests" / "test_app.py").write_text("def test_ok():\n    assert 1 == 1\n", encoding="utf-8")
+            spec_p = ws / spec_rel
+            ac_lines = "\n".join(f"- **{ac}**: verified" for ac in ac_ids)
+            spec_p.write_text(f"# SPEC-009 Test\n{ac_lines}\n", encoding="utf-8")
+            sha = hashlib.sha256(spec_p.read_bytes()).hexdigest()
+            (run_dir / "gate1-approved.json").write_text(
+                json.dumps({"runId": run_id, "specSha256": sha, "acceptanceCriteria": ac_ids}),
+                encoding="utf-8",
+            )
+            if with_git:
+                subprocess.run(["git", "-C", str(ws), "init"], capture_output=True, check=True)
+                subprocess.run(["git", "-C", str(ws), "config", "user.email", "ci@test.local"], capture_output=True, check=True)
+                subprocess.run(["git", "-C", str(ws), "config", "user.name", "CI"], capture_output=True, check=True)
+                subprocess.run(["git", "-C", str(ws), "add", "."], capture_output=True, check=True)
+                subprocess.run(["git", "-C", str(ws), "commit", "-m", "init"], capture_output=True, check=True)
+            return ws, run_dir
+
+        # 1. Invalid execution_mode raises ValueError
+        ws_inv, _ = _setup_ws("ws-inv", "RUN-INV-001", "factory/specs/SPEC-INV.md", ["AC-1"])
+        for bad_mode in ("turbo", "", True, False):
+            raised = False
+            try:
+                await _run_ship_mock(
+                    ws_inv,
+                    {
+                        "spec_path": "factory/specs/SPEC-INV.md",
+                        "run_id": "RUN-INV-001",
+                        "execution_mode": bad_mode,
+                        "plugin_root": str(PLUGIN_ROOT),
+                    },
+                    lambda r, t, p, s, turn: None,
+                )
+            except ValueError:
+                raised = True
+            assert raised, f"Expected ValueError for execution_mode={bad_mode!r}"
+
+        # 2. Default run (omitted execution_mode) records executionMode='parallel', statefulBuilder=False
+        ws_def, run_def = _setup_ws("ws-def", "RUN-DEF-001", "factory/specs/SPEC-DEF.md", ["AC-1"])
+
+        async def h_def(role, tname, prompt, schema, turn):
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-DEF",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [{"wave_index": 1, "tasks": [{"id": "T-01", "title": "One", "owned_paths": ["src/a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"}]}],
+                }
+            if role == "Wave 1 Build: T-01":
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["src/a.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run_def, "RUN-DEF-001", "factory/specs/SPEC-DEF.md", ["AC-1"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-DEF-001/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role in default test: {role}")
+
+        def_out = await _run_ship_mock(
+            ws_def,
+            {"spec_path": "factory/specs/SPEC-DEF.md", "run_id": "RUN-DEF-001", "plugin_root": str(PLUGIN_ROOT)},
+            h_def,
+        )
+        def_summary = json.loads(def_out)
+        def_metrics = json.loads((run_def / "metrics.json").read_text(encoding="utf-8"))
+        assert def_summary["executionMode"] == "parallel" and def_summary["statefulBuilder"] is False, def_summary
+        assert def_metrics["executionMode"] == "parallel" and def_metrics["statefulBuilder"] is False, def_metrics
+
+        # 3. execution_mode="serial" with disjoint Wave 1 (T-01, T-02) & Wave 2 (T-03), builder_workspace="share"
+        ws_ser, run_ser = _setup_ws(
+            "ws-ser", "RUN-SER-001", "factory/specs/SPEC-SER.md", ["AC-1", "AC-2"], with_git=True
+        )
+        ser_agents = []
+        ser_roles = []
+        ser_builder_turns = []
+        ser_in_flight = 0
+        ser_max_in_flight = 0
+        ser_reviewer_prompts = []
+        ser_p5_prompts = []
+
+        async def h_ser(role, tname, prompt, schema, turn):
+            nonlocal ser_in_flight, ser_max_in_flight
+            ser_roles.append(role)
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-SER",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {
+                            "wave_index": 1,
+                            "tasks": [
+                                {"id": "T-01", "title": "First", "owned_paths": ["src/a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                                {"id": "T-02", "title": "Second", "owned_paths": ["src/b.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                            ],
+                        },
+                        {
+                            "wave_index": 2,
+                            "tasks": [
+                                {"id": "T-03", "title": "Third", "owned_paths": ["src/c.py", "tests/test_app.py"], "acceptance_criteria": ["AC-2"], "instructions": "do"},
+                            ],
+                        },
+                    ],
+                }
+            if role == "Builder (Stateful)":
+                ser_in_flight += 1
+                ser_max_in_flight = max(ser_max_in_flight, ser_in_flight)
+                await asyncio.sleep(0.01)
+                try:
+                    ser_builder_turns.append(turn)
+                    if turn == 1:
+                        (ws_ser / "src" / "a.py").write_text("a = 2\n", encoding="utf-8")
+                        return {"task_id": "T-01", "status": "completed", "changed_files": ["src/a.py"], "verification_summary": "ok"}
+                    if turn == 2:
+                        (ws_ser / "src" / "b.py").write_text("b = 2\n", encoding="utf-8")
+                        return {"task_id": "T-02", "status": "completed", "changed_files": ["src/b.py"], "verification_summary": "ok"}
+                    if turn == 3:
+                        (ws_ser / "src" / "c.py").write_text("c = 2\n", encoding="utf-8")
+                        (ws_ser / "tests" / "test_app.py").write_text("def test_ok():\n    assert 2 == 2\n", encoding="utf-8")
+                        return {"task_id": "T-03", "status": "completed", "changed_files": ["src/c.py", "tests/test_app.py"], "verification_summary": "ok"}
+                finally:
+                    ser_in_flight -= 1
+            if role == "Reviewer (Stateful)":
+                assert tname == "factory_reviewer"
+                ser_reviewer_prompts.append(prompt or "")
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                assert tname == "factory_qa"
+                _write_valid_receipt(run_ser, "RUN-SER-001", "factory/specs/SPEC-SER.md", ["AC-1", "AC-2"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                ser_p5_prompts.append(prompt or "")
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-SER-001/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role in serial mode test: {role}")
+
+        ser_out = await _run_ship_mock(
+            ws_ser,
+            {
+                "spec_path": "factory/specs/SPEC-SER.md",
+                "run_id": "RUN-SER-001",
+                "execution_mode": "serial",
+                "builder_workspace": "share",
+                "plugin_root": str(PLUGIN_ROOT),
+            },
+            h_ser,
+            on_agent_init=lambda ag: ser_agents.append((ag.role, ag.type_name, ag.workspace, id(ag))),
+        )
+        ser_summary = json.loads(ser_out)
+        ser_metrics = json.loads((run_ser / "metrics.json").read_text(encoding="utf-8"))
+        ser_cp = json.loads((run_ser / "checkpoint.json").read_text(encoding="utf-8"))
+        ser_prog = (run_ser / "progress.md").read_text(encoding="utf-8")
+
+        assert ser_summary["readiness"] == "READY_FOR_GATE_2"
+        assert ser_summary["executionMode"] == "serial" and ser_summary["statefulBuilder"] is True, ser_summary
+        assert ser_metrics["executionMode"] == "serial" and ser_metrics["statefulBuilder"] is True, ser_metrics
+        assert ser_cp["execution_mode"] == "serial" and ser_cp["stateful_builder"] is True, ser_cp
+        assert ser_cp["completed_waves"] == [1, 2]
+        assert "- [x] **W1** (2/2)" in ser_prog and "- [x] **W2** (1/1)" in ser_prog and "gate2_pending" in ser_prog
+        assert ser_max_in_flight == 1, f"Serial mode ran builders concurrently: max_in_flight={ser_max_in_flight}"
+        assert ser_builder_turns == [1, 2, 3], f"Expected single Builder (Stateful) turns [1, 2, 3], got {ser_builder_turns}"
+        sb_instances = [item for item in ser_agents if item[0] == "Builder (Stateful)"]
+        assert len(sb_instances) == 1 and sb_instances[0][1] == "factory_builder"
+        assert all(ws == "inherit" for _, _, ws, _ in ser_agents), f"Expected all agents workspace='inherit': {ser_agents}"
+        assert not any("Integrator" in r or "Verify" in r for r in ser_roles), f"Unexpected Integrator/Verify in serial mode: {ser_roles}"
+        assert "Reviewer (Stateful)" in ser_roles and "QA Engineer (Stateful)" in ser_roles
+        audit_json = json.loads((run_ser / "traces" / "test-diff-audit.json").read_text(encoding="utf-8"))
+        assert audit_json["modifiedTestDiffs"] and audit_json["modifiedTestDiffs"][0]["file"] == "tests/test_app.py"
+        assert ser_reviewer_prompts and "Mandatory Test-Integrity & Anti-Tampering Audit" in ser_reviewer_prompts[0]
+        assert len(ser_p5_prompts) == 1
+        for marker in ("Patch Risk", "Blast Radius", "low | medium | high", "shippable as-is with no caveats"):
+            assert marker in ser_p5_prompts[0], f"Missing '{marker}' in Phase 5 prompt"
+        assert "passing ci/tests alone never auto-qualif" in ser_p5_prompts[0].lower()
+
+        # 4. Inherit ownership enforcement preserved in serial mode
+        ws_own, _ = _setup_ws("ws-own", "RUN-OWN-001", "factory/specs/SPEC-OWN.md", ["AC-1"])
+        own_logs = []
+
+        async def h_own(role, tname, prompt, schema, turn):
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-OWN",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [{"wave_index": 1, "tasks": [{"id": "T-01", "title": "Owned", "owned_paths": ["src/a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"}]}],
+                }
+            if role == "Builder (Stateful)":
+                (ws_own / "rogue_serial.py").write_text("bad = True\n", encoding="utf-8")
+                return {"task_id": "T-01", "status": "completed", "changed_files": ["src/a.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": False, "summary": "blocked", "blocking_defects": [{"id": "D-1", "severity": "high", "file": "rogue_serial.py", "description": "rogue", "fix_hint": "rm"}]}
+            if role == "QA Engineer (Stateful)":
+                return {"approved": False, "summary": "blocked", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "ESCALATED", "packet_path": "factory/runs/RUN-OWN-001/escalation-report.md", "summary": "blocked"}
+            raise AssertionError(f"Unexpected role in serial ownership test: {role}")
+
+        await _run_ship_mock(
+            ws_own,
+            {
+                "spec_path": "factory/specs/SPEC-OWN.md",
+                "run_id": "RUN-OWN-001",
+                "execution_mode": "serial",
+                "max_fix_rounds": 0,
+                "plugin_root": str(PLUGIN_ROOT),
+            },
+            h_own,
+            logs=own_logs,
+        )
+        assert any("[OWNERSHIP VIOLATION] Task T-01 (inherit)" in ln for ln in own_logs), own_logs
+
+        # 5. Fallback test: Builder (Stateful) raises on T-02 -> fresh Wave 1 Build: T-02 factory_builder succeeds
+        ws_fb, run_fb = _setup_ws("ws-fb", "RUN-FB-001", "factory/specs/SPEC-FB.md", ["AC-1"])
+        fb_agents = []
+        fb_logs = []
+        fb_roles = []
+
+        async def h_fb(role, tname, prompt, schema, turn):
+            fb_roles.append((role, tname))
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-FB",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {
+                            "wave_index": 1,
+                            "tasks": [
+                                {"id": "T-01", "title": "First", "owned_paths": ["src/a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                                {"id": "T-02", "title": "Second", "owned_paths": ["src/b.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                            ],
+                        },
+                        {
+                            "wave_index": 2,
+                            "tasks": [
+                                {"id": "T-03", "title": "Third", "owned_paths": ["src/c.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                            ],
+                        },
+                    ],
+                }
+            if role == "Builder (Stateful)":
+                if "Implement Task T-02:" in (prompt or ""):
+                    raise RuntimeError("Simulated stateful builder failure")
+                tid = "T-01" if "Implement Task T-01:" in (prompt or "") else "T-03"
+                return {"task_id": tid, "status": "completed", "changed_files": ["src/a.py" if tid == "T-01" else "src/c.py"], "verification_summary": "ok"}
+            if role == "Wave 1 Build: T-02":
+                assert tname == "factory_builder"
+                return {"task_id": "T-02", "status": "completed", "changed_files": ["src/b.py"], "verification_summary": "fallback ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run_fb, "RUN-FB-001", "factory/specs/SPEC-FB.md", ["AC-1"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-FB-001/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role in fallback test: {role}")
+
+        fb_out = await _run_ship_mock(
+            ws_fb,
+            {
+                "spec_path": "factory/specs/SPEC-FB.md",
+                "run_id": "RUN-FB-001",
+                "execution_mode": "serial",
+                "stateful_builder": True,
+                "plugin_root": str(PLUGIN_ROOT),
+            },
+            h_fb,
+            logs=fb_logs,
+            on_agent_init=lambda ag: fb_agents.append((ag.role, ag.type_name, ag.workspace)),
+        )
+        fb_summary = json.loads(fb_out)
+        assert fb_summary["readiness"] == "READY_FOR_GATE_2"
+        assert any("[SERIAL BUILDER FALLBACK]" in ln for ln in fb_logs), fb_logs
+        assert ("Wave 1 Build: T-02", "factory_builder") in fb_roles
+        assert all(ws == "inherit" for _, _, ws in fb_agents)
+
+        # 6. execution_mode="serial" with stateful_builder=False -> sequential one-shot Wave * Build: T-* agents
+        ws_os, run_os = _setup_ws("ws-os", "RUN-OS-001", "factory/specs/SPEC-OS.md", ["AC-1"])
+        os_agents = []
+        os_roles = []
+
+        async def h_os(role, tname, prompt, schema, turn):
+            os_roles.append(role)
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-OS",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [
+                        {
+                            "wave_index": 1,
+                            "tasks": [
+                                {"id": "T-01", "title": "First", "owned_paths": ["src/a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                                {"id": "T-02", "title": "Second", "owned_paths": ["src/b.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                            ],
+                        },
+                        {
+                            "wave_index": 2,
+                            "tasks": [
+                                {"id": "T-03", "title": "Third", "owned_paths": ["src/c.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                            ],
+                        },
+                    ],
+                }
+            if role in ("Wave 1 Build: T-01", "Wave 1 Build: T-02", "Wave 2 Build: T-03"):
+                tid = role.split(": ")[1]
+                return {"task_id": tid, "status": "completed", "changed_files": ["src/a.py"], "verification_summary": "ok"}
+            if role == "Reviewer (Stateful)":
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "QA Engineer (Stateful)":
+                _write_valid_receipt(run_os, "RUN-OS-001", "factory/specs/SPEC-OS.md", ["AC-1"])
+                return {"approved": True, "summary": "ok", "blocking_defects": []}
+            if role == "Release Manager: Gate 2 Packet":
+                return {"readiness": "READY_FOR_GATE_2", "packet_path": "factory/runs/RUN-OS-001/release-packet.md", "summary": "ok"}
+            raise AssertionError(f"Unexpected role in serial one-shot test: {role}")
+
+        os_out = await _run_ship_mock(
+            ws_os,
+            {
+                "spec_path": "factory/specs/SPEC-OS.md",
+                "run_id": "RUN-OS-001",
+                "execution_mode": "serial",
+                "stateful_builder": False,
+                "builder_workspace": "share",
+                "plugin_root": str(PLUGIN_ROOT),
+            },
+            h_os,
+            on_agent_init=lambda ag: os_agents.append((ag.role, ag.type_name, ag.workspace)),
+        )
+        os_summary = json.loads(os_out)
+        os_metrics = json.loads((run_os / "metrics.json").read_text(encoding="utf-8"))
+        assert os_summary["executionMode"] == "serial" and os_summary["statefulBuilder"] is False, os_summary
+        assert os_metrics["executionMode"] == "serial" and os_metrics["statefulBuilder"] is False, os_metrics
+        assert "Builder (Stateful)" not in os_roles
+        assert [r for r in os_roles if r.startswith("Wave ")] == [
+            "Wave 1 Build: T-01",
+            "Wave 1 Build: T-02",
+            "Wave 2 Build: T-03",
+        ]
+        assert all(ws == "inherit" for _, _, ws in os_agents)
+
+        print("[PASS] ship_feature.py SPEC-009 serial mode, stateful_builder, fallback, and Patch Risk prompt OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
+    test_spec009_docs_and_rubric_contracts()
     asyncio.run(test_ship_feature_checkpoint_resume())
     asyncio.run(test_ship_feature_live_parallel_checkoffs())
     asyncio.run(test_ship_feature_spec005_guards())
@@ -1572,4 +2046,5 @@ if __name__ == "__main__":
     asyncio.run(test_ship_feature_spec007_telemetry_and_resume_conversations())
     asyncio.run(test_ship_feature_spec007_budget_caps_and_missing_transcripts())
     asyncio.run(test_ship_feature_spec008_phase5_release_prompt())
+    asyncio.run(test_ship_feature_spec009_serial_mode())
     print("ALL PYTHON WORKFLOW TESTS PASSED!")
