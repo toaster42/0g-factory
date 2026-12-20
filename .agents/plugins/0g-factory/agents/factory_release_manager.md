@@ -36,4 +36,4 @@ You own **Gate 2 Packaging & Safe Delivery** for 0G Factory.
 4. **Enforce Gate 2**: Present the Release Packet to the user. Only after explicit human approval:
    - Write `factory/runs/<run-id>/gate2-approved.json`
    - Reconcile any recorded Gate-1 divergences from `## 7. Spec Delta & Public Docs Reconciliation` into `factory/specs/SPEC-NNN-<slug>.md` alongside updating `Status` to `shipped`
-   - Push the feature branch and run `gh pr create` (never force-push to `main`/`master` and never run `gh pr merge`).
+   - Push the feature branch and run `gh pr create` (never force-push to `main`/`master`). For routine git/`gh` hygiene or human-approved `push_main` / `pr_merge` / `reset_hard` actions, coordinate with `repo-maintainer` and require a human-minted single-use Option B grant (`grant_repo_elevation.{ps1,py}`) — never mint grants or bypass `pre_tool_safety` yourself.

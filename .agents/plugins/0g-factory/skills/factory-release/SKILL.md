@@ -27,7 +27,7 @@ Package verified work for human review and execute delivery only after explicit 
 6. **Execute approved delivery**: Once the user approves:
    - Write `factory/runs/<run-id>/gate2-approved.json` (`runId`, `approvedAtUtc`, `approvedBy`, `deliveryAction`).
    - Reconcile any recorded Gate-1 divergences from `## 7. Spec Delta & Public Docs Reconciliation` into `factory/specs/SPEC-NNN-<slug>.md` alongside updating `Status` to `shipped`.
-   - Push the feature branch (`git push -u origin factory/<run-id>`) and optionally run `gh pr create` (note: `pre_tool_safety.ps1` will prompt `force_ask` as a final safety confirmation; never push directly to `main`/`master` or run `gh pr merge`).
+   - Push the feature branch (`git push -u origin factory/<run-id>`) and optionally run `gh pr create` (note: `pre_tool_safety` will prompt `force_ask` as a final safety confirmation). For routine VCS hygiene (`.gitignore`, empty-repo bootstrap, PR retargeting) or explicitly human-approved `push_main` / `pr_merge` / `reset_hard` actions, use the `repo-maintainer` skill and human-minted Option B single-use grants (`grant_repo_elevation.{ps1,py}`).
 
 ## Validation
 

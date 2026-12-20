@@ -47,7 +47,7 @@ def test_workflows_ast_and_portability():
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "0g-factory"
-    assert manifest["version"] == "0.9.1", f"Expected 0.9.1, got {manifest['version']}"
+    assert manifest["version"] == "0.9.2", f"Expected 0.9.2, got {manifest['version']}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
     expected_ver_tag = f"v{manifest['version']}"
@@ -1650,8 +1650,10 @@ def test_spec009_docs_and_rubric_contracts():
     assert "serial" in docs_html.lower() and "patch risk" in docs_html.lower(), (
         "docs/index.html must mention serial mode and patch risk"
     )
-    assert "v0.9.1" in (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v0.9.1" in (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    cur_ver = str(json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"])
+    cur_tag = f"v{cur_ver}"
+    assert cur_tag in (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+    assert cur_tag in (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
     ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
     ship_tree = ast.parse(
@@ -1666,11 +1668,11 @@ def test_spec009_docs_and_rubric_contracts():
     assert "read_plugin_version" in rpv_ns, "Missing read_plugin_version in ship_feature.py"
     tmp_missing = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-rpv-"))
     try:
-        assert rpv_ns["read_plugin_version"](tmp_missing) == "0.9.1"
+        assert rpv_ns["read_plugin_version"](tmp_missing) == cur_ver
     finally:
         shutil.rmtree(tmp_missing, ignore_errors=True)
 
-    print("[PASS] SPEC-009 docs, rubric, intake roadmap alignment, v0.9.1 sync & read_plugin_version fallback OK")
+    print(f"[PASS] SPEC-009 docs, rubric, intake roadmap alignment, {cur_tag} sync & read_plugin_version fallback OK")
 
 
 async def test_ship_feature_spec009_serial_mode():
@@ -2033,10 +2035,27 @@ async def test_ship_feature_spec009_serial_mode():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_spec010_repo_maintainer_contracts():
+    assert (PLUGIN_ROOT / "skills" / "repo-maintainer" / "SKILL.md").is_file()
+    assert (PLUGIN_ROOT / "skills" / "repo-maintainer" / "scripts" / "grant_repo_elevation.py").is_file()
+    assert (PLUGIN_ROOT / "skills" / "repo-maintainer" / "scripts" / "grant_repo_elevation.ps1").is_file()
+    assert (PLUGIN_ROOT / "agents" / "factory_repo_maintainer.md").is_file()
+    docs_index = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    assert "v0.9.2" in docs_index and "repo-maintainer" in docs_index
+    rel_skill = (PLUGIN_ROOT / "skills" / "factory-release" / "SKILL.md").read_text(encoding="utf-8")
+    rel_agent = (PLUGIN_ROOT / "agents" / "factory_release_manager.md").read_text(encoding="utf-8")
+    assert "repo-maintainer" in rel_skill and "grant_repo_elevation" in rel_skill
+    assert "repo-maintainer" in rel_agent and "grant_repo_elevation" in rel_agent
+    ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
+    assert 'return "0.9.2"' in ship_src
+    print("[PASS] SPEC-010 repo-maintainer contracts, docs & v0.9.2 sync OK")
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
     test_spec009_docs_and_rubric_contracts()
+    test_spec010_repo_maintainer_contracts()
     asyncio.run(test_ship_feature_checkpoint_resume())
     asyncio.run(test_ship_feature_live_parallel_checkoffs())
     asyncio.run(test_ship_feature_spec005_guards())

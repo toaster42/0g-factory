@@ -982,7 +982,7 @@ def read_plugin_version(plug_root):
                 return ver
         except Exception:
             pass
-    return "0.9.1"
+    return "0.9.2"
 
 
 telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)
