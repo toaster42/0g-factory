@@ -40,6 +40,9 @@ Whenever reviewing or adopting a `SKILL.md`, plugin, or bundled helper script:
 2. Claims that cannot be verified from available files or tool runs belong in `open_questions[]`, never in `blocking_defects[]`.
 3. Returning `0` findings (`nothing_found` / `approved: true`) is explicitly valid when code is sound — do not fabricate nits to look thorough.
 4. When two artifacts (spec vs. code, config vs. CI) contradict each other, quote both verbatim rather than quietly reconciling them.
+5. **No silent metric fallbacks**: Never accept `0.0` or default placeholder values for uncomputed evaluation/guardrail metrics; missing metrics must stay `null` or raise a blocking defect.
+6. **Independent evaluation oracle**: When scoring or judging outputs from a modified model or artifact, require an unmodified baseline/independent judge rather than self-judging with the artifact under test.
+7. **Verify non-zero evaluated counts**: Aggregate/paired evaluation metrics must assert and report non-zero evaluated sample/pair counts so broken filters cannot silently pass.
 
 ## Approval Threshold
 
