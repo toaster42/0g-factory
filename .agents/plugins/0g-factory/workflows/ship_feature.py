@@ -2164,10 +2164,11 @@ Stack Profile:
 {stack_json}
 
 Instructions:
-1. Run `git merge --no-ff <branch> -m "Merge Wave {w_idx} task <task_id>"` for each branch listed above (skip if already merged).
-2. If any merge conflict occurs, resolve it cleanly preserving all tasks' contracts.
-3. Run the stack profile build/lint/test smoke check on '{target_project}' to confirm the integrated wave compiles cleanly.
-4. Report any merge conflicts or integration issues in finish.lessons[].""",
+1. Merge all listed branches in ONE chained command (checking exit code after each merge, skipping branches already ancestors of HEAD) rather than separate per-branch commands. Example: `git merge --no-ff <branch1> -m "Merge Wave {w_idx} task <task_id1>"; ...`. If sandbox ACLs deny creating `.git/*.lock` files (e.g. `ORIG_HEAD.lock`), retry ALL unmerged wave branches together in ONE single unsandboxed/elevated command so the user sees at most one approval prompt.
+2. If any merge conflict occurs, resolve it cleanly preserving all tasks' contracts. Do NOT silently copy file diffs into the working tree as a substitute for merging a branch ref.
+3. Before finishing, verify every listed branch is an ancestor of HEAD via `git merge-base --is-ancestor <branch> HEAD` (and inspect `git branch --no-merged HEAD`). Return `status: "completed"` ONLY when every listed branch is merged; otherwise return `status: "blocked"` listing the unmerged branch(es).
+4. Run the stack profile build/lint/test smoke check on '{target_project}' to confirm the integrated wave compiles cleanly.
+5. Report any merge conflicts, sandbox ACL denials, or integration issues in finish.lessons[].""",
                         schema=BUILD_RESULT_SCHEMA,
                         role=f"Wave {w_idx} Integrator",
                         type_name="factory_builder",

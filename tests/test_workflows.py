@@ -47,14 +47,20 @@ def test_workflows_ast_and_portability():
 def test_json_manifests_and_eval_suite():
     manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "0g-factory"
-    assert manifest["version"] == "0.9.2", f"Expected 0.9.2, got {manifest['version']}"
+    import re as _re
+    ver = str(manifest.get("version") or "")
+    assert _re.fullmatch(r"\d+\.\d+\.\d+", ver), f"Expected semver version in plugin.json, got {ver!r}"
     assert manifest.get("logo") == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
-    expected_ver_tag = f"v{manifest['version']}"
+    expected_ver_tag = f"v{ver}"
     readme_text = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
     assert expected_ver_tag in readme_text, f"Expected {expected_ver_tag} in plugin README.md"
     root_readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert expected_ver_tag in root_readme_text, f"Expected {expected_ver_tag} in root README.md"
+    docs_index = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    assert expected_ver_tag in docs_index, f"Expected {expected_ver_tag} in docs/index.html"
+    ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
+    assert f'return "{ver}"' in ship_src, f"Expected read_plugin_version() fallback '{ver}' in ship_feature.py"
 
     pricing = json.loads((PLUGIN_ROOT / "templates" / "model-pricing.json").read_text(encoding="utf-8"))
     assert isinstance(pricing.get("schemaVersion"), str) and pricing["schemaVersion"]
@@ -2051,6 +2057,98 @@ def test_spec010_repo_maintainer_contracts():
     print("[PASS] SPEC-010 repo-maintainer contracts, docs & v0.9.2 sync OK")
 
 
+async def test_ship_feature_wave_integration_ancestry_gate():
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sf-ci-integ-"))
+    try:
+        ws = tmp / "ws"
+        spec_p = ws / "factory" / "specs" / "SPEC-INT.md"
+        run_dir = ws / "factory" / "runs" / "RUN-INT-001"
+        spec_p.parent.mkdir(parents=True, exist_ok=True)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        spec_p.write_text("# SPEC-INT\n- AC-1: a\n- AC-2: b\n", encoding="utf-8")
+        (ws / "a.py").write_text("A = 0\n", encoding="utf-8")
+        (ws / "b.py").write_text("B = 0\n", encoding="utf-8")
+        sha = hashlib.sha256(spec_p.read_bytes()).hexdigest()
+        (run_dir / "gate1-approved.json").write_text(
+            json.dumps({"runId": "RUN-INT-001", "specSha256": sha, "acceptanceCriteria": ["AC-1", "AC-2"]}),
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(ws), "init"], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "config", "user.email", "ci@test.local"], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "config", "user.name", "CI"], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "add", "."], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "commit", "-m", "init"], capture_output=True, check=True)
+        base_branch = subprocess.check_output(["git", "-C", str(ws), "branch", "--show-current"], text=True).strip()
+
+        for tid, fname, content in (("T-01", "a.py", "A = 1\n"), ("T-02", "b.py", "B = 1\n")):
+            br = f"factory/RUN-INT-001/{tid}"
+            subprocess.run(["git", "-C", str(ws), "checkout", "-b", br, base_branch], capture_output=True, check=True)
+            (ws / fname).write_text(content, encoding="utf-8")
+            subprocess.run(["git", "-C", str(ws), "add", fname], capture_output=True, check=True)
+            subprocess.run(["git", "-C", str(ws), "commit", "-m", tid], capture_output=True, check=True)
+        subprocess.run(["git", "-C", str(ws), "checkout", base_branch], capture_output=True, check=True)
+
+        # Direct helper check: reject empty and flag-like branch refs
+        ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
+        helper_ns = {"subprocess": subprocess}
+        fn_src = ship_src.split("def is_branch_merged_into_head(", 1)[1].split("\n\ndef ", 1)[0]
+        exec("def is_branch_merged_into_head(" + fn_src, helper_ns)
+        for bad_ref in ("", "  ", "--all", "-v"):
+            ok, err = helper_ns["is_branch_merged_into_head"](ws, bad_ref)
+            assert not ok and "invalid branch name" in err, (bad_ref, ok, err)
+
+        logs = []
+        seen_integ_prompt = []
+
+        async def handler(role, tname, prompt, schema, turn):
+            if role == "Architect: Decompose Spec":
+                return {
+                    "spec_id": "SPEC-INT",
+                    "target_project": ".",
+                    "stack_profile": {"test": "echo ok"},
+                    "waves": [{
+                        "wave_index": 1,
+                        "tasks": [
+                            {"id": "T-01", "title": "One", "owned_paths": ["a.py"], "acceptance_criteria": ["AC-1"], "instructions": "do"},
+                            {"id": "T-02", "title": "Two", "owned_paths": ["b.py"], "acceptance_criteria": ["AC-2"], "instructions": "do"},
+                        ],
+                    }],
+                }
+            if role == "Wave 1 Build: T-01":
+                return {"task_id": "T-01", "status": "completed", "branch_or_commit": "factory/RUN-INT-001/T-01", "changed_files": ["a.py"], "verification_summary": "ok"}
+            if role == "Wave 1 Build: T-02":
+                return {"task_id": "T-02", "status": "completed", "branch_or_commit": "factory/RUN-INT-001/T-02", "changed_files": ["b.py"], "verification_summary": "ok"}
+            if role == "Wave 1 Integrator":
+                seen_integ_prompt.append(prompt)
+                subprocess.run(["git", "-C", str(ws), "merge", "--no-ff", "factory/RUN-INT-001/T-01", "-m", "Merge T-01"], capture_output=True, check=True)
+                # Intentionally omit T-02 while falsely returning completed
+                return {"task_id": "integrator", "status": "completed", "changed_files": [], "verification_summary": "partial"}
+            if role in ("Reviewer (Stateful)", "QA Engineer (Stateful)"):
+                raise RuntimeError("stop-after-wave1")
+            raise AssertionError(f"Unexpected role: {role}")
+
+        try:
+            await _run_ship_mock(
+                ws,
+                {"spec_path": "factory/specs/SPEC-INT.md", "run_id": "RUN-INT-001", "builder_workspace": "share", "plugin_root": str(PLUGIN_ROOT)},
+                handler,
+                logs=logs,
+            )
+            raise AssertionError("Expected stop-after-wave1")
+        except RuntimeError as exc:
+            assert "stop-after-wave1" in str(exc)
+
+        assert seen_integ_prompt, "Wave 1 Integrator was not invoked"
+        assert "ONE chained command" in seen_integ_prompt[0] and "git merge-base --is-ancestor" in seen_integ_prompt[0]
+        assert any("[INTEGRATION FAILURE]" in ln and "T-02" in ln for ln in logs), logs
+        cp = json.loads((run_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        assert 1 not in cp["completed_waves"], cp["completed_waves"]
+        assert "T-02" not in cp["task_results"], cp["task_results"]
+        print("[PASS] ship_feature.py Wave Integrator batching prompt & ancestry gate OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
@@ -2066,4 +2164,5 @@ if __name__ == "__main__":
     asyncio.run(test_ship_feature_spec007_budget_caps_and_missing_transcripts())
     asyncio.run(test_ship_feature_spec008_phase5_release_prompt())
     asyncio.run(test_ship_feature_spec009_serial_mode())
+    asyncio.run(test_ship_feature_wave_integration_ancestry_gate())
     print("ALL PYTHON WORKFLOW TESTS PASSED!")
