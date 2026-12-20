@@ -18,5 +18,7 @@
   "created_at": "2026-12-18T04:46:42Z",
   "evidence_ref": ".agents/plugins/software-factory/workflows/ship_feature.py#L1759,L2091,L2244,L2398; tests/test_workflows.py",
   "run_id": "RUN-20261218-001",
-  "model_tier": "pro"
+  "model_tier": "pro",
+  "promoted_in_proposal": "retro-RUN-20261219-001.md",
+  "commit_sha": "13da0eb"
 }
