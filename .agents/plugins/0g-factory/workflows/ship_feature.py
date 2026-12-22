@@ -414,8 +414,10 @@ def harvest_lessons(payload, default_role, model_tier=None, trace_ref=None):
         lesson.setdefault("id", f"L-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6]}")
         lesson.setdefault("agent_role", default_role)
         lesson.setdefault("outcome", "failure")
-        if model_tier and not lesson.get("model_tier"):
-            lesson["model_tier"] = model_tier
+        if model_tier:
+            cur_tier = str(lesson.get("model_tier") or "").strip().lower()
+            if cur_tier in ("", "inherit", "unknown", "none", "auto", "n/a"):
+                lesson["model_tier"] = model_tier
         if default_trace and not lesson.get("trace_ref"):
             lesson["trace_ref"] = default_trace
         lesson["run_id"] = run_id
