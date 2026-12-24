@@ -394,6 +394,21 @@ RETRO_SCHEMA = {
 collected_lessons = []
 final_run_status = "failed"
 
+_QUOTA_ERROR_RE = re.compile(
+    r"(?:resource[_\s-]?exhausted|http\s*429|code\s*429|individual\s+quota\s+reached|quota\s+exceeded|rate\s*limit\s+exceeded)",
+    re.I,
+)
+
+
+def _is_quota_or_rate_limit_error(exc):
+    """Return True for provider quota/HTTP 429 transport errors where retries cannot succeed."""
+    return bool(_QUOTA_ERROR_RE.search(str(exc or "")))
+
+
+def _extract_quota_reset_hint(msg):
+    m = re.search(r"Resets\s+in\s+[^\s.:;,]+", str(msg or ""), re.I)
+    return m.group(0) if m else ""
+
 
 def _utc_now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1838,6 +1853,10 @@ class _BudgetCapExceeded(Exception):
     """Sentinel raised when an opt-in budget cap halts the workflow cleanly."""
 
 
+class _QuotaExhausted(Exception):
+    """Sentinel raised when HTTP 429 / RESOURCE_EXHAUSTED halts execution for resume=True."""
+
+
 update_active_run("implementing")
 
 try:
@@ -1938,8 +1957,9 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
         log(f"[RESUME] Skipping Phase 2; all waves already completed ({len(all_build_results)} task result(s) restored).")
     else:
         use_stateful_builder = (execution_mode == "serial" and stateful_builder)
-        # 1-element holder works identically under top-level await and async def __wf__() test wrappers.
+        # 1-element holders work identically under top-level await and async def __wf__() test wrappers.
         serial_builder_ref = [None]
+        quota_abort_ref = [None]
 
         def make_serial_builder():
             init_prompt = f"""You are the Stateful Builder for run {run_id} (execution_mode=serial).
@@ -2017,6 +2037,13 @@ Across sequential tasks and waves in Phase 2, keep architectural context cohesiv
                             f"- Stage and commit all your changes on '{branch_name}' before finishing.\n"
                             f"- Set branch_or_commit to '{branch_name}' in your finish output."
                         )
+                        if sys.platform == "win32":
+                            git_instructions += (
+                                "\n- Windows worktree hygiene: if nested paths approach MAX_PATH (260 chars), "
+                                "pass `git -c core.longpaths=true` for git commands and use the `\\\\?\\` prefix "
+                                "for Python file I/O; when `core.autocrlf=true`, verify LF requirements against "
+                                "the git index (`git ls-files --eol` / `git cat-file blob :<path>`) before flagging CRLF."
+                            )
 
                     verify_req = (
                         "Write unit tests for your implementation, but do NOT run shared full-module build/test suites concurrently while sibling tasks run in workspace='inherit' (a serialized post-wave smoke check will verify the combined wave)."
@@ -2048,6 +2075,23 @@ Requirements:
                         if (ws == "inherit" and not defer_full_checks)
                         else None
                     )
+                    if quota_abort_ref[0] is not None:
+                        tracker.mark_task(w_idx, task["id"], "blocked", note="skipped after quota 429")
+                        return {
+                            "task": task,
+                            "expected_branch": branch_name,
+                            "from_checkpoint": False,
+                            "result": {
+                                "task_id": task["id"],
+                                "status": "blocked",
+                                "changed_files": [],
+                                "branch_or_commit": "",
+                                "verification_summary": f"Skipped after quota exhaustion: {quota_abort_ref[0]}",
+                                "notes": quota_abort_ref[0],
+                                "quota_exhausted": True,
+                                "lessons": [],
+                            },
+                        }
                     builder_agent = None
                     try:
                         if use_stateful_builder:
@@ -2063,6 +2107,9 @@ Requirements:
                                 )
                                 serial_builder_ref[0] = None
                                 sb_handle = None
+                                if _is_quota_or_rate_limit_error(sb_exc):
+                                    quota_abort_ref[0] = str(sb_exc)
+                                    raise
                                 log(
                                     f"  [SERIAL BUILDER FALLBACK] Stateful builder failed on {task['id']} "
                                     f"({sb_exc}); falling back to one-shot builder."
@@ -2118,6 +2165,26 @@ Requirements:
                         return {"task": task, "result": res, "expected_branch": branch_name, "from_checkpoint": False}
                     except Exception as exc:
                         err_msg = str(exc)
+                        is_quota = _is_quota_or_rate_limit_error(exc)
+                        if is_quota:
+                            quota_abort_ref[0] = err_msg
+                            tracker.mark_task(w_idx, task["id"], "blocked", note="quota exhausted (429)")
+                            return {
+                                "task": task,
+                                "expected_branch": branch_name,
+                                "from_checkpoint": False,
+                                "result": {
+                                    "task_id": task["id"],
+                                    "status": "blocked",
+                                    "changed_files": [],
+                                    "branch_or_commit": "",
+                                    "verification_summary": f"Builder halted on quota exhaustion (HTTP 429): {err_msg}",
+                                    "notes": err_msg,
+                                    "quota_exhausted": True,
+                                    "lessons": [],
+                                },
+                            }
+                        exec_label = "Serial" if wave_runner is pipeline else "Parallel"
                         tracker.mark_task(w_idx, task["id"], "blocked", note=err_msg[:80])
                         return {
                             "task": task,
@@ -2137,10 +2204,10 @@ Requirements:
                                         "scope": "process",
                                         "category": "workflow",
                                         "severity": "high",
-                                        "symptom": f"Parallel builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
-                                        "root_cause": "Builder agent exited with error before calling finish.",
-                                        "recommendation": "Inspect builder transcript and tighten task instructions or owned_paths scope.",
-                                        "tags": ["workflow", "parallel-builder"],
+                                        "symptom": f"{exec_label} builder for task {task['id']} failed in Wave {w_idx}: {err_msg[:200]}",
+                                        "root_cause": f"Builder raised an exception before calling finish: {err_msg[:200]}",
+                                        "recommendation": "Check the error text and builder transcript before changing task instructions or owned_paths.",
+                                        "tags": ["workflow", "serial-builder" if wave_runner is pipeline else "parallel-builder"],
                                     }
                                 ],
                             },
@@ -2245,7 +2312,7 @@ Requirements:
                             branches_to_merge.append({"task_id": task["id"], "branch": branch})
 
                 # Deterministic Git branch wave integration for workspace="share"
-                if ws_mode == "share" and branches_to_merge:
+                if ws_mode == "share" and branches_to_merge and quota_abort_ref[0] is None:
                     log(f"Integrating {len(branches_to_merge)} Wave {w_idx} branch(es) into workspace...")
                     integ_agent = agent(
                         f"""Integrate the completed Wave {w_idx} task branches into the current working branch for '{target_project}'.
@@ -2335,7 +2402,7 @@ Instructions:
                         )
                 elif ws_mode == "branch" and len(tasks) > 1:
                     log(f"[WARN] Wave {w_idx} ran with workspace='branch' (isolated clones). Prefer builder_workspace='share' for automatic git branch merging.")
-                elif shared_parallel_inherit and any(r.get("status") == "completed" for r in wave_results):
+                elif shared_parallel_inherit and quota_abort_ref[0] is None and any(r.get("status") == "completed" for r in wave_results):
                     log(f"Running serialized post-wave smoke check for parallel inherit Wave {w_idx}...")
                     verify_agent = agent(
                         f"""All Wave {w_idx} parallel tasks have finished in shared workspace '{target_project}'.
@@ -2371,6 +2438,36 @@ Instructions:
                     tracker.mark_wave_complete(w_idx, ok=False)
 
                 phase_durations["phase2_waves"] = time.monotonic() - _p2_start
+                if quota_abort_ref[0] is not None:
+                    q_msg = quota_abort_ref[0]
+                    reset_hint = _extract_quota_reset_hint(q_msg)
+                    checkpoint["quota_exhausted"] = {
+                        "phase": f"phase2_wave_{w_idx}",
+                        "error": q_msg[:300],
+                        "resetHint": reset_hint,
+                        "haltedAtUtc": _utc_now(),
+                    }
+                    save_checkpoint(checkpoint)
+                    harvest_lessons(
+                        {
+                            "lessons": [
+                                {
+                                    "agent_role": "factory_builder",
+                                    "scope": "process",
+                                    "category": "workflow",
+                                    "severity": "high",
+                                    "symptom": f"Wave {w_idx} halted on provider quota exhaustion (HTTP 429): {q_msg[:200]}",
+                                    "root_cause": "Provider returned HTTP 429 / RESOURCE_EXHAUSTED; remaining tasks and Phase 3 were paused to avoid doomed calls.",
+                                    "recommendation": "Wait for quota reset and re-run with resume=True from the saved checkpoint.",
+                                    "tags": ["workflow", "quota", "http-429"],
+                                }
+                            ]
+                        },
+                        "factory_builder",
+                        model_tier=builder_model,
+                    )
+                    log(f"  [QUOTA PAUSE] Halting Wave {w_idx} and skipping Phase 3 after HTTP 429 ({reset_hint or 'reset time unavailable'}). Resume with resume=True.")
+                    raise _QuotaExhausted(q_msg)
                 if check_budget_caps(f"phase2_wave_{w_idx}"):
                     raise _BudgetCapExceeded()
 
@@ -2587,6 +2684,16 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 )
                 return await fix_agent
             except Exception as exc:
+                if _is_quota_or_rate_limit_error(exc):
+                    return {
+                        "scope": grp["scope"],
+                        "resolved_defect_ids": [],
+                        "changed_files": [],
+                        "verification_summary": f"Fix halted on quota exhaustion (HTTP 429): {exc}",
+                        "quota_exhausted": True,
+                        "quota_error": str(exc),
+                        "lessons": [],
+                    }
                 return {
                     "scope": grp["scope"],
                     "resolved_defect_ids": [],
@@ -2603,6 +2710,17 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 )
 
         fix_results = await parallel(defect_groups, run_fix_safe)
+        quota_fix = next((fr for fr in fix_results if isinstance(fr, dict) and fr.get("quota_exhausted")), None)
+        if quota_fix is not None:
+            q_msg = quota_fix.get("quota_error") or quota_fix.get("verification_summary") or "HTTP 429"
+            checkpoint["quota_exhausted"] = {
+                "phase": f"phase4_round_{fix_round}",
+                "error": q_msg[:300],
+                "resetHint": _extract_quota_reset_hint(q_msg),
+                "haltedAtUtc": _utc_now(),
+            }
+            save_checkpoint(checkpoint)
+            raise _QuotaExhausted(q_msg)
         round_diff_rel = f"factory/runs/{run_id}/traces/round-{fix_round}.diff"
         has_round_diff = capture_round_diff(workspace_root, base_head_ref, traces_dir / f"round-{fix_round}.diff")
         for fr in fix_results:
@@ -2830,6 +2948,15 @@ Instructions:
     print(json.dumps(summary, indent=2))
 except _BudgetCapExceeded:
     pass
+except _QuotaExhausted as _qexc:
+    print(json.dumps({
+        "run_id": run_id,
+        "status": "paused_quota",
+        "resumable": True,
+        "reset_hint": _extract_quota_reset_hint(_qexc),
+        "error": str(_qexc)[:300],
+        "resume_hint": "Re-run with resume=True after quota reset.",
+    }, indent=2))
 finally:
     try:
         save_checkpoint(checkpoint)

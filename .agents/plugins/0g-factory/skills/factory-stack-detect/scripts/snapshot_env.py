@@ -170,7 +170,16 @@ def _probe_command_availability(target_path, stack_commands):
 
 
 def _probe_git(target_path):
-    fallback = {"isRepo": False, "branch": "", "headShort": "", "dirtyCount": 0}
+    fallback = {
+        "isRepo": False,
+        "branch": "",
+        "headShort": "",
+        "dirtyCount": 0,
+        "coreAutocrlf": "",
+        "coreLongpaths": "",
+        "hasGitattributes": False,
+        "maxRelPathLen": 0,
+    }
     git_bin = shutil.which("git")
     if not git_bin or not target_path.exists():
         return fallback
@@ -188,11 +197,25 @@ def _probe_git(target_path):
     rc_s, out_s, _ = _run_probe([git_bin, "-C", str(target_path), "status", "--porcelain"])
     dirty_count = sum(1 for ln in out_s.splitlines() if ln.strip()) if rc_s == 0 else 0
 
+    rc_ac, out_ac, _ = _run_probe([git_bin, "-C", str(target_path), "config", "--get", "core.autocrlf"])
+    core_autocrlf = out_ac.strip() if rc_ac == 0 else ""
+
+    rc_lp, out_lp, _ = _run_probe([git_bin, "-C", str(target_path), "config", "--get", "core.longpaths"])
+    core_longpaths = out_lp.strip() if rc_lp == 0 else ""
+
+    has_gitattributes = (target_path / ".gitattributes").is_file()
+    rc_ls, out_ls, _ = _run_probe([git_bin, "-C", str(target_path), "ls-files"])
+    max_rel_path_len = max((len(ln) for ln in out_ls.splitlines() if ln.strip()), default=0) if rc_ls == 0 else 0
+
     return {
         "isRepo": True,
         "branch": branch,
         "headShort": head_short,
         "dirtyCount": dirty_count,
+        "coreAutocrlf": core_autocrlf,
+        "coreLongpaths": core_longpaths,
+        "hasGitattributes": has_gitattributes,
+        "maxRelPathLen": max_rel_path_len,
     }
 
 
@@ -277,6 +300,10 @@ def format_env_snapshot_text(snapshot, max_chars=2400):
             f"branch={git_info.get('branch', '') or '?'} "
             f"head={git_info.get('headShort', '') or '?'} "
             f"dirty={git_info.get('dirtyCount', 0)}"
+            f" autocrlf={git_info.get('coreAutocrlf') or 'unset'}"
+            f" longpaths={git_info.get('coreLongpaths') or 'unset'}"
+            f" gitattributes={'true' if git_info.get('hasGitattributes') else 'false'}"
+            f" maxRelPath={git_info.get('maxRelPathLen', 0)}"
         )
     else:
         git_line = "not a git repo"

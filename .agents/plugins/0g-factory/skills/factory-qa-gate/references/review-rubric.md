@@ -24,6 +24,8 @@ Defect **severity** (`critical | high | medium | low`) measures the impact of an
 3. No unsanitized shell interpolation (`cmd /c`, `sh -c`, `eval`) with external input.
 4. File paths normalized and constrained to intended root directories (no `../` traversal).
 5. Dependencies minimal and pinned; no unverified arbitrary downloads.
+6. **Clean-sync installers & POSIX path guards**: Reject destinations equal to, ancestors of, OR descendants inside `source_root` before deleting/syncing. In POSIX `sh`, use `[ $# -ge 1 ]` (not `${1:-default}`) so explicit `""` triggers empty-path guards; lexically collapse `.`/`..` segments via pure POSIX `sh` (`set -f`, `IFS=/`, guarded `cd -P` on existing segments, stripping `~/` with `${DEST#??}`) before blocklists, `mkdir -p`, or `rm -rf` — do not mix MSYS2 `pwd -P` with native Windows `os.path.realpath`. On Windows tests, resolve Git for Windows `sh.exe` explicitly when `sh` is absent from `PATH` and never invoke the WindowsApps `bash.exe` WSL shim.
+7. **Cross-platform Python stdout & CSV integrity**: For CLIs emitting JSON, Markdown, or CSV on Windows, ensure UTF-8 output with `newline="\n"` (write UTF-8 bytes to `sys.stdout.buffer` with a `TextIO` fallback or `sys.stdout.reconfigure(encoding="utf-8", newline="\n")`) and pass `lineterminator="\n"` to `csv.writer` so embedded CRLF fields never expand to `\r\r\n` and non-cp1252 characters do not raise `UnicodeEncodeError` when `PYTHONUTF8` is unset.
 
 ## Skill & Plugin Cross-Modal Supply-Chain Check
 
