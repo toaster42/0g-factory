@@ -18,7 +18,8 @@ class ApprovalTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        # Windows runners may expose TEMP through an 8.3 alias.
+        self.root = Path(temp.name).resolve()
 
     def new(self, number=1, **changes):
         run = f"RUN-20261224-{number:03}"
