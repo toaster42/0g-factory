@@ -228,6 +228,12 @@ if not gate1_file.is_file():
     )
 
 gate1_data = json.loads(gate1_file.read_bytes().decode("utf-8-sig"))
+# Standalone workflows cannot authenticate a parent host decision on resume.
+if ((run_dir / "run-policy.json").exists() or (run_dir / "gate1-decision.json").exists()
+        or "policyVersion" in gate1_data or gate1_data.get("approvedBy") == "policy"
+        or gate1_data.get("approvalMode", "standard") != "standard"
+        or gate1_data.get("decisionBasis", "human") != "human"):
+    raise RuntimeError("Gate 1 Violation: resume policy runs in their authenticated parent host.")
 actual_spec_sha = hashlib.sha256(spec_file.read_bytes()).hexdigest()
 recorded_sha = gate1_data.get("specSha256") or gate1_data.get("spec_sha256")
 if recorded_sha:

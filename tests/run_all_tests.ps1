@@ -34,6 +34,10 @@ try {
     }
     python -B -m unittest discover -s (Join-Path $repoRoot "tests") -p "test_t3*.py"
     if ($LASTEXITCODE -ne 0) { throw "T3 tests failed with exit code $LASTEXITCODE" }
+    foreach ($suite in "test_approvals.py", "test_delivery.py", "test_policy_runner.py") {
+        python -B (Join-Path $PSScriptRoot $suite)
+        if ($LASTEXITCODE -ne 0) { throw "$suite failed with exit code $LASTEXITCODE" }
+    }
     Write-Host "`nALL 0G FACTORY VERIFICATION SUITES PASSED!" -ForegroundColor Green
 } catch {
     Write-Error $_

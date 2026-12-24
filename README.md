@@ -32,6 +32,24 @@ Every feature or fix follows four explicit checkpoints:
 
 ---
 
+## Per-run approvals
+
+**Standard is active here.** Omit the mode to use it. Dim and Dark require separate governance authorization and an authenticated parent host. The Retro Gate always requires a human.
+
+| Mode | Full release prompts | Build-only prompts | What you approve |
+| --- | ---: | ---: | --- |
+| Standard | 2 | 1 | Spec and plan, then any requested delivery |
+| Dim | 1 | 0 | Requested delivery |
+| Dark | 0 | 0 | Delivery scope is fixed at launch |
+
+These are Factory prompt counts from [local simulations](tests/test_approvals.py). Host permissions, required reviews and clarification questions are separate. Live automated delivery remains unverified.
+
+> Run SPEC-016 in Dim mode.
+
+> Run the CSV export item in Dark mode, merge to main and publish GitHub release v1.4.0.
+
+The first example stops at the local release packet. In every mode, “Improve exports” needs a specific outcome before work starts. If delivery is interrupted, resume the same run and check the remote state before retrying. To stop further actions, revoke the run in the original host. See [host support and recovery](docs/codex.md#per-run-approvals).
+
 ## Quick Start
 
 **Codex on Windows (experimental)** — [Install, check and remove the integration](docs/codex.md).

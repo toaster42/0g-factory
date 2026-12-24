@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory run policy evidence",
+  "description": "Revalidate against a live parent decision before each gate. Null mode requires clarification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "runId", "repository", "ref", "source", "mode", "scope", "limits", "revoked", "clarifications"],
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"}
+  },
+  "properties": {
+    "version": {"const": 1},
+    "runId": {"type": "string", "pattern": "^RUN-[0-9]{8}-[0-9]{3,}$"},
+    "repository": {"$ref": "#/$defs/text"},
+    "ref": {"$ref": "#/$defs/text"},
+    "source": {"const": "operator"},
+    "mode": {"enum": ["standard", "dim", "dark", null]},
+    "revoked": {"type": "boolean"},
+    "limits": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+      "additionalProperties": {"type": "number", "minimum": 0}
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps"],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "prefixItems": [{"const": "push"}, {"const": "pr"}, {"const": "merge"}, {"const": "tag"}, {"const": "release"}],
+          "items": false
+        },
+        "base": {"$ref": "#/$defs/text"},
+        "branch": {"$ref": "#/$defs/text"},
+        "tag": {"$ref": "#/$defs/text"},
+        "releaseNotesSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "allOf": [
+        {"if": {"properties": {"steps": {"minItems": 1}}}, "then": {"required": ["branch", "base"]}},
+        {"if": {"properties": {"steps": {"minItems": 4}}}, "then": {"required": ["tag"]}, "else": {"not": {"required": ["tag"]}}},
+        {"if": {"properties": {"steps": {"minItems": 5}}}, "then": {"required": ["releaseNotesSha256"]}, "else": {"not": {"required": ["releaseNotesSha256"]}}}
+      ]
+    },
+    "clarifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "answer"],
+        "properties": {
+          "question": {"$ref": "#/$defs/text"},
+          "answer": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+        }
+      }
+    }
+  }
+}

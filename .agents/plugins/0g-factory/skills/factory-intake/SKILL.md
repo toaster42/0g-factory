@@ -12,6 +12,8 @@ description: >-
 
 Turn a user request into an approved, testable specification in `factory/specs/` before autonomous production begins.
 
+Reserve a run ID before asking a material scope question. Only the current operator may select a mode. Follow the [per-run approval guide](../factory-orchestrator/references/approvals.md) for policy runs.
+
 ## Steps
 
 1. **Determine the next Spec ID & bootstrap Roadmap**:

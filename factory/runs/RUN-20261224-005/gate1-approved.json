@@ -1,0 +1,12 @@
+{
+  "runId": "RUN-20261224-005",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "specSha256": "c9711fff9a3547986711fc3d438db10b53c409dff44696f219b2b3ac7cb5df5c",
+  "targetProject": ".",
+  "approvedAtUtc": "2026-12-24T23:08:01Z",
+  "approvedBy": "user",
+  "approvalMode": "standard",
+  "decisionBasis": "human",
+  "decisionRef": "User explicitly approved SPEC-015 in the parent conversation",
+  "delivery": []
+}

@@ -1,0 +1,114 @@
+{
+  "graph": "a69e9919b82629096cec9ace9e3a43a614f8b17fe05d3f3ef8ca9f57e7499c9c",
+  "approval": "cdf030190ee1bc5a178255d47773c35a42e092b096ad2d073a76f76e4f10af8c",
+  "completed": {
+    "T1": "7 tests passed, schema copied to plugin under scoped maintenance approval",
+    "T2": "6 delivery tests and 3 parent integration tests passed",
+    "T3": "Parent dispatch, PowerShell parity and T3 merge fixture passed",
+    "T4": "Documents measured prompts and qualification limits"
+  },
+  "worktree": "5300dd30072b95def8856d8fc54089fefa6596d9c0a330ebf5ca8a7caeab9834",
+  "t3": {
+    "engine": "native",
+    "reason": "confirmed T3 session and available tools",
+    "batch": {},
+    "checks": {
+      "review": {
+        "status": "passed",
+        "ref": "/root/review3",
+        "evidence": "24 tests passed. Product, negation, correction and matching active-run lifecycle fixes confirmed.",
+        "files": []
+      },
+      "qa": {
+        "status": "passed",
+        "ref": "/root/qa3",
+        "evidence": "24 focused tests, public launch examples, standalone checks and diff passed. Layout passed on prior check.",
+        "files": []
+      }
+    },
+    "limit": 3,
+    "history": [
+      {
+        "task": "T1",
+        "status": "passed",
+        "ref": "/root/policy",
+        "evidence": "7 policy tests passed",
+        "files": [
+          "scripts/codex/approvals.py",
+          "factory/templates/run-policy.schema.json",
+          "tests/test_approvals.py"
+        ]
+      },
+      {
+        "task": "T2",
+        "status": "passed",
+        "ref": "/root/delivery",
+        "evidence": "6 delivery tests passed",
+        "files": [
+          "scripts/codex/delivery.py",
+          "tests/test_delivery.py"
+        ]
+      },
+      {
+        "task": "T3",
+        "status": "passed",
+        "ref": "/root/runner",
+        "evidence": "4 policy runner tests passed",
+        "files": [
+          "scripts/codex/run.py",
+          "scripts/codex/approval.ps1",
+          "tests/test_policy_runner.py",
+          "tests/run_all_tests.ps1"
+        ]
+      },
+      {
+        "task": "T4",
+        "status": "passed",
+        "ref": "/root/docs",
+        "evidence": "Examples checked against mode parser, HTML IDs unique, diff clean",
+        "files": [
+          "README.md",
+          "docs/index.html",
+          "docs/codex.md"
+        ]
+      },
+      {
+        "checks": {
+          "review": {
+            "status": "failed",
+            "ref": "/root/review",
+            "evidence": "Mode parsing and terminal policy run lock",
+            "files": []
+          },
+          "qa": {
+            "status": "failed",
+            "ref": "/root/qa",
+            "evidence": "Product or negated dark mode selects authority",
+            "files": []
+          }
+        },
+        "revision": "f48ba75c86c3718cfa2d1365a8427f9a8d4b94a7c8015a2722818d18b2c91177",
+        "remediation": "Restricted mode parsing to launch requests, finalized matching policy runs, shortened guide and added layout spacing. Three new tests failed before fixes and pass now."
+      },
+      {
+        "checks": {
+          "review": {
+            "status": "failed",
+            "ref": "/root/review2",
+            "evidence": "Conflicting choice after launch clause and test UI context",
+            "files": []
+          },
+          "qa": {
+            "status": "passed",
+            "ref": "/root/qa2",
+            "evidence": "24 focused tests and rendered layout passed",
+            "files": []
+          }
+        },
+        "revision": "957f64d2a31b1e0c4318172b6a80044945d0fcbecfe3ea6e783598b0d78dc618",
+        "remediation": "Narrowed launch grammar to explicit Factory targets and structured choices, added conflicting-correction and UI regressions, aligned standalone policy marker checks."
+      }
+    ],
+    "revision": "5300dd30072b95def8856d8fc54089fefa6596d9c0a330ebf5ca8a7caeab9834"
+  }
+}

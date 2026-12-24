@@ -108,6 +108,8 @@ def main():
                         max_seq = max(max_seq, int(m.group(1)))
             run_id = f"{prefix}{max_seq + 1:03d}"
 
+        if any((runs_dir / run_id / name).exists() for name in ("run-policy.json", "gate1-decision.json")):
+            sys.exit("Resume this policy run in its authenticated parent host.")
         raw_text = resolved_spec.read_text(encoding="utf-8")
         if re.search(r"(?m)^\s*-\s*\*\*Status\*\*\s*:", raw_text):
             updated_text = re.sub(
@@ -130,6 +132,8 @@ def main():
             "specPath": rel_spec,
             "specSha256": spec_sha,
             "targetProject": detected_target,
+            "approvalMode": "standard",
+            "decisionBasis": "human",
             "approvedBy": args.approved_by,
             "approvedAtUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "acceptanceCriteria": ac_ids,

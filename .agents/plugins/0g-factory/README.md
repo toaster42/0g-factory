@@ -2,6 +2,12 @@
 
 Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software Production House with a built-in **Capture → Synthesize → Promote (Kaizen)** loop.
 
+## Per-run approvals
+
+?Run SPEC-016 in Dim mode? requests a single delivery approval. ?Run the CSV export item in Dark mode, merge to main and publish GitHub release v1.4.0? requests unattended delivery. The local fixture exercises 2, 1 and 0 Factory prompts for Standard, Dim and Dark. Standalone runs retain both human gates. Dim and Dark require separate governance authorization and an authenticated host. Questions about ambiguous scope and host permission prompts are counted separately.
+
+See the [parent run guide](skills/factory-orchestrator/references/approvals.md) for launch, revocation and recovery after partial delivery.
+
 ## Release v0.11.0
 
 - **QA evidence.** For each new test, record the file and test name, red-state failure output, the passing result after the fix and a negative or boundary case in `verification-passed.json` under `testOracles`. Missing evidence blocks approval.

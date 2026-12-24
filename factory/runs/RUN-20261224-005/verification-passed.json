@@ -1,0 +1,258 @@
+{
+  "runId": "RUN-20261224-005",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "specSha256": "c9711fff9a3547986711fc3d438db10b53c409dff44696f219b2b3ac7cb5df5c",
+  "verifiedAtUtc": "2026-12-24T23:20:23.596473+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "patchRisk": "high",
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "ApprovalTests.test_prompt_counts_and_concurrent_runs counted full delivery 2/1/0 and build only 1/0/0 on six independent fake host runs. Omitted mode stays Standard."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "ApprovalTests.test_clarification_restart_silence_and_follow_up and PolicyRunner.test_resume_and_dispatch_require_live_parent exercise follow-up questions, silence, restart, clear scope and mid-run holds."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "ApprovalTests checks current operator source, run, mode, limits, digest, altered targets, forged records, revocation and ambiguous launch language. PolicyRunner checks child dispatch denial."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Parent.test_one_native_decision_and_resume and test_t3_pins_merge_and_watches_pending_checks exercised one decision, native watch and pinned merge in a local transport. Denied and missing tools block. No live host authorization qualified."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Parent.test_stale_qa_or_budget and Delivery.test_eligibility_and_native_watch block stale head, missing or failed QA, budget denial, pending checks, reviews and conflicts. Changed packets require fresh human decisions."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "Delivery tested interruptions at all five milestones, manual merge with deleted branch, changed remote results, guarded writes, mismatched content, conflicting tag and publication verification in a disposable forge."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "PolicyRunner PowerShell parity and standalone tests passed. Legacy human runs and Retro Gate preserved. Public examples, schema copies and rendered approvals section checked. Live release excluded by operator."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_prompt_counts_and_concurrent_runs",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Independent runs do not share prompts or scope."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_clarification_restart_silence_and_follow_up",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Silence cannot resolve the second question."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_mode_choices_and_governance",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Conflicting mode choices and missing governance cannot grant automation."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_product_language_and_negative_instructions",
+      "redStateObserved": true,
+      "redStateEvidence": "Before launch grammar correction, UI request selected dark instead of standard.",
+      "passAfterFix": true,
+      "negativeCase": "Product requests, negations and corrections must never silently select Dark."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_legacy_and_missing_host",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Legacy approval cannot be converted into a policy launch."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_current_operator_required_on_each_step",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "A revoked or child event cannot continue."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_event_snapshot_limits_and_deleted_policy",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Deleting a ledger cannot reauthorize an existing run."
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_ledger_cannot_approve_or_change_targets",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Forged approval or changed target cannot authorize a release."
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_milestones_and_uncertain_responses",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'delivery'",
+      "passAfterFix": true,
+      "negativeCase": "Lost response must not duplicate a remote action."
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_manual_merge_and_deleted_feature_branch",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'delivery'",
+      "passAfterFix": true,
+      "negativeCase": "Manual merge must not recreate a deleted branch."
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_revalidate_before_each_action_and_on_resume",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'delivery'",
+      "passAfterFix": true,
+      "negativeCase": "Revocation stops later steps."
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_eligibility_and_native_watch",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'delivery'",
+      "passAfterFix": true,
+      "negativeCase": "Pending checks or reviews prevent merge."
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_untrusted_receipts_and_conflicts",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'delivery'",
+      "passAfterFix": true,
+      "negativeCase": "Changed merge content, tag or notes prevent publication."
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_guarded_write_against_concurrent_head_change",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'delivery'",
+      "passAfterFix": true,
+      "negativeCase": "A concurrent head change prevents the guarded write."
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_one_native_decision_and_resume",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Changed packet requires fresh human approval."
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_finish_only_matching_run",
+      "redStateObserved": true,
+      "redStateEvidence": "Before release marker fix, gate2_pending differed from shipped.",
+      "passAfterFix": true,
+      "negativeCase": "Completion must not overwrite another active run."
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_stale_qa_or_budget",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Stale head, missing receipt, failed QA or budget denial blocks writes."
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_t3_pins_merge_and_watches_pending_checks",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Pending checks trigger watch before a pinned merge."
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_standalone_cannot_stamp_reserved_run",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Python and PowerShell cannot stamp reserved policy runs."
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_resume_and_dispatch_require_live_parent",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Child, unresolved question or revoked event cannot advance progress."
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_policy_decision_and_packet",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Automated gate evidence must not claim human approval."
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_build_only_finishes_without_delivery_prompt",
+      "redStateObserved": true,
+      "redStateEvidence": "Before terminal build handling, gate2_pending differed from build_complete.",
+      "passAfterFix": true,
+      "negativeCase": "Completed local builds cannot retain a pending delivery lock."
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_no_standalone_policy_fallback",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Deleting policy evidence cannot enable a standalone fallback."
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_powershell_preflight_parity",
+      "redStateObserved": true,
+      "redStateEvidence": "Isolated test module on base 2de1ab6 exited 1 at import. ModuleNotFoundError: No module named 'approvals'",
+      "passAfterFix": true,
+      "negativeCase": "Both standalone preflights must refuse policy authority."
+    }
+  ]
+}

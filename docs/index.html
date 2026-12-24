@@ -114,6 +114,41 @@
       </div>
     </section>
 
+    <section class="section" id="run-approvals">
+      <div class="container">
+        <div class="section-kicker">Per-run approvals</div>
+        <h2>Choose the scope of a run</h2>
+        <p class="section-sub">
+          <strong>Standard is the default.</strong> This workspace retains both human gates for a release.
+          Dim and Dark require separate governance approval and an authenticated host.
+          Local simulations counted Factory approval prompts for a full release and a build that stops at the packet.
+        </p>
+        <div class="pipeline-grid">
+          <article class="card">
+            <h3>Standard</h3>
+            <p>2 prompts for release, 1 for build only.</p>
+            <p>“Run SPEC-016 in Standard mode.”</p>
+          </article>
+          <article class="card">
+            <h3>Dim</h3>
+            <p>1 prompt for release, 0 for build only.</p>
+            <p>“Run SPEC-016 in Dim mode.”</p>
+          </article>
+          <article class="card">
+            <h3>Dark</h3>
+            <p>0 prompts for either plan.</p>
+            <p>“Run the CSV export item in Dark mode, merge to main and publish GitHub release v1.4.0.”</p>
+          </article>
+        </div>
+        <p class="section-sub" style="margin-top: 2rem">
+          Every mode pauses for unclear goals. Host permission prompts and required reviews are separate.
+          Revoke the run in the original host to stop further actions. After an interruption, resume the same run and verify remote results before retrying.
+          Live automated delivery remains unverified.
+          <a href="https://github.com/toaster42/0g-factory/blob/main/docs/codex.md#per-run-approvals">Host support and recovery</a>
+        </p>
+      </div>
+    </section>
+
     <section class="section" id="architecture">
       <div class="container">
         <div class="section-kicker">Engineering Invariants</div>

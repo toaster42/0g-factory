@@ -1,0 +1,89 @@
+{
+  "stack_profile": {
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "package_manager": "powershell",
+    "host_hint": "t3_code",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+  },
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "id": "T1",
+          "title": "Shared policy evaluator, trusted host events and clarification persistence",
+          "instructions": "Shared policy evaluator, trusted host events and clarification persistence",
+          "owned_paths": [
+            "scripts/codex/approvals.py",
+            "tests/test_approvals.py",
+            "factory/templates/run-policy.schema.json"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-7"
+          ]
+        },
+        {
+          "id": "T2",
+          "title": "Resumable remote delivery and disposable forge tests",
+          "instructions": "Resumable remote delivery and disposable forge tests",
+          "owned_paths": [
+            "scripts/codex/delivery.py",
+            "tests/test_delivery.py"
+          ],
+          "acceptance_criteria": [
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6"
+          ]
+        }
+      ]
+    },
+    {
+      "wave_index": 2,
+      "tasks": [
+        {
+          "id": "T3",
+          "title": "Integrate runner and PowerShell support",
+          "instructions": "Integrate runner and PowerShell support",
+          "owned_paths": [
+            "scripts/codex/run.py",
+            "scripts/codex/approval.ps1",
+            "tests/test_policy_runner.py",
+            "tests/run_all_tests.ps1"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-7"
+          ]
+        },
+        {
+          "id": "T4",
+          "title": "Document launch, host limits and recovery",
+          "instructions": "Document launch, host limits and recovery",
+          "owned_paths": [
+            "README.md",
+            "docs/index.html",
+            "docs/codex.md"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-4",
+            "AC-7"
+          ]
+        }
+      ]
+    }
+  ]
+}
