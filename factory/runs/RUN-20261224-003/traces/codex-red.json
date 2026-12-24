@@ -1,0 +1,15 @@
+{
+    "failures":  "1",
+    "timestamp":  "2026-12-24T21:05:20.258Z",
+    "independentExit":  1,
+    "arm":  "codex",
+    "tests":  "1",
+    "independentCheck":  [
+                             "599.75x479.75 COMPACT expected FLOAT",
+                             "900x319.75 EXPANDED expected FLOAT",
+                             "600x480 EXPANDED correct",
+                             "599.75x480 COMPACT correct"
+                         ],
+    "test":  "resolve_preservesFractionalDpAtFloatBoundaries",
+    "message":  "java.lang.AssertionError: expected:\u003cFLOAT\u003e but was:\u003cCOMPACT\u003e"
+}

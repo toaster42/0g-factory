@@ -1,0 +1,20 @@
+{
+  "id": "L-20261224-eb4ebc",
+  "agent_role": "factory_qa",
+  "scope": "process",
+  "category": "tooling",
+  "severity": "high",
+  "outcome": "verified_fix",
+  "symptom": "All four trusted Codex hooks exited 1 on Windows despite passing direct Python fixtures.",
+  "root_cause": "Windows PowerShell parses a quoted executable as a string unless invoked with the call operator.",
+  "recommendation": "Exercise the exact generated command in PowerShell with a path containing spaces and confirm live hook decisions in the host.",
+  "tags": [
+    "windows",
+    "codex",
+    "hooks"
+  ],
+  "created_at": "2026-12-24T21:25:03Z",
+  "verified_pattern": "Prefix quoted Python executable with the PowerShell call operator on Windows.",
+  "evidence_ref": "factory/runs/RUN-20261224-003/traces/live-verification.json",
+  "run_id": "RUN-20261224-003"
+}

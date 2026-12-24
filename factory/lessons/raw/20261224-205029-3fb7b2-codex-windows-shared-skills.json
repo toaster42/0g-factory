@@ -1,0 +1,18 @@
+{
+  "id": "L-20261224-3fb7b2",
+  "agent_role": "factory_qa",
+  "scope": "process",
+  "category": "tooling",
+  "severity": "medium",
+  "outcome": "failure",
+  "symptom": "Fresh Codex profile listed all eight Factory skills before project installation on Windows.",
+  "root_cause": "Codex CLI 0.180.0 resolved the existing Windows user skill directory despite process-local CODEX_HOME, HOME and USERPROFILE overrides.",
+  "recommendation": "Compare the actual skill root mapping before and after setup. Count-only discovery cannot establish isolation.",
+  "tags": [
+    "codex",
+    "windows",
+    "discovery"
+  ],
+  "created_at": "2026-12-24T20:50:29Z",
+  "run_id": "RUN-20261224-003"
+}

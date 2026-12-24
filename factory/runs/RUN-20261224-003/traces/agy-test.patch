@@ -1,0 +1,34 @@
+diff --git a/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt b/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt
+index ee18ba0..8b732a3 100644
+--- a/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt
++++ b/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt
+@@ -51,6 +51,29 @@ class WindowLayoutPolicyTest {
+         }
+     }
+
++    @Test
++    fun resolve_fractionalThresholdsJustBelowBreakpoints_doNotRoundUp() {
++        val cases = listOf(
++            PolicyCase(599.75f, 479.75f, LayoutMode.FLOAT),
++            PolicyCase(900f, 319.75f, LayoutMode.FLOAT),
++            PolicyCase(600f, 480f, LayoutMode.EXPANDED),
++            PolicyCase(599.75f, 480f, LayoutMode.COMPACT),
++            PolicyCase(319.75f, 600f, LayoutMode.FLOAT),
++            PolicyCase(600f, 479.75f, LayoutMode.EXPANDED)
++        )
++
++        for (case in cases) {
++            val actual = WindowLayoutPolicy.resolve(case.widthDp, case.heightDp)
++            assertEquals(
++                "Expected ${case.expected} for ${case.widthDp}x${case.heightDp}dp",
++                case.expected,
++                actual
++            )
++        }
++        assertEquals(LayoutMode.COMPACT, WindowLayoutPolicy.resolveNonFloat(599.75f))
++        assertEquals(LayoutMode.EXPANDED, WindowLayoutPolicy.resolveNonFloat(600f))
++    }
++
+     @Test
+     fun resolveNonFloat_neverReturnsFloatAndUses600dpBreakpoint() {
+         assertEquals(LayoutMode.COMPACT, WindowLayoutPolicy.resolveNonFloat(240f))

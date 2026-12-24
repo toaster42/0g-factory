@@ -1,0 +1,15 @@
+{
+    "failures":  "1",
+    "timestamp":  "2026-12-24T21:03:41.873Z",
+    "independentExit":  1,
+    "arm":  "agy",
+    "tests":  "3",
+    "independentCheck":  [
+                             "599.75x479.75 COMPACT expected FLOAT",
+                             "900x319.75 EXPANDED expected FLOAT",
+                             "600x480 EXPANDED correct",
+                             "599.75x480 COMPACT correct"
+                         ],
+    "test":  "resolve_fractionalThresholdsJustBelowBreakpoints_doNotRoundUp",
+    "message":  "java.lang.AssertionError: Expected FLOAT for 599.75x479.75dp expected:\u003cFLOAT\u003e but was:\u003cCOMPACT\u003e"
+}

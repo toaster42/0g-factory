@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261224-004",
+    "specPath":  "factory/specs/SPEC-004-window-trial.md",
+    "specSha256":  "8d005815f1ac8ea7dadc8df607ece2e18ec9f3591e7c5b0184d573cf52618db4",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-24T20:52:51Z",
+    "approvedBy":  "user"
+}

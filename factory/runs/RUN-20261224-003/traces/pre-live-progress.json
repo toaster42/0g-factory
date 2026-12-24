@@ -1,0 +1,10 @@
+{
+  "graph": "ee55e49a897de0b1789f8b954bdc2fedfee29c4091d0e24dddd9eecfba8b0115",
+  "approval": "791d38f7cb0d592a365e3c2136702376676d248f228197daf6e096d1df7ba3cf",
+  "completed": {
+    "T1": "Installer fixtures passed. Project-only discovery remains open in codex-evaluation.md.",
+    "T2": "Hook and checkpoint fixtures passed. Live hook enforcement remains unverified.",
+    "T3": "Evaluation recorded in codex-evaluation.md. Supervised CLI only. Clean profile and host enforcement remain open."
+  },
+  "worktree": "de8b33976495f1da101e4181416e9fbe4871fb45bfb80dba956c8ce0c4dd3ba9"
+}

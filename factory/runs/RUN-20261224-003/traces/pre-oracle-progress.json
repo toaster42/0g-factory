@@ -1,0 +1,10 @@
+{
+  "graph": "ee55e49a897de0b1789f8b954bdc2fedfee29c4091d0e24dddd9eecfba8b0115",
+  "approval": "791d38f7cb0d592a365e3c2136702376676d248f228197daf6e096d1df7ba3cf",
+  "completed": {
+    "T1": "Isolated discovery 0 to 8 to 0 and eight shared targets restored. See traces/live-verification.json.",
+    "T2": "PowerShell launch fixed and all four live events observed. PreToolUse blocked the inert stub. Stop blocked an incomplete receipt.",
+    "T3": "External pair, clean intake and supervised support decision recorded in codex-evaluation.md."
+  },
+  "worktree": "e6b3e338761d4b5c62674fef64206547d5666172d5b91f6c0d4aed7b390047b3"
+}

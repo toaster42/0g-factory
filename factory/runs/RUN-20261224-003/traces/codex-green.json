@@ -1,0 +1,117 @@
+{
+    "independentCheck":  [
+                             "599.75 x 479.75 expected FLOAT got FLOAT",
+                             "900.00 x 319.75 expected FLOAT got FLOAT",
+                             "600.00 x 480.00 expected EXPANDED got EXPANDED",
+                             "599.75 x 480.00 expected COMPACT got COMPACT"
+                         ],
+    "independentExit":  0,
+    "arm":  "codex",
+    "suites":  [
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.AppScreenTest",
+                       "tests":  1,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.BenchmarkEngineTest",
+                       "tests":  10,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.ExampleRobolectricTest",
+                       "tests":  1,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.ExampleUnitTest",
+                       "tests":  1,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.FirebaseModelsTest",
+                       "tests":  4,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.layout.FloatModeControllerTest",
+                       "tests":  5,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.layout.KeyboardShortcutsTest",
+                       "tests":  4,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.layout.WindowLayoutPolicyTest",
+                       "tests":  3,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.LocalhostLoopbackIntegrationTest",
+                       "tests":  5,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.ManifestWindowConfigTest",
+                       "tests":  1,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.NetworkResilienceTest",
+                       "tests":  16,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.TouchpadEngineTest",
+                       "tests":  6,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.ui.MainLayoutFrameUiTest",
+                       "tests":  10,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.ui.TouchpadScreenUiTest",
+                       "tests":  3,
+                       "errors":  0,
+                       "failures":  0
+                   },
+                   {
+                       "skipped":  0,
+                       "name":  "com.example.ui.TouchpadSurfaceUiTest",
+                       "tests":  6,
+                       "errors":  0,
+                       "failures":  0
+                   }
+               ]
+}
