@@ -19,7 +19,7 @@ Check which workspace layout is open:
 1. Confirm Gate 1 approval exists (`<factory_root>/runs/<run-id>/gate1-approved.json` or explicit user approval in chat for `SPEC-NNN`).
 2. Run stack detection against the project root (`.` when opened directly in Android Studio):
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-root>/../factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "."
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "."
    ```
    For Android/Gradle projects like `GlidePad`, verify commands match `.\gradlew.bat :app:assembleDebug` and `.\gradlew.bat :app:testDebugUnitTest`.
 3. Create `<factory_root>/runs/<run-id>/` if absent. (Skip `.active_run` lock expectations if `hooks.json` is not active, or write it for cross-tool consistency.)

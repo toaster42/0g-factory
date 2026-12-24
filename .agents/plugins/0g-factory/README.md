@@ -19,12 +19,17 @@ Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software
 
 ## Global Installation
 
+The global installers copy (or link via `~/.gemini/config/plugins.json`) the plugin **and** create direct 1-hop junctions/symlinks for all 8 skills (`factory-intake`, `factory-stack-detect`, `factory-orchestrator`, `factory-qa-gate`, `factory-release`, `repo-maintainer`, `record-lesson`, `retro-synthesizer`) in both `~/.gemini/config/skills/` and `~/.agents/skills/` (required by T3 Code / Antigravity skill picker and new threads). They also warn if a legacy `software-factory` entry is present in `plugins.json`.
+
 ```powershell
-# Windows (PowerShell) — installs standalone into ~/.gemini/config/plugins/0g-factory/
+# Windows (PowerShell) — installs standalone into ~/.gemini/config/plugins/0g-factory/ + dual skill junctions
 .\scripts\install-plugin.ps1
+# Or live-link to this repo:
+.\scripts\install-plugin.ps1 -Mode Link
 ```
 
 ```bash
 # macOS / Linux
 ./scripts/install-plugin.sh
+./scripts/install-plugin.sh --mode link
 ```

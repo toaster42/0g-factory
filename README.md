@@ -80,20 +80,23 @@ Use Antigravity App, Antigravity IDE, or `agy` CLI for parallel multi-agent work
 Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin under `.agents/plugins/0g-factory/` and root `AGENTS.md` are discovered automatically.
 
 #### Install Globally Across All Antigravity Workspaces
+
+Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-factory/` or linking in `~/.gemini/config/plugins.json`) **and** create direct 1-hop junctions/symlinks for all 8 skills (including `repo-maintainer`) in **both** `~/.gemini/config/skills/` and `~/.agents/skills/` so T3 Code's Antigravity skill picker and new threads discover them reliably. If a legacy `software-factory` entry exists in `~/.gemini/config/plugins.json`, the installer prints a warning so you can remove it and avoid stale link conflicts.
+
 ```powershell
-# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/0g-factory/
+# Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/0g-factory/ + dual 1-hop skill junctions
 .\scripts\install-plugin.ps1
 
-# Or link directly to this repo so git pulls update globally
+# Or link directly to this repo so git pulls update globally + dual 1-hop skill junctions
 .\scripts\install-plugin.ps1 -Mode Link
 
-# Uninstall globally
+# Uninstall globally (removes plugin copy/entry and 0g-factory skill junctions)
 .\scripts\install-plugin.ps1 -Uninstall
 ```
 
 ```bash
 # macOS / Linux
-./scripts/install-plugin.sh            # Copy
+./scripts/install-plugin.sh            # Copy + dual 1-hop skill symlinks
 ./scripts/install-plugin.sh --mode link
 ./scripts/install-plugin.sh --uninstall
 ```
