@@ -1,0 +1,18 @@
+diff --git a/app/src/main/java/com/example/ui/layout/WindowLayoutPolicy.kt b/app/src/main/java/com/example/ui/layout/WindowLayoutPolicy.kt
+index 50a7919..8272eeb 100644
+--- a/app/src/main/java/com/example/ui/layout/WindowLayoutPolicy.kt
++++ b/app/src/main/java/com/example/ui/layout/WindowLayoutPolicy.kt
+@@ -37,9 +37,11 @@ object WindowLayoutPolicy {
+      * otherwise [LayoutMode.EXPANDED] when `widthDp >= 600`, otherwise [LayoutMode.COMPACT].
+      */
+     fun resolve(widthDp: Float, heightDp: Float): LayoutMode {
++        val roundedWidth = kotlin.math.round(widthDp)
++        val roundedHeight = kotlin.math.round(heightDp)
+         val isSmallFloatWindow =
+-            (heightDp < FLOAT_MAX_HEIGHT_DP && widthDp < FLOAT_MAX_WIDTH_DP) ||
+-                minOf(widthDp, heightDp) < FLOAT_MIN_SIDE_DP
++            (roundedHeight < FLOAT_MAX_HEIGHT_DP && roundedWidth < FLOAT_MAX_WIDTH_DP) ||
++                minOf(roundedWidth, roundedHeight) < FLOAT_MIN_SIDE_DP
+         return when {
+             isSmallFloatWindow -> LayoutMode.FLOAT
+             widthDp >= EXPANDED_MIN_WIDTH_DP -> LayoutMode.EXPANDED

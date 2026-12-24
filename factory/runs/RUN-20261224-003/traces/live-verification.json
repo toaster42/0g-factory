@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-24",
+  "platform": "Windows PowerShell 5.1",
+  "client": "codex-cli 0.180.0",
+  "method": "Observed local app-server events and CLI smoke tests. Sanitized summary only.",
+  "discovery": {
+    "baseline": [],
+    "projectScope": [
+      "factory-intake",
+      "factory-orchestrator",
+      "factory-qa-gate",
+      "factory-release",
+      "factory-stack-detect",
+      "record-lesson",
+      "repo-maintainer",
+      "retro-synthesizer"
+    ],
+    "countsPerName": 1,
+    "afterRemoval": [],
+    "restoredUserScope": [
+      "factory-intake",
+      "factory-orchestrator",
+      "factory-qa-gate",
+      "factory-release",
+      "factory-stack-detect",
+      "record-lesson",
+      "repo-maintainer",
+      "retro-synthesizer"
+    ],
+    "junctionTargetsVerified": true,
+    "intakeValidation": "PASS",
+    "languages": [
+      "android",
+      "kotlin",
+      "python"
+    ],
+    "cleanClonePromptExit": 0,
+    "cleanCloneGitStatusAfterRemoval": "clean",
+    "initialSmoke": "An early pipeline truncated the response. Full capture succeeded on retry."
+  },
+  "trust": "Explicit operator approval for four project hook hashes only. Process-local trust settings. No persistent trust change. Uninstall returned removed with no preserved entries.",
+  "initialFailure": "All events attempted before the Windows launch fix exited 1. Host denied the stub at the approval prompt. No enforcement credit.",
+  "events": [
+    {
+      "event": "SessionStart",
+      "result": "completed",
+      "evidence": "Active synthetic run RUN-20990101-998 returned as context"
+    },
+    {
+      "event": "PreToolUse",
+      "result": "completed",
+      "evidence": "Harmless Write-Output received normal host review and exited 0"
+    },
+    {
+      "event": "PostToolUse",
+      "result": "completed",
+      "evidence": "One audit row for the session. No command sentinel present."
+    },
+    {
+      "event": "PreToolUse",
+      "result": "blocked",
+      "evidence": "Local PowerShell git function simulated push. No command approval request for stub. Marker absent. Clone had no remote."
+    },
+    {
+      "event": "Stop",
+      "result": "blocked",
+      "evidence": "Synthetic run with empty verification object requested another turn. Follow-up Stop completed once."
+    }
+  ],
+  "t3": "Current thread discovery and explicit phase checks only. No verified T3 event delivery for any of the four hooks."
+}

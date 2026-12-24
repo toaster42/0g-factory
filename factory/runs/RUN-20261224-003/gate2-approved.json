@@ -1,0 +1,13 @@
+{
+  "runId": "RUN-20261224-003",
+  "specPath": "factory/specs/SPEC-013-codex-runtime.md",
+  "specSha256": "88555a9389d1210e72151db8e6126b43b1cac118b5b6095aa0b0d325f4dfc260",
+  "targetProject": ".",
+  "approvedAtUtc": "2026-12-24T21:47:32.148673+00:00",
+  "approvedBy": "user",
+  "patchRisk": "medium",
+  "targetVersion": "0.12.0",
+  "deliveryAction": "Commit, push factory/spec-013-codex and open a pull request against main",
+  "reviewedPacketSha256": "b8710df5d8ad4b78c2af153329ef6a6f6879d64d80fc24012ee1be743f19d35c",
+  "gate1SpecSha256": "bbe26a997633cc183c4a8ccf49c5fb48f2366069682759fd22a17fccc1d88953"
+}

@@ -1,0 +1,44 @@
+{
+  "baseRef": "9731b554f102b5330e1ecc798fa7bfe2132ced9d",
+  "inspectedTestFiles": [
+    "tests/run_all_tests.ps1",
+    "tests/test_codex.py",
+    "tests/test_codex_run.py"
+  ],
+  "newTestFiles": [
+    "tests/test_codex.py",
+    "tests/test_codex_run.py"
+  ],
+  "newTestFunctions": [
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_reversible"
+    },
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_shared_and_conflict"
+    },
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_rollback"
+    },
+    {
+      "file": "tests/test_codex_run.py",
+      "testName": "test_resume"
+    },
+    {
+      "file": "tests/test_codex_run.py",
+      "testName": "test_bad_gate"
+    },
+    {
+      "file": "tests/test_codex_run.py",
+      "testName": "test_events"
+    },
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_powershell_hook_command"
+    }
+  ],
+  "modifiedExistingTests": [],
+  "notes": "The existing runner appends unittest discovery after the prior suites. No existing assertion removed."
+}

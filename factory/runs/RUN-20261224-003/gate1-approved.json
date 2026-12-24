@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261224-003",
+    "specPath":  "factory/specs/SPEC-013-codex-runtime.md",
+    "specSha256":  "bbe26a997633cc183c4a8ccf49c5fb48f2366069682759fd22a17fccc1d88953",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-24T20:52:23Z",
+    "approvedBy":  "user"
+}

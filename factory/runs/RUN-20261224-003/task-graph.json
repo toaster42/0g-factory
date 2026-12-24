@@ -1,0 +1,78 @@
+{
+  "spec_id": "SPEC-013",
+  "target_project": ".",
+  "runId": "RUN-20261224-003",
+  "base_head_ref": "9731b554f102b5330e1ecc798fa7bfe2132ced9d",
+  "specSha256": "bbe26a997633cc183c4a8ccf49c5fb48f2366069682759fd22a17fccc1d88953",
+  "stack_profile": {
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+  },
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "id": "T1",
+          "title": "Install and diagnose Codex",
+          "owned_paths": [
+            "scripts/install-codex.ps1",
+            "scripts/codex/install.py",
+            "tests/test_codex.py",
+            "tests/run_all_tests.ps1"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2"
+          ],
+          "instructions": "Check isolation, rollback and removal."
+        }
+      ]
+    },
+    {
+      "wave_index": 2,
+      "tasks": [
+        {
+          "id": "T2",
+          "title": "Translate events and enforce checkpoints",
+          "owned_paths": [
+            "scripts/codex/hook.py",
+            "scripts/codex/run.py",
+            "tests/test_codex_run.py"
+          ],
+          "acceptance_criteria": [
+            "AC-3",
+            "AC-4",
+            "AC-5"
+          ],
+          "instructions": "Validate gate, recovery and hook behavior offline."
+        }
+      ]
+    },
+    {
+      "wave_index": 3,
+      "tasks": [
+        {
+          "id": "T3",
+          "title": "Qualify and document",
+          "owned_paths": [
+            "README.md",
+            "docs/index.html",
+            "docs/codex.md",
+            "factory/runs/RUN-20261224-003/codex-evaluation.md"
+          ],
+          "acceptance_criteria": [
+            "AC-6",
+            "AC-7",
+            "AC-8"
+          ],
+          "instructions": "Observe host behavior and record external comparison."
+        }
+      ]
+    }
+  ]
+}

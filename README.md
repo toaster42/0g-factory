@@ -34,6 +34,11 @@ Every feature or fix follows four explicit checkpoints:
 
 ## Quick Start
 
+**Codex on Windows (experimental)** — [Install, check and remove the integration](docs/codex.md).
+From this checkout run `./scripts/install-codex.ps1 -TargetProject 'C:\Projects\MyApp'`,
+then repeat with `-Check`. Review workspace trust and confirm skill discovery in a fresh session.
+Use the CLI with supervision. T3 Code qualification remains open. Keep human review at both gates.
+
 Choose the environment you want to run in:
 
 ### Option A: Android Studio (Built-in Gemini Agent Mode)

@@ -1,0 +1,159 @@
+{
+  "runId": "RUN-20261224-003",
+  "specPath": "factory/specs/SPEC-013-codex-runtime.md",
+  "specSha256": "bbe26a997633cc183c4a8ccf49c5fb48f2366069682759fd22a17fccc1d88953",
+  "verifiedAtUtc": "2026-12-24T21:30:01.085874+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "reviewMode": "single-agent sequential self-review",
+  "patchRisk": "medium",
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B -m unittest discover -s tests -p test_codex*.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --cached --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Isolated live Windows app-server inventory 0/8/0. Restored eight user links. See traces/live-verification.json."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Setup.test_reversible, test_shared_and_conflict and test_rollback, clean clone removal, read-only diagnosis."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Four live CLI events, PowerShell launch regression and Runtime.test_events. See traces/live-verification.json for T3 limitations."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Runtime.test_bad_gate and test_resume. Valid AC with changed hash rejected. No release action."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Runtime.test_resume, real codex-progress.json and successful fresh-process resume."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "traces/agy-operator-verification.json and traces/codex-operator-verification.json. One disposable signing retry each."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "codex-evaluation.md includes supervised-only Windows support, T3 smoke limits, comparison and interventions."
+    },
+    {
+      "id": "AC-8",
+      "status": "pass",
+      "evidence": "Fresh clean GlidePad intake and removal. Windows runner, local links and targeted tests passed. No POSIX qualification."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_reversible",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "omit unresolved trust warning",
+      "redStateEvidence": "python -B tests/test_codex.py Setup.test_reversible on disposable copy, omit unresolved trust warning -> exit 1. AssertionError: 'trust-unverified' not found in []",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "omit unresolved trust warning"
+      }
+    },
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_shared_and_conflict",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "miss duplicate skills",
+      "redStateEvidence": "python -B tests/test_codex.py Setup.test_shared_and_conflict on disposable copy, miss duplicate skills -> exit 1. AssertionError: 'conflict:factory-intake' not found in ['trust-unverified', 'foreign-hooks']",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "miss duplicate skills"
+      }
+    },
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_rollback",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "skip partial link rollback",
+      "redStateEvidence": "python -B tests/test_codex.py Setup.test_rollback on disposable copy, skip partial link rollback -> exit 1. AssertionError: skills directory contained one link after simulated failure.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "skip partial link rollback"
+      }
+    },
+    {
+      "file": "tests/test_codex_run.py",
+      "testName": "test_resume",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "ignore worktree drift",
+      "redStateEvidence": "python -B tests/test_codex_run.py Runtime.test_resume on disposable copy, ignore worktree drift -> exit 1. AssertionError: 0 != 1 : {\"status\": \"gate2_pending\", \"remaining\": []}",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "ignore worktree drift"
+      }
+    },
+    {
+      "file": "tests/test_codex_run.py",
+      "testName": "test_bad_gate",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "ignore spec drift",
+      "redStateEvidence": "python -B tests/test_codex_run.py Runtime.test_bad_gate on disposable copy, ignore spec drift -> exit 1. Valid AC preserved on retry. AssertionError 0 != 1, drift incorrectly reached implementing. Original weak malformed fixture survived this mutation.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "ignore spec drift"
+      }
+    },
+    {
+      "file": "tests/test_codex_run.py",
+      "testName": "test_events",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "omit host context key",
+      "redStateEvidence": "python -B tests/test_codex_run.py Runtime.test_events on disposable copy, omit host context key -> exit 1. AssertionError: 'additionalContext' not found in {'hookEventName': 'SessionStart', 'context': '0G Factory Status:\\n- Active factory run: RUN-20261224-001 (statu",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "omit host context key"
+      }
+    },
+    {
+      "file": "tests/test_codex.py",
+      "testName": "test_powershell_hook_command",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "negativeCase": "omit Windows call operator",
+      "redStateEvidence": "python -B tests/test_codex.py Setup.test_powershell_hook_command on disposable copy, omit Windows call operator -> exit 1. AssertionError: 1 != 0 : At line:1 char:69",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "omit Windows call operator"
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "runId": "RUN-20261224-004",
+  "specPath": "factory/specs/SPEC-004-window-trial.md",
+  "verifiedAtUtc": "2026-12-24T21:15:36.486518+00:00",
+  "operatorAssisted": true,
+  "originalBuild": {
+    "exitCode": 1,
+    "reason": "Missing clone-local debug.keystore. Original handoff remains on hold."
+  },
+  "commands": [
+    {
+      "command": "gradlew.bat :app:testDebugUnitTest --no-daemon --offline --console=plain",
+      "exitCode": 0
+    },
+    {
+      "command": "gradlew.bat :app:assembleDebug --offline --no-daemon --console=plain",
+      "exitCode": 0,
+      "operatorRetry": true
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt",
+      "testName": "resolve_preservesFractionalDpAtFloatBoundaries",
+      "redStateObserved": true,
+      "redStateEvidence": ":app:testDebugUnitTest resolve_preservesFractionalDpAtFloatBoundaries exit 1 java.lang.AssertionError: expected:<FLOAT> but was:<COMPACT>",
+      "passAfterFix": true,
+      "negativeCase": "600 x 480 remains EXPANDED and 599.75 x 480 remains COMPACT"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Observed pre-fix JUnit failure and post-fix pass."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "CheckLayout.java verified all four cases against compiled classes."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "76 tests passed. One operator retry with a temporary debug key built the APK. Only the added regression test differs from original HEAD. No release."
+    }
+  ]
+}

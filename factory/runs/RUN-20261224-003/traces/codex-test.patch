@@ -1,0 +1,19 @@
+diff --git a/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt b/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt
+index ee18ba0..1067175 100644
+--- a/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt
++++ b/app/src/test/java/com/example/layout/WindowLayoutPolicyTest.kt
+@@ -16,6 +16,14 @@ class WindowLayoutPolicyTest {
+         val expected: LayoutMode
+     )
+
++    @Test
++    fun resolve_preservesFractionalDpAtFloatBoundaries() {
++        assertEquals(LayoutMode.FLOAT, WindowLayoutPolicy.resolve(599.75f, 479.75f))
++        assertEquals(LayoutMode.FLOAT, WindowLayoutPolicy.resolve(900f, 319.75f))
++        assertEquals(LayoutMode.EXPANDED, WindowLayoutPolicy.resolve(600f, 480f))
++        assertEquals(LayoutMode.COMPACT, WindowLayoutPolicy.resolve(599.75f, 480f))
++    }
++
+     @Test
+     fun resolve_matchesAllSpecAndBoundaryCases() {
+         val cases = listOf(
