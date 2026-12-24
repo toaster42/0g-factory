@@ -1,0 +1,8 @@
+{
+  "runId": "REVIEW-SPEC-007",
+  "specPath": "factory/specs/SPEC-007-cross-platform-gui-installer.md",
+  "branch": "arena/2c31df23-0g-factory",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-11T23:12:50Z",
+  "deliveryAction": "commit_push_pr_draft_spec_only"
+}
