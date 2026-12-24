@@ -231,11 +231,34 @@ try {
     Assert-True ($LASTEXITCODE -eq 0 -and $null -ne $rAndEnv.environmentSnapshot -and $null -ne $rAndEnv.environmentSnapshot.pythonVersion) "detect_stack.ps1 -IncludeEnv delegates to snapshot_env (SPEC-005)"
 
     $fakeCfg = Join-Path $tmpRoot "fake-config"
+    $fakeAgentsSkills = Join-Path $tmpRoot "fake-agents-skills"
     $installer = Join-Path $ws "scripts\install-plugin.ps1"
-    powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Mode Copy -ConfigDir $fakeCfg | Out-Null
-    Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\0g-factory\assets\logo.svg"))) "install-plugin.ps1 -Mode Copy installs v$($manifest.version) including assets/logo.svg"
-    powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall -ConfigDir $fakeCfg | Out-Null
-    Assert-True ($LASTEXITCODE -eq 0 -and (-not (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\0g-factory")))) "install-plugin.ps1 -Uninstall cleans up cleanly"
+    powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Mode Copy -ConfigDir $fakeCfg -AgentsSkillsDir $fakeAgentsSkills | Out-Null
+    $copyCode = $LASTEXITCODE
+    $expectedSkills = @(Get-ChildItem -LiteralPath (Join-Path $plugin "skills") -Directory | ForEach-Object { $_.Name })
+    $allCfgLinked = ($expectedSkills | Where-Object { -not (Test-Path -LiteralPath (Join-Path $fakeCfg "skills\$_\SKILL.md")) }).Count -eq 0
+    $allAgentsLinked = ($expectedSkills | Where-Object { -not (Test-Path -LiteralPath (Join-Path $fakeAgentsSkills "$_\SKILL.md")) }).Count -eq 0
+    $repoMaintLink = Get-Item -LiteralPath (Join-Path $fakeCfg "skills\repo-maintainer") -Force -ErrorAction SilentlyContinue
+    $isJunction = ($null -ne $repoMaintLink) -and (($repoMaintLink.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+    Assert-True ($copyCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\0g-factory\assets\logo.svg")) -and $allCfgLinked -and $allAgentsLinked -and $isJunction) "install-plugin.ps1 -Mode Copy installs v$($manifest.version) and 1-hop junctions for all $($expectedSkills.Count) skills in both config and agents dirs"
+
+    # Re-run Link mode over existing junctions + verify legacy software-factory warning without deleting target dirs
+    $staleTarget = Join-Path $tmpRoot "stale-sw-factory-target"
+    New-Item -ItemType Directory -Force -Path $staleTarget | Out-Null
+    Set-Content -LiteralPath (Join-Path $staleTarget "SENTINEL.txt") "keep-me"
+    $rmLink = Join-Path $fakeAgentsSkills "repo-maintainer"
+    [System.IO.Directory]::Delete($rmLink, $false)
+    New-Item -ItemType Junction -Path $rmLink -Target $staleTarget | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeCfg "plugins.json") '{"entries":[{"path":"~/Documents/Projects/Software Factory/.agents/plugins","include_only":["software-factory"]}]}'
+    $linkOut = (powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Mode Link -ConfigDir $fakeCfg -AgentsSkillsDir $fakeAgentsSkills 3>&1 2>&1) -join "`n"
+    $linkCode = $LASTEXITCODE
+    Assert-True ($linkCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $staleTarget "SENTINEL.txt")) -and ($linkOut -match "software-factory") -and (Test-Path -LiteralPath (Join-Path $fakeAgentsSkills "repo-maintainer\SKILL.md"))) "install-plugin.ps1 -Mode Link replaces stale junctions safely and warns on legacy software-factory"
+
+    powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall -ConfigDir $fakeCfg -AgentsSkillsDir $fakeAgentsSkills | Out-Null
+    $unCode = $LASTEXITCODE
+    $noneCfgLeft = ($expectedSkills | Where-Object { Test-Path -LiteralPath (Join-Path $fakeCfg "skills\$_") }).Count -eq 0
+    $noneAgentsLeft = ($expectedSkills | Where-Object { Test-Path -LiteralPath (Join-Path $fakeAgentsSkills $_) }).Count -eq 0
+    Assert-True ($unCode -eq 0 -and (-not (Test-Path -LiteralPath (Join-Path $fakeCfg "plugins\0g-factory"))) -and $noneCfgLeft -and $noneAgentsLeft) "install-plugin.ps1 -Uninstall cleans up plugin copy and dual skill junctions"
 
     # Workspace installer cleanliness (SPEC-006 AC-4)
     $wsInstDir = Join-Path $tmpRoot "inst-ws"

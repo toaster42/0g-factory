@@ -18,7 +18,7 @@ Turn a user request into an approved, testable specification in `factory/specs/`
    - Inspect `factory/specs/` (creating it if absent) to find the next sequential `SPEC-NNN` identifier and pick a concise kebab-case slug (`factory/specs/SPEC-NNN-<slug>.md`).
    - Whenever spinning up a new project or when `factory/knowledge/ROADMAP.md` does not yet exist, bootstrap `factory/knowledge/ROADMAP.md` from `factory/templates/roadmap.template.md` (falling back to `<plugin-root>/templates/roadmap.template.md`) before running Roadmap Alignment.
 2. **Inspect target project & run Roadmap Alignment Check**:
-   - `<target_project>` is always `"."` (the current workspace root). Run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against `"."` to capture its build/lint/test profile.
+   - `<target_project>` is always `"."` (the current workspace root). Run [detect_stack.ps1](../factory-stack-detect/scripts/detect_stack.ps1) against `"."` to capture its build/lint/test profile (when loaded via a global skill junction under `~/.gemini/config/skills/` or `~/.agents/skills/`, invoke `<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1` instead of `../`).
    - Automatically review every intake spec against `factory/knowledge/ROADMAP.md`:
      - **In roadmap scope**: Classify as `roadmap_feature` (`Track: feature`) and proceed as a planned roadmap spec.
      - **Not in roadmap scope**: Classify as `minor_patch` (patch version target, `Track: minor_patch`), record it under `Minor Patches` in `factory/knowledge/ROADMAP.md`, and increment upcoming planned spec numbers in `ROADMAP.md` (e.g., `SPEC-009` -> `SPEC-010+`) to prevent collisions.

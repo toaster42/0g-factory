@@ -21,6 +21,10 @@
 .PARAMETER ConfigDir
     Antigravity global config directory. Defaults to ~/.gemini/config.
 
+.PARAMETER AgentsSkillsDir
+    Shared agent skills directory for 1-hop skill junctions. Defaults to ~/.agents/skills
+    when ConfigDir is not overridden. Pass explicitly when using a custom ConfigDir.
+
 .PARAMETER Uninstall
     Remove the global 0g-factory plugin copy and/or unlink it from plugins.json.
 
@@ -50,6 +54,8 @@ param(
 
     [string]$ConfigDir = "",
 
+    [string]$AgentsSkillsDir = "",
+
     [switch]$Uninstall,
 
     [switch]$SkipChecks
@@ -70,11 +76,101 @@ $manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | Convert
 $pluginName = if ($manifest.name) { [string]$manifest.name } else { "0g-factory" }
 $pluginVersion = if ($manifest.version) { [string]$manifest.version } else { "0.0.0" }
 
-if (-not $ConfigDir) {
+$configDirOverridden = -not [string]::IsNullOrWhiteSpace($ConfigDir)
+if (-not $configDirOverridden) {
     $ConfigDir = Join-Path $HOME ".gemini\config"
 }
+if ([string]::IsNullOrWhiteSpace($AgentsSkillsDir) -and -not $configDirOverridden) {
+    $AgentsSkillsDir = Join-Path $HOME ".agents\skills"
+}
+$ConfigSkillsDir = Join-Path $ConfigDir "skills"
 $GlobalPluginDir = Join-Path $ConfigDir "plugins\$pluginName"
 $PluginsJsonPath = Join-Path $ConfigDir "plugins.json"
+
+$SkillLinkDirs = New-Object System.Collections.Generic.List[string]
+$SkillLinkDirs.Add($ConfigSkillsDir)
+if (-not [string]::IsNullOrWhiteSpace($AgentsSkillsDir)) {
+    $SkillLinkDirs.Add($AgentsSkillsDir)
+}
+
+function Remove-SkillLink {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        # Remove junction/symlink without recursing into its target directory
+        [System.IO.Directory]::Delete($Path, $false)
+    } else {
+        Remove-Item -LiteralPath $Path -Recurse -Force
+    }
+}
+
+function Sync-SkillJunctions {
+    param(
+        [string]$SkillsSourceDir,
+        [string[]]$DestDirs
+    )
+    $skillDirs = @(Get-ChildItem -LiteralPath $SkillsSourceDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name)
+    foreach ($destRoot in $DestDirs) {
+        if (-not (Test-Path -LiteralPath $destRoot)) {
+            if ($PSCmdlet.ShouldProcess($destRoot, "Create skills directory")) {
+                New-Item -ItemType Directory -Force -Path $destRoot | Out-Null
+            }
+        }
+        foreach ($skill in $skillDirs) {
+            $linkPath = Join-Path $destRoot $skill.Name
+            if ($PSCmdlet.ShouldProcess($linkPath, "Link 1-hop junction -> $($skill.FullName)")) {
+                if (Test-Path -LiteralPath $linkPath) {
+                    Remove-SkillLink -Path $linkPath
+                }
+                New-Item -ItemType Junction -Path $linkPath -Target $skill.FullName | Out-Null
+                Write-Host "[LINK] $($skill.Name) -> $($skill.FullName) ($destRoot)" -ForegroundColor Green
+            }
+        }
+    }
+}
+
+function Remove-SkillJunctions {
+    param(
+        [string]$SkillsSourceDir,
+        [string[]]$DestDirs,
+        [string]$PluginName
+    )
+    $skillNames = @(Get-ChildItem -LiteralPath $SkillsSourceDir -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $removed = 0
+    foreach ($destRoot in $DestDirs) {
+        if (-not (Test-Path -LiteralPath $destRoot)) { continue }
+        foreach ($name in $skillNames) {
+            $linkPath = Join-Path $destRoot $name
+            if (-not (Test-Path -LiteralPath $linkPath)) { continue }
+            $item = Get-Item -LiteralPath $linkPath -Force
+            if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                $targetStr = if ($item.Target) { [string]($item.Target -join ";") } else { "" }
+                if (-not $targetStr -or $targetStr -like "*$PluginName*") {
+                    if ($PSCmdlet.ShouldProcess($linkPath, "Remove skill junction")) {
+                        Remove-SkillLink -Path $linkPath
+                        Write-Host "[OK] Removed junction $linkPath" -ForegroundColor Green
+                        $removed++
+                    }
+                }
+            }
+        }
+    }
+    return $removed
+}
+
+function Warn-LegacyPluginConflict {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $cfg = Read-PluginsJson -Path $Path
+    foreach ($entry in $cfg["entries"]) {
+        $ep = if ($entry.path) { [string]$entry.path } else { "" }
+        $inc = if ($entry.include_only) { @($entry.include_only) } else { @() }
+        if (($inc -contains "software-factory") -or ($ep -match "Software Factory")) {
+            Write-Warning "Legacy 'software-factory' entry detected in '$Path' ($ep). Remove it to prevent stale skills from conflicting with '0g-factory'."
+        }
+    }
+}
 
 function Write-Utf8NoBom {
     param([string]$Path, [string]$Content)
@@ -121,6 +217,11 @@ function Read-PluginsJson {
 if ($Uninstall) {
     Write-Host "Uninstalling global Antigravity plugin '$pluginName'..." -ForegroundColor Cyan
     $removedAnything = $false
+
+    $removedLinks = Remove-SkillJunctions -SkillsSourceDir (Join-Path $SourcePluginDir "skills") -DestDirs $SkillLinkDirs.ToArray() -PluginName $pluginName
+    if ($removedLinks -gt 0) {
+        $removedAnything = $true
+    }
 
     if (Test-Path -LiteralPath $GlobalPluginDir) {
         if ($PSCmdlet.ShouldProcess($GlobalPluginDir, "Remove global plugin directory")) {
@@ -213,6 +314,7 @@ if ($Mode -eq "Copy") {
         Copy-Item -LiteralPath $SourcePluginDir -Destination $GlobalPluginDir -Recurse -Force
         Write-Host "[OK] Installed $pluginName v$pluginVersion -> $GlobalPluginDir" -ForegroundColor Green
     }
+    Sync-SkillJunctions -SkillsSourceDir (Join-Path $GlobalPluginDir "skills") -DestDirs $SkillLinkDirs.ToArray()
 } else {
     $entryPath = ConvertTo-AntigravityPath -AbsPath $SourcePluginsParent
     $absParent = $SourcePluginsParent.Replace('\', '/').TrimEnd('/')
@@ -251,7 +353,10 @@ if ($Mode -eq "Copy") {
     } else {
         Write-Host "[SKIP] '$pluginName' is already linked in $PluginsJsonPath" -ForegroundColor Yellow
     }
+    Sync-SkillJunctions -SkillsSourceDir (Join-Path $SourcePluginDir "skills") -DestDirs $SkillLinkDirs.ToArray()
 }
+
+Warn-LegacyPluginConflict -Path $PluginsJsonPath
 
 $skillCount = @(Get-ChildItem -LiteralPath (Join-Path $SourcePluginDir "skills") -Directory -ErrorAction SilentlyContinue).Count
 $agentCount = @(Get-ChildItem -LiteralPath (Join-Path $SourcePluginDir "agents") -Filter "*.md" -File -ErrorAction SilentlyContinue).Count

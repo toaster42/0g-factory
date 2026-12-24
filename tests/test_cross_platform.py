@@ -545,19 +545,48 @@ def test_posix_installer_if_non_windows(tmp_dir):
         return
     installer = REPO_ROOT / "scripts" / "install-plugin.sh"
     fake_cfg = tmp_dir / "posix-cfg"
-    r_copy = subprocess.run(["bash", str(installer), "--mode", "copy", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
+    fake_agents_skills = tmp_dir / "posix-agents-skills"
+    expected_skills = sorted(d.name for d in (PLUGIN_ROOT / "skills").iterdir() if d.is_dir())
+
+    r_copy = subprocess.run(
+        ["bash", str(installer), "--mode", "copy", "--config-dir", str(fake_cfg), "--agents-skills-dir", str(fake_agents_skills)],
+        text=True, capture_output=True, check=False,
+    )
     assert r_copy.returncode == 0, r_copy.stderr + r_copy.stdout
     assert (fake_cfg / "plugins" / "0g-factory" / "assets" / "logo.svg").is_file()
     assert (fake_cfg / "plugins" / "0g-factory" / "hooks" / "session_start.py").is_file()
+    for s in expected_skills:
+        assert (fake_cfg / "skills" / s).is_symlink() and (fake_cfg / "skills" / s / "SKILL.md").is_file()
+        assert (fake_agents_skills / s).is_symlink() and (fake_agents_skills / s / "SKILL.md").is_file()
 
-    r_un = subprocess.run(["bash", str(installer), "--uninstall", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
+    r_un = subprocess.run(
+        ["bash", str(installer), "--uninstall", "--config-dir", str(fake_cfg), "--agents-skills-dir", str(fake_agents_skills)],
+        text=True, capture_output=True, check=False,
+    )
     assert r_un.returncode == 0, r_un.stderr + r_un.stdout
     assert not (fake_cfg / "plugins" / "0g-factory").exists()
+    for s in expected_skills:
+        assert not (fake_cfg / "skills" / s).exists()
+        assert not (fake_agents_skills / s).exists()
 
-    r_link = subprocess.run(["bash", str(installer), "--mode", "link", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
+    (fake_cfg / "plugins.json").write_text(
+        '{"entries":[{"path":"~/Documents/Projects/Software Factory/.agents/plugins","include_only":["software-factory"]}]}',
+        encoding="utf-8",
+    )
+    r_link = subprocess.run(
+        ["bash", str(installer), "--mode", "link", "--config-dir", str(fake_cfg), "--agents-skills-dir", str(fake_agents_skills)],
+        text=True, capture_output=True, check=False,
+    )
     assert r_link.returncode == 0, r_link.stderr + r_link.stdout
     assert (fake_cfg / "plugins.json").is_file()
-    subprocess.run(["bash", str(installer), "--uninstall", "--config-dir", str(fake_cfg)], text=True, capture_output=True, check=False)
+    assert "software-factory" in (r_link.stderr + r_link.stdout)
+    for s in expected_skills:
+        assert (fake_cfg / "skills" / s).is_symlink()
+        assert (fake_agents_skills / s).is_symlink()
+    subprocess.run(
+        ["bash", str(installer), "--uninstall", "--config-dir", str(fake_cfg), "--agents-skills-dir", str(fake_agents_skills)],
+        text=True, capture_output=True, check=False,
+    )
     print("[PASS] install-plugin.sh Copy/Link/Uninstall lifecycle OK")
 
 
