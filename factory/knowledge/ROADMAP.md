@@ -1,6 +1,6 @@
 ﻿# 0G Factory Roadmap (Now / Next / Later)
 
-_Status: Updated 2026-12-19 (synced through `SPEC-010` / `v0.9.2`; `SPEC-010` shipped as an out-of-roadmap `minor_patch`, bumping upcoming roadmap specs to `SPEC-011+`). Current plugin version: **v0.9.2**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
+_Status: Updated 2026-12-24 (synced through `SPEC-011` / `v0.10.0` in progress; all pre-`SPEC-011` proposals `applied` and `RETRO-20261224-075600` cleared the `RUN-20261219-002` raw lesson queue). Current plugin version: **v0.10.0**. The factory leads; `projects/` is retired and the factory runs as a plugin against the open workspace._
 
 ## Shipped (for context)
 
@@ -14,6 +14,7 @@ _Status: Updated 2026-12-19 (synced through `SPEC-010` / `v0.9.2`; `SPEC-010` sh
 | v0.7.1 | SPEC-006 | Single-workspace targeting (retire `projects/`) |
 | v0.8.0 | SPEC-007 | Quantitative output-efficiency metrics (`$/AC`), token telemetry & opt-in spend caps |
 | v0.9.0 | SPEC-008 | Gate 2 comprehension walkthrough, spec reconciliation & public doc-sync guards |
+| v0.10.0 | SPEC-011 | `PreToolUse` secret-read guards, `--no-verify` & fail-closed wrapper depth, builder-wave anti-tampering, honest abort & monorepo hygiene *(in flight)* |
 
 ## Minor Patches (In Flight / Out-of-Roadmap)
 
@@ -22,20 +23,15 @@ _Status: Updated 2026-12-19 (synced through `SPEC-010` / `v0.9.2`; `SPEC-010` sh
 | v0.9.1 | SPEC-009 | `shipped` | Explicit serial execution mode, patch-risk vs. severity grading, intake roadmap alignment & new-project roadmap bootstrap |
 | v0.9.2 | SPEC-010 | `shipped` | `repo-maintainer` skill/agent & Option B scoped single-use human elevation grants for `pre_tool_safety` |
 
-## Now (next 1-2 weeks — `SPEC-011+`)
+## Now (next 1-2 weeks — `SPEC-012+`)
 
-1. **Clear the Kaizen backlog & close open proposals**
-   - Run `retro-synthesizer` on unclustered raw lessons (`RUN-20261208-002.jsonl`, `RUN-20261211-001.jsonl`) and resolve open proposals (`retro-RUN-20261124-001/002`, `retro-20261211-190003`, `retro-remove-projects-dir`).
-2. **Harden `PreToolUse` safety, secret guards, edit-scope & honest-abort rules**
-   - Intercept `read_file`/`view_file`/`grep_search` (and shell `cat`/`Get-Content`) in `hooks.json` + `pre_tool_safety.py` to block `.env`, `*.pem`, and credential files *before* secrets enter context/transcripts.
-   - Block `git commit --no-verify`, enforce read-only protection on `.github/workflows/*` and pre-existing acceptance tests during builder waves, and extend `ship_feature.py` anti-tampering checks to golden-snapshot regeneration (`jest -u`, `--update-snapshots`), `sys.exit(0)`/`__eq__`/self-mocking signatures, and rename-based test tampering / cache-dir false positives; add an adversarial regression test suite.
-   - Add an edit-scope / rewrite-ratio warning when a targeted fix needlessly rewrites an entire file.
-   - Add an explicit **"honest abort"** clause to `factory_builder.md` authorizing immediate abort on broken, impossible, or contradictory specs/tests (complementing the 3-attempt halt rule).
-3. **Test-oracle sufficiency & red-state checks for newly written tests**
+1. **Test-oracle sufficiency & red-state checks for newly written tests**
    - Add lightweight QA verification in `factory-qa-gate/SKILL.md` (and `ship_feature.py`) to catch weak/tautological newly written tests via negative-case/boundary assertions, optional mutation spot-checks on critical logic, or confirming new tests fail before implementation and pass after.
-4. **Model-upgrade `/doctor` pruning & multi-trial paired evals**
+2. **Model-upgrade `/doctor` pruning & multi-trial paired evals**
    - Extend `retro-synthesizer/SKILL.md` and `kaizen_retro.py` with a periodic model-upgrade subtraction audit of `AGENTS.md`, agent prompts, and `SKILL.md` to strip obsolete model workarounds alongside zero-load skill pruning.
    - Upgrade `eval_skills.py` `paired` mode from single-trial to multi-trial execution with variance/confidence reporting.
+
+*(Completed in `RETRO-20261224-075600` & `SPEC-011`: cleared the Kaizen proposal/lesson backlog, added `PreToolUse` secret-read guards, `git commit --no-verify` / `-n` blocking, fail-closed wrapper depth, builder-wave workflow/acceptance-test protection, anti-tampering extensions, rewrite-ratio warnings, honest-abort clause, and stale `projects/` hygiene cleanup.)*
 
 ## Next (1-2 months)
 

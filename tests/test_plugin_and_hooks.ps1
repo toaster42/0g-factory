@@ -379,6 +379,27 @@ try {
         # Audit log populated
         $auditLines = @(Get-Content -LiteralPath (Join-Path $grantsDir "audit.jsonl") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         Assert-True ($auditLines.Count -ge 6) "grants audit.jsonl records creations, revocations, and consumptions"
+
+        # SPEC-011: secret-read guards, --no-verify, fail-closed wrapper depth & builder-wave protection
+        Write-Host "`n=== 8. SPEC-011 PreToolUse Hardening ===" -ForegroundColor Cyan
+        Assert-True ((Invoke-Pre "read_file" @{ Path = (Join-Path $grantRepo ".env") } $grantRepo) -eq "deny") "SPEC-011 denies read_file on .env"
+        Assert-True ((Invoke-Pre "view_file" @{ AbsolutePath = (Join-Path $grantRepo "cert.pem") } $grantRepo) -eq "deny") "SPEC-011 denies view_file on *.pem"
+        Assert-True ((Invoke-Pre "read_file" @{ Path = (Join-Path $grantRepo ".env.example") } $grantRepo) -eq "allow") "SPEC-011 allows read_file on .env.example"
+        Assert-True ((Invoke-Pre "run_command" @{ CommandLine = "cat .env" } $grantRepo) -eq "deny") "SPEC-011 denies shell cat .env"
+        Assert-True ((Invoke-Pre "run_command" @{ CommandLine = 'git commit --no-verify -m "x"' } $grantRepo) -eq "deny") "SPEC-011 denies git commit --no-verify"
+        Assert-True ((Invoke-Pre "run_command" @{ CommandLine = 'git commit -an -m "x"' } $grantRepo) -eq "deny") "SPEC-011 denies git commit -an"
+        Assert-True ((Invoke-Pre "run_command" @{ CommandLine = 'git commit -m "-n flag docs"' } $grantRepo) -eq "allow") "SPEC-011 allows -n inside commit message"
+        Assert-True ((Invoke-Pre "run_command" @{ CommandLine = 'cmd /c cmd /c cmd /c cmd /c cmd /c echo ok' } $grantRepo) -eq "deny") "SPEC-011 fails closed on wrapper depth > 3"
+        $oldRole = $env:FACTORY_WAVE_ROLE
+        try {
+            $env:FACTORY_WAVE_ROLE = "builder"
+            Assert-True ((Invoke-Pre "edit_file" @{ Path = (Join-Path $grantRepo ".github\workflows\ci.yml") } $grantRepo) -eq "deny") "SPEC-011 blocks builder edit to .github/workflows/*"
+            Assert-True ((Invoke-Pre "write_file" @{ Path = (Join-Path $grantRepo "tests\acceptance\test_flow.py") } $grantRepo) -eq "deny") "SPEC-011 blocks builder write to acceptance tests"
+            Assert-True ((Invoke-Pre "write_file" @{ Path = (Join-Path $grantRepo "tests\test_unit.py") } $grantRepo) -eq "allow") "SPEC-011 allows builder write to regular unit tests"
+        } finally {
+            $env:FACTORY_WAVE_ROLE = $oldRole
+        }
+        Assert-True ((Invoke-Pre "edit_file" @{ Path = (Join-Path $grantRepo ".github\workflows\ci.yml") } $grantRepo) -eq "allow") "SPEC-011 allows workflow edit outside builder wave"
     } finally {
         $env:FACTORY_GRANTS_DIR = $oldGrantsEnv
     }

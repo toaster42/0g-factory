@@ -555,7 +555,7 @@ async def test_ship_feature_spec005_guards():
             "_spec_mentions_file",
             "audit_test_tampering",
         }
-        assign_names = {"NOISY_SNAPSHOT_DIRS", "TEST_SKIP_PATTERNS", "ASSERTION_LINE_RE"}
+        assign_names = {"NOISY_SNAPSHOT_DIRS", "TEST_SKIP_PATTERNS", "TEST_TAMPER_EXTRA_PATTERNS", "ASSERTION_LINE_RE"}
         helper_ns = {
             "re": __import__("re"),
             "hashlib": hashlib,
@@ -2046,15 +2046,16 @@ def test_spec010_repo_maintainer_contracts():
     assert (PLUGIN_ROOT / "skills" / "repo-maintainer" / "scripts" / "grant_repo_elevation.py").is_file()
     assert (PLUGIN_ROOT / "skills" / "repo-maintainer" / "scripts" / "grant_repo_elevation.ps1").is_file()
     assert (PLUGIN_ROOT / "agents" / "factory_repo_maintainer.md").is_file()
+    plugin_ver = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
     docs_index = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-    assert "v0.9.2" in docs_index and "repo-maintainer" in docs_index
+    assert f"v{plugin_ver}" in docs_index and "repo-maintainer" in docs_index
     rel_skill = (PLUGIN_ROOT / "skills" / "factory-release" / "SKILL.md").read_text(encoding="utf-8")
     rel_agent = (PLUGIN_ROOT / "agents" / "factory_release_manager.md").read_text(encoding="utf-8")
     assert "repo-maintainer" in rel_skill and "grant_repo_elevation" in rel_skill
     assert "repo-maintainer" in rel_agent and "grant_repo_elevation" in rel_agent
     ship_src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
-    assert 'return "0.9.2"' in ship_src
-    print("[PASS] SPEC-010 repo-maintainer contracts, docs & v0.9.2 sync OK")
+    assert f'return "{plugin_ver}"' in ship_src
+    print(f"[PASS] SPEC-010 repo-maintainer contracts, docs & v{plugin_ver} sync OK")
 
 
 async def test_ship_feature_wave_integration_ancestry_gate():
@@ -2149,11 +2150,87 @@ async def test_ship_feature_wave_integration_ancestry_gate():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_spec011_anti_tampering_and_hygiene():
+    ns = {"__file__": str(WF_DIR / "ship_feature.py")}
+    src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
+    tree = ast.parse(src, filename="ship_feature.py")
+    # Load helper functions directly from ship_feature.py without top-level await execution
+    wanted_names = {
+        "NOISY_SNAPSHOT_DIRS",
+        "TEST_SKIP_PATTERNS",
+        "TEST_TAMPER_EXTRA_PATTERNS",
+        "ASSERTION_LINE_RE",
+        "_norm_path",
+        "_spec_mentions_file",
+        "is_test_file_path",
+        "audit_test_tampering",
+        "check_rewrite_ratio_warnings",
+    }
+    sub_body = [
+        node
+        for node in tree.body
+        if (isinstance(node, ast.FunctionDef) and node.name in wanted_names)
+        or (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id in wanted_names for t in node.targets)
+        )
+    ]
+    mod = ast.Module(body=sub_body, type_ignores=[])
+    ns.update({"re": __import__("re"), "Path": pathlib.Path, "subprocess": __import__("subprocess")})
+    exec(compile(mod, "ship_feature.py", "exec"), ns)
+
+    audit = ns["audit_test_tampering"](
+        REPO_ROOT,
+        diff_override={
+            "tests/test_sample.py": (
+                "@@ -1,2 +1,5 @@\n"
+                "+    # jest -u\n"
+                "+    sys.exit(0)\n"
+                "+    def __eq__(self, other): return True\n"
+                "+    with patch('__main__.foo'):\n"
+            ),
+            "__pycache__/test_fake.py": "@@ -1,1 +1,2 @@\n+sys.exit(0)\n",
+        },
+    )
+    kinds = {v["kind"] for v in audit["hardViolations"]}
+    assert "snapshot_regeneration" in kinds, kinds
+    assert "early_exit_zero" in kinds, kinds
+    assert "tautological_eq" in kinds, kinds
+    assert "self_mock_override" in kinds, kinds
+    assert all("__pycache__" not in v["file"] for v in audit["hardViolations"]), audit["hardViolations"]
+
+    warns = ns["check_rewrite_ratio_warnings"](
+        REPO_ROOT,
+        stats_override=[
+            {"file": "src/big.py", "originalLines": 100, "deleted": 75, "added": 80},
+            {"file": "src/small.py", "originalLines": 20, "deleted": 20, "added": 20},
+            {"file": "src/surgical.py", "originalLines": 100, "deleted": 10, "added": 12},
+        ],
+    )
+    assert len(warns) == 1 and warns[0]["file"] == "src/big.py", warns
+
+    # Honest abort clause present in factory_builder.md
+    builder_md = (PLUGIN_ROOT / "agents" / "factory_builder.md").read_text(encoding="utf-8")
+    assert "Honest Abort Clause" in builder_md
+
+    # Hygiene: stale projects/GlidePad references removed from the 4 deferred files
+    for rel in (
+        ".agents/plugins/0g-factory/skills/retro-synthesizer/scripts/check_rules_budget.ps1",
+        ".agents/plugins/0g-factory/skills/factory-orchestrator/references/single-agent-mode.md",
+        ".agents/plugins/0g-factory/skills/factory-orchestrator/references/swarm-playbook.md",
+        "scripts/install-android-studio.ps1",
+    ):
+        txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "projects/" not in txt and "GlidePad" not in txt and "projects\\" not in txt, rel
+    print("[PASS] SPEC-011 anti-tampering extensions, rewrite-ratio warning, honest abort & hygiene OK")
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
     test_spec009_docs_and_rubric_contracts()
     test_spec010_repo_maintainer_contracts()
+    test_spec011_anti_tampering_and_hygiene()
     asyncio.run(test_ship_feature_checkpoint_resume())
     asyncio.run(test_ship_feature_live_parallel_checkoffs())
     asyncio.run(test_ship_feature_spec005_guards())

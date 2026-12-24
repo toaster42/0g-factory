@@ -32,7 +32,7 @@ foreach ($c in $candidates) {
     }
 }
 
-# Also scan any project-level AGENTS.md / GEMINI.md under projects/ (excluding vendor/build directories)
+# Also check workspace-root rule files if present (excluding vendor/build directories)
 # Note: Filter by Name in Where-Object because PowerShell 5.1 ignores -Include when paired with -LiteralPath.
 $ignoredDirsPattern = '(?i)(\\|/)(node_modules|\.git|\.venv|venv|target|dist|build|bin|obj|\.next|\.dart_tool|__pycache__)(\\|/)'
 $projectsDir = Join-Path $WorkspaceRoot "projects"

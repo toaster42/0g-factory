@@ -1,0 +1,10 @@
+{
+  "runId": "RUN-20261224-001",
+  "specPath": "factory/specs/SPEC-011-pretool-hardening-and-hygiene.md",
+  "specSha256": "218a87d765c54926c8b43b77e2b6435820acea5b67a1e4203f962fcebc95d5a8",
+  "targetProject": ".",
+  "approvedAtUtc": "2026-12-24T08:21:31Z",
+  "approvedBy": "user",
+  "patchRisk": "medium",
+  "targetVersion": "0.10.0"
+}

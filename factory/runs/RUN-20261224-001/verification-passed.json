@@ -1,0 +1,71 @@
+{
+  "runId": "RUN-20261224-001",
+  "specPath": "factory/specs/SPEC-011-pretool-hardening-and-hygiene.md",
+  "specSha256": "218a87d765c54926c8b43b77e2b6435820acea5b67a1e4203f962fcebc95d5a8",
+  "targetProject": ".",
+  "verifiedAtUtc": "2026-12-24T08:20:30Z",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "blockingDefectsRemaining": 0,
+  "patchRisk": "medium",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "PASS",
+      "evidence": "test_plugin_and_hooks.ps1 §8 & test_cross_platform.py test_spec011_pretool_hardening verify read_file/view_file/grep_search and shell reads block .env/*.pem/credentials.json/id_rsa while allowing .env.example/.env.sample/.env.template"
+    },
+    {
+      "id": "AC-2",
+      "status": "PASS",
+      "evidence": "test_plugin_and_hooks.ps1 §8 & test_cross_platform.py test_spec011_pretool_hardening verify git commit --no-verify/-an denied, -n inside -m allowed, and wrapper depth > 3 fails closed (deny)"
+    },
+    {
+      "id": "AC-3",
+      "status": "PASS",
+      "evidence": "FACTORY_WAVE_ROLE=builder blocks .github/workflows/* and acceptance tests while allowing unit tests; test_workflows.py test_spec011_anti_tampering_and_hygiene verifies snapshot_regeneration, early_exit_zero, tautological_eq, self_mock_override, and NOISY_SNAPSHOT_DIRS exclusion (__pycache__)"
+    },
+    {
+      "id": "AC-4",
+      "status": "PASS",
+      "evidence": "check_rewrite_ratio_warnings verified in test_workflows.py (>=70% replaced on >=40-line file); Honest Abort Clause verified in factory_builder.md"
+    },
+    {
+      "id": "AC-5",
+      "status": "PASS",
+      "evidence": "is_grant_tamper_command left untouched (no gh pr create --body exemption); all SPEC-010 PS1 and Python elevation-grant tests PASS"
+    },
+    {
+      "id": "AC-6",
+      "status": "PASS",
+      "evidence": "4 stale projects/GlidePad files cleaned (verified by test_workflows.py); ROADMAP.md §Now synced; plugin.json=0.10.0, ship_feature.py fallback=0.10.0, READMEs & docs/index.html synced; AGENTS.md unchanged (0 bytes diff)"
+    },
+    {
+      "id": "AC-7",
+      "status": "PASS",
+      "evidence": "test_plugin_and_hooks.ps1 (incl. validate_skills/check_rules_budget/audit_skill_package), test_workflows.py, and test_cross_platform.py all exited 0"
+    }
+  ],
+  "commandsRun": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 1,
+      "note": "PS1 suite (validate_skills, check_rules_budget, audit_skill_package, and test_plugin_and_hooks.ps1 §§1-8) ALL PASSED; caught hardcoded v0.9.2 assertion in test_workflows.py"
+    },
+    {
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0,
+      "status": "PASS"
+    },
+    {
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0,
+      "status": "PASS"
+    }
+  ],
+  "hygieneChecks": {
+    "validateSkills": "PASS (8 skills, 0 warnings, 0 violations)",
+    "checkRulesBudget": "PASS (8.24% < 50%, 0 violations)",
+    "auditSkillPackage": "PASS (66 files scanned, 0 blocking findings)",
+    "agentsMdDiffBytes": 0
+  }
+}

@@ -620,6 +620,8 @@ def classify_git_gh_segments(cmd, ws, depth=0):
     """Tokenizer-based classifier returning set of matched policy tags across all segments (recursing into shell wrappers)."""
     tags = set()
     if depth > 3:
+        # Fail closed when shell wrappers nest deeper than the recursion cap
+        tags.add("wrapper_depth_exceeded")
         return tags
     for seg in split_segments_lenient(cmd):
         raw_tokens = tokenize_lenient(seg)
@@ -630,12 +632,69 @@ def classify_git_gh_segments(cmd, ws, depth=0):
         if not tokens:
             continue
         exe = os.path.basename(tokens[0]).lower()
+        if exe in (
+            "cat",
+            "type",
+            "get-content",
+            "gc",
+            "head",
+            "tail",
+            "less",
+            "more",
+            "bat",
+            "sed",
+            "awk",
+            "grep",
+            "rg",
+            "rg.exe",
+            "select-string",
+        ):
+            for tok in tokens[1:]:
+                if not tok.startswith("-") and is_secret_path(tok):
+                    tags.add("secret_file_read")
+                    break
         if exe in ("git", "git.exe"):
             repo_dir, rest = extract_git_repo_and_rest(tokens, ws)
             if not rest:
                 continue
             sub = rest[0].lower()
             args = rest[1:]
+            if sub == "commit":
+                skip_next = False
+                after_dd = False
+                val_flags = {"-m", "--message", "-f", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message", "--author", "--date", "--trailer", "--cleanup", "--fixup", "--squash", "-S", "--gpg-sign", "-t", "--template", "--pathspec-from-file"}
+                for tok in args:
+                    if skip_next:
+                        skip_next = False
+                        continue
+                    if not after_dd and tok == "--":
+                        after_dd = True
+                        continue
+                    if after_dd:
+                        continue
+                    if tok == "--no-verify":
+                        tags.add("commit_no_verify")
+                        break
+                    if tok in val_flags:
+                        skip_next = True
+                        continue
+                    if tok.startswith("-") and not tok.startswith("--"):
+                        short_chars = tok[1:]
+                        if "m" in short_chars or "F" in short_chars or "C" in short_chars or "c" in short_chars or "t" in short_chars or "S" in short_chars:
+                            # If 'n' appears before the value-taking flag (e.g. -nm msg), still catch it
+                            idx_n = short_chars.find("n")
+                            if idx_n != -1:
+                                first_val = min(
+                                    [short_chars.find(ch) for ch in ("m", "F", "C", "c", "t", "S") if short_chars.find(ch) != -1]
+                                )
+                                if idx_n < first_val:
+                                    tags.add("commit_no_verify")
+                                    break
+                            if short_chars[-1] in ("m", "F", "C", "c", "t", "S"):
+                                skip_next = True
+                        elif "n" in short_chars:
+                            tags.add("commit_no_verify")
+                            break
             if sub == "push":
                 tags.add("git_push")
                 has_force = False
@@ -867,6 +926,65 @@ def try_consume_elevation_grant(expected_action, cmd, ws):
     return None
 
 
+SECRET_ALLOWLIST_BASENAMES = {
+    ".env.example",
+    ".env.sample",
+    ".env.template",
+}
+
+SECRET_DENY_BASENAMES = {
+    ".env",
+    "credentials.json",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    ".git-credentials",
+}
+
+
+def is_secret_path(target_path):
+    """Return True if path refers to a secret/credential file (allowing safe .env templates)."""
+    if not target_path:
+        return False
+    norm = str(target_path).replace("\\", "/").strip()
+    if not norm:
+        return False
+    base = os.path.basename(norm.rstrip("/")).lower()
+    if not base:
+        return False
+    if base in SECRET_ALLOWLIST_BASENAMES:
+        return False
+    if base in SECRET_DENY_BASENAMES:
+        return True
+    if base.startswith(".env."):
+        return True
+    if base.endswith((".pem", ".key", ".p12", ".pfx", ".keystore", ".jks")):
+        return True
+    if base.startswith(("id_rsa", "id_ed25519", "id_dsa", "service-account")) and not base.endswith(".pub"):
+        return True
+    if re.search(r"(^|/)\.ssh/(?!.*\.pub$)", norm, re.I):
+        return True
+    return False
+
+
+def is_protected_builder_path(target_path, ws=None):
+    """Protect .github/workflows/* and acceptance tests when FACTORY_WAVE_ROLE=builder."""
+    if os.environ.get("FACTORY_WAVE_ROLE", "").strip().lower() != "builder":
+        return False
+    if not target_path:
+        return False
+    norm_t = norm_real_path(target_path, ws) if ws else norm_path(target_path)
+    norm_raw = norm_path(target_path)
+    for cand in (norm_t, norm_raw):
+        if re.search(r"(^|/)\.github/workflows(/|$)", cand, re.I):
+            return True
+        if re.search(r"(^|/)(?:tests?/)?acceptance(/|$)", cand, re.I):
+            return True
+        if re.search(r"(^|/)test_acceptance[^/]*\.(?:py|js|ts|ps1)$", cand, re.I):
+            return True
+    return False
+
+
 def is_grants_path(target_path, ws=None):
     norm_target = norm_real_path(target_path, ws)
     if re.search(r"(^|/)0g-factory/grants(/|$)", norm_target, re.I):
@@ -964,6 +1082,21 @@ def main():
             tags = classify_git_gh_segments(cmd, ws)
 
             # Permanently non-grantable hard-deny patterns
+            if "wrapper_depth_exceeded" in tags:
+                emit_decision(
+                    "deny",
+                    "Factory Security Gate: Nested shell wrapper depth exceeded limit (>3); failing closed.",
+                )
+            if "secret_file_read" in tags:
+                emit_decision(
+                    "deny",
+                    "Factory Security Gate: Reading secret or credential files (.env, *.pem, *.key, credentials.json, etc.) is blocked to prevent secrets entering context.",
+                )
+            if "commit_no_verify" in tags:
+                emit_decision(
+                    "deny",
+                    "Factory Safety Gate: 'git commit --no-verify' / '-n' is blocked. Fix the hook failure instead of bypassing git hooks.",
+                )
             if "push_force_no_lease" in tags:
                 emit_decision(
                     "deny",
@@ -1056,6 +1189,19 @@ def main():
 
             emit_decision("allow")
 
+        # 1b. Secret-read protection on read/search tools (before contents enter context)
+        read_tools = {"read_file", "view_file", "grep_search"}
+        if tool_name in read_tools and isinstance(args_obj, dict):
+            read_target = get_target_file_path(args_obj) or str(
+                args_obj.get("SearchPath") or args_obj.get("DirectoryPath") or ""
+            ).strip()
+            if read_target and is_secret_path(read_target):
+                emit_decision(
+                    "deny",
+                    "Factory Security Gate: Reading secret or credential files (.env, *.pem, *.key, credentials.json, etc.) is blocked to prevent secrets entering context.",
+                )
+            emit_decision("allow")
+
         # 2. Anti-tamper & Kaizen No-Silent-Self-Modification Guard on file write/edit tools
         file_edit_tools = {
             "write_file",
@@ -1071,6 +1217,11 @@ def main():
                     emit_decision(
                         "deny",
                         "Factory Security Gate: Direct writes to the elevation grants directory are permanently blocked.",
+                    )
+                if is_protected_builder_path(target_path, ws):
+                    emit_decision(
+                        "deny",
+                        "Factory Safety Gate: Builder waves cannot modify .github/workflows/* or acceptance tests.",
                     )
 
                 norm_target = norm_real_path(target_path, ws)

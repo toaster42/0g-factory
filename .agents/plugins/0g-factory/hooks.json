@@ -29,6 +29,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "read_file|view_file|grep_search",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/pre_tool_safety.py || python ./hooks/pre_tool_safety.py",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },
