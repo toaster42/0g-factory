@@ -32,6 +32,7 @@ $ErrorActionPreference = "Stop"
 
 $result = [ordered]@{
     targetPath        = $TargetPath
+    hostHint          = if ([string]::IsNullOrWhiteSpace($env:T3CODE_THREAD_ID)) { "unknown" } else { "t3_code" }
     detected          = $false
     languages         = @()
     packageManager    = ""

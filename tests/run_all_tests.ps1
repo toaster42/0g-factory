@@ -32,6 +32,8 @@ try {
         $exitCode = $LASTEXITCODE
         throw "Codex tests failed with exit code $exitCode"
     }
+    python -B -m unittest discover -s (Join-Path $repoRoot "tests") -p "test_t3*.py"
+    if ($LASTEXITCODE -ne 0) { throw "T3 tests failed with exit code $LASTEXITCODE" }
     Write-Host "`nALL 0G FACTORY VERIFICATION SUITES PASSED!" -ForegroundColor Green
 } catch {
     Write-Error $_

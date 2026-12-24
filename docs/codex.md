@@ -1,6 +1,6 @@
 # Codex on Windows
 
-**Experimental.** Use the Windows CLI interactively with supervision. T3 Code qualification remains open. Keep a human in charge of approval, command review, QA and release. See the [qualification report](../factory/runs/RUN-20261224-003/codex-evaluation.md).
+**Experimental.** Use the Windows CLI interactively with supervision. T3 Code can run independent tasks in parallel. A shared-checkout smoke test passed. Isolated worktrees remain unqualified. Keep a human in charge of approval, command review, QA and release. See the [qualification report](../factory/runs/RUN-20261224-003/codex-evaluation.md).
 
 In the GlidePad trial, headless Codex rejected command approval requests even after workspace trust was granted. Interactive resume with one-time command approvals worked. Before testing an Android clone, check that its debug signing prerequisites are available. Use a disposable development key where appropriate. Never copy production credentials.
 
@@ -52,6 +52,14 @@ Run each command separately. Stop on any nonzero exit code. Start before impleme
 
 Before review, run the stack commands, inspect the complete diff including new files, perform independent QA and record test changes in `traces/test-diff-audit.json` under the run directory. Use the QA skill to prepare `verification-passed.json` with the exact command strings, exit codes, criterion evidence and test oracles. The helper validates existing evidence. It cannot establish the truth of a claimed test result. Inspect the generated release packet and add the walkthrough, risks and rollback details before presenting it. Wait for human Gate 2 approval. No helper publishes changes.
 
+## T3 Code waves
+
+The Factory orchestrator checks the active session and available tools even when the stack detector has no thread marker. A nonempty thread marker yields `hostHint=t3_code`. An inherited marker alone cannot enable parallel work. Outside T3 the usual engine selection applies. A denied or unavailable capability, explicit serial mode or a single task keeps the sequential path. The parent reports the reason and honors permission denials.
+
+After Gate 1, the agent runs the [T3 playbook](../.agents/plugins/0g-factory/skills/factory-orchestrator/references/t3-code.md) from the same Factory checkout. It uses native agents for independent work, verifies ownership and checkpoints in order. The Python helper records agent decisions and cannot launch host tools from a shell. Inspect `python -B $run wave $id status` after interruption. Reconcile child references before retrying. Stop on an unknown launch outcome or merge conflict. Review and QA must both pass on the integrated snapshot.
+
+On December 24, 2026 the [live fixture](../factory/runs/RUN-20261224-004/traces/live-t3.json) ran two native builders concurrently, blocked early integration, combined both inputs and passed separate review and QA. Offline tests cover denied tools, conflicts, cancellation and resume. Isolated delegation and full external project runs remain unqualified.
+
 ## Remove
 
-Run `& $setup -TargetProject $project -Uninstall`, then restart Codex. Review any reported preserved entries manually. Shared links, modified files and pre-existing registrations remain. Review host trust separately. Other platforms and automated multi-agent runs are unqualified.
+Run `& $setup -TargetProject $project -Uninstall`, then restart Codex. Review any reported preserved entries manually. Shared links, modified files and pre-existing registrations remain. Review host trust separately. Other platforms remain unqualified.

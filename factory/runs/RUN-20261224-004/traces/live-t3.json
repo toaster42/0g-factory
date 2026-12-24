@@ -1,0 +1,80 @@
+{
+  "graph": "11f6a397d687e00efcc1d1dcccf97a9fb3bea608990ac84134cf5c6e3e7ad804",
+  "approval": "ec0437f29c998ae97f97d42d945b51195cc06d82b9741c1fba1a41352df98f54",
+  "completed": {
+    "alpha": "verified",
+    "beta": "verified",
+    "combined": "verified"
+  },
+  "worktree": "4532d9b01a6d2358531093198ea5f8ef2ce3a7afd0a46b937ee635c68b5923d2",
+  "t3": {
+    "engine": "native",
+    "reason": "confirmed T3 session and available tools",
+    "batch": {},
+    "checks": {
+      "review": {
+        "status": "passed",
+        "ref": "/root/review",
+        "evidence": "ownership and integration order verified",
+        "files": []
+      },
+      "qa": {
+        "status": "passed",
+        "ref": "/root/qa",
+        "evidence": "input and combined lines match",
+        "files": []
+      }
+    },
+    "limit": 2,
+    "history": [
+      {
+        "task": "alpha",
+        "status": "passed",
+        "ref": "/root/alpha",
+        "evidence": "verified",
+        "files": [
+          "alpha.txt"
+        ]
+      },
+      {
+        "task": "beta",
+        "status": "passed",
+        "ref": "/root/beta",
+        "evidence": "verified",
+        "files": [
+          "beta.txt"
+        ]
+      },
+      {
+        "task": "combined",
+        "status": "passed",
+        "ref": "/root/combined",
+        "evidence": "verified",
+        "files": [
+          "combined.txt"
+        ]
+      }
+    ],
+    "revision": "4532d9b01a6d2358531093198ea5f8ef2ce3a7afd0a46b937ee635c68b5923d2"
+  },
+  "observations": {
+    "environment": "T3 Code, native Codex agents, shared temporary Git checkout with synthetic test gate",
+    "dateUtc": "2026-12-24",
+    "alphaUtc": [
+      "22:47:17.892",
+      "22:47:30.081"
+    ],
+    "betaUtc": [
+      "22:47:21.040",
+      "22:47:33.256"
+    ],
+    "earlyCheckpoint": "blocked: Complete and inspect the entire batch before checkpointing",
+    "combinedReservedUtc": "22:47:42.464",
+    "combinedVerifiedUtc": "22:47:52.385",
+    "combinedLines": [
+      "alpha",
+      "beta"
+    ],
+    "scope": "Simulated 12-second builds. Actual native agent dispatch, file writes and checks. No isolated worktree dispatch."
+  }
+}

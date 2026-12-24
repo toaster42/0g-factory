@@ -1,0 +1,10 @@
+{
+  "graph": "1e8074eb46e5a42b67d1481a3e998f0e3f888b53222ea5f29353e7b4f28c37d4",
+  "approval": "474b265a98a55ba8a4ca8d448288f6e2260737009842490ecad53e217c80c9ff",
+  "completed": {
+    "T1": "16 detector cases and live wrapper",
+    "T2": "Wave tests and disposable T3 run with native children",
+    "T3": "Public guidance and live fixture results"
+  },
+  "worktree": "2b6b78a7735f09d3f21994028cd77df62cb27601b92a346eae71f5bb4d761ff5"
+}

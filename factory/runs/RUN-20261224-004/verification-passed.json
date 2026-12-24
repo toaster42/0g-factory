@@ -1,0 +1,148 @@
+{
+  "runId": "RUN-20261224-004",
+  "specPath": "factory/specs/SPEC-014-t3-code-waves.md",
+  "specSha256": "14d415c5abde76f5ad78af6a7ce9813c3eaa97db6b30b05d0693284ca6f01153",
+  "verifiedAtUtc": "2026-12-24T22:54:38.355537+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "patchRisk": "medium",
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B -m unittest discover -s tests -p test_t3*.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "HostHintTests verified both detectors across 16 cases and live wrapper preserved stack commands."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Waves.test_routing and the live host check cover serial, default, missing marker, unavailable and denied capabilities."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Waves.test_ownership_and_order plus traces/live-t3.json show concurrent agents, blocked early checkpoint and ordered integration."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Waves.test_reconciliation and test_checkpoint_freshness cover interrupted dispatch, conflicts, cancellation, retry and frozen release state."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Waves.test_checks and live review and QA on the same digest. Existing gate, budget and workflow regressions passed."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "Windows regression suite passed. README, docs/index.html and docs/codex.md distinguish live smoke and offline tests."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_t3_detection.py",
+      "testName": "test_python",
+      "redStateObserved": true,
+      "negativeCase": "Replace hostHint with missingHint",
+      "redStateEvidence": "python -B tests/test_t3_detection.py HostHintTests.test_python on disposable mutant: KeyError: 'hostHint'",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "hostHint -> missingHint"
+      },
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_t3_detection.py",
+      "testName": "test_powershell_without_python",
+      "redStateObserved": true,
+      "negativeCase": "Replace hostHint with missingHint",
+      "redStateEvidence": "python -B tests/test_t3_detection.py HostHintTests.test_powershell_without_python on disposable mutant: KeyError: 'hostHint'",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "hostHint -> missingHint"
+      },
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_routing",
+      "redStateObserved": true,
+      "negativeCase": "Replace if host == \"other\": with if False:",
+      "redStateEvidence": "python -B tests/test_t3_waves.py Waves.test_routing on disposable mutant: AssertionError: 'other' != 'default'",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "if host == \"other\": -> if False:"
+      },
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_ownership_and_order",
+      "redStateObserved": true,
+      "negativeCase": "Replace if len(selected) == limit: with if False:",
+      "redStateEvidence": "python -B tests/test_t3_waves.py Waves.test_ownership_and_order on disposable mutant: AssertionError: Lists differ: ['A', 'B'] != ['A']",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "if len(selected) == limit: -> if False:"
+      },
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_reconciliation",
+      "redStateObserved": true,
+      "negativeCase": "Replace require(engine == state[\"engine\"], with require(True,",
+      "redStateEvidence": "python -B tests/test_t3_waves.py Waves.test_reconciliation on disposable mutant: AssertionError: ValueError not raised",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "require(engine == state[\"engine\"], -> require(True,"
+      },
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_checks",
+      "redStateObserved": true,
+      "negativeCase": "Replace state.get(\"revision\") == revision with True",
+      "redStateEvidence": "python -B tests/test_t3_waves.py Waves.test_checks on disposable mutant: AssertionError: True is not false",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "state.get(\"revision\") == revision -> True"
+      },
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_checkpoint_freshness",
+      "negativeCase": "Rewrite progress on status",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_waves.py Waves.test_checkpoint_freshness on disposable mutant:  1798152672664709400 != 1798152671924655700",
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "Rewrite progress on status"
+      },
+      "passAfterFix": true
+    }
+  ]
+}

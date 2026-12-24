@@ -37,7 +37,7 @@ Every feature or fix follows four explicit checkpoints:
 **Codex on Windows (experimental)** — [Install, check and remove the integration](docs/codex.md).
 From this checkout run `./scripts/install-codex.ps1 -TargetProject 'C:\Projects\MyApp'`,
 then repeat with `-Check`. Review workspace trust and confirm skill discovery in a fresh session.
-Use the CLI with supervision. T3 Code qualification remains open. Keep human review at both gates.
+Use the CLI with supervision. T3 Code can run independent tasks in parallel. A shared-checkout smoke test passed. Isolated worktrees remain unqualified. Keep human review at both gates.
 
 Choose the environment you want to run in:
 
