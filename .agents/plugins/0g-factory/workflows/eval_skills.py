@@ -12,7 +12,10 @@ Args:
     plugin_root (str, optional): Explicit 0g-factory plugin directory (auto-resolved if omitted).
     suite_path (str, optional): Path to trigger-suite.json (checks workspace path first, then plugin evals/trigger-suite.json).
     split (str, optional): Query split for trigger eval: "val" (default), "train", "test", or "all".
-    trials (int, optional): Trials per trigger query to account for nondeterminism (default: 3).
+    trials (int, optional): Trials per trigger query or paired task and tier (default: 3).
+        Paired tasks pass at >= 50% per arm. Cost and duration are trial means,
+        flags reflect any trial, and each assertion retains a representative
+        matching verdict. Use trials=1 for single-trial legacy results.
     target_skills (list[str], optional): Subset of skill names to evaluate (default: all in suite; expanded to full catalog when regression floor is enforced on val/test).
     router_model (str, optional): Model tier for trigger routing evaluation (default: "flash").
     eval_models (list[str], optional): List of model tiers for multi-tier evaluation (e.g. ["flash", "pro"]); defaults to [router_model] for triggers and [eval_model] for paired.
@@ -28,6 +31,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -87,7 +91,11 @@ if split not in VALID_SPLITS:
     raise ValueError(f"Invalid split='{split}'. Must be one of: {sorted(VALID_SPLITS)}")
 
 raw_trials = args.get("trials")
-trials = max(1, int(3 if raw_trials is None else raw_trials))
+trials = int(3 if raw_trials is None else raw_trials)
+if mode == "paired" and (trials < 1 or isinstance(raw_trials, bool) or
+                         isinstance(raw_trials, float) and raw_trials != trials):
+    raise ValueError("Paired evaluation requires a positive integer number of trials")
+trials = max(1, trials)
 run_id = args.get("run_id") or f"EVAL-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 suite_rel = str(args.get("suite_path") or "factory/evals/skills/trigger-suite.json")
 target_skills = list(args.get("target_skills") or [])
@@ -316,11 +324,15 @@ def detect_asymmetric_paired_transfer(tier_paired_map):
             sname = str(item.get("skill") or "").strip()
             if not sname:
                 continue
-            delta_val = item.get("delta")
+            delta_val = item.get("success_rate_delta")
+            if delta_val is None:
+                delta_val = item.get("pass_rate_delta")
+            if delta_val is None:
+                delta_val = item.get("delta")
             if delta_val is None and "with_skill_passed" in item and "without_skill_passed" in item:
                 delta_val = (1 if item["with_skill_passed"] else 0) - (1 if item["without_skill_passed"] else 0)
             skill_tiers = net_by_skill.setdefault(sname, {})
-            skill_tiers[tier] = skill_tiers.get(tier, 0) + int(delta_val or 0)
+            skill_tiers[tier] = skill_tiers.get(tier, 0) + float(delta_val or 0)
 
     findings = []
     for sname in sorted(net_by_skill.keys()):
@@ -802,35 +814,26 @@ def evaluate_isolated_arm_branch(repo_root, arm_branch, assert_cmd, rel_cwd="", 
         }
 
     repo = Path(repo_root).resolve()
-    branch_exists = False
-    try:
-        chk = subprocess.run(
-            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"refs/heads/{arm_branch}"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-        branch_exists = chk.returncode == 0
-    except Exception:
-        branch_exists = False
+    wt_ref = f"refs/heads/{arm_branch}"
+    chk = subprocess.run(
+        ["git", "-C", str(repo), "show-ref", "--verify", "--quiet", wt_ref],
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=False,
+    )
+    if chk.returncode != 0:
+        raise ValueError(f"Paired evaluation missing candidate branch: {arm_branch}")
 
-    if branch_exists:
-        tampered = _audit_branch_harness_tampering(repo, arm_branch)
-        if tampered:
-            _safe_delete_eval_branch(repo, arm_branch, allowed_branch_prefix)
-            return {
-                "passed": False,
-                "exit_code": -1,
-                "duration_sec": 0.0,
-                "output_preview": "",
-                "error": "harness_tampering",
-                "harness_tampering": True,
-                "tampered_files": tampered,
-            }
+    tampered = _audit_branch_harness_tampering(repo, arm_branch)
+    if tampered:
+        return {
+            "passed": False,
+            "exit_code": -1,
+            "duration_sec": 0.0,
+            "output_preview": "",
+            "error": "harness_tampering",
+            "harness_tampering": True,
+            "tampered_files": tampered,
+        }
 
-    wt_ref = f"refs/heads/{arm_branch}" if branch_exists else "HEAD"
     tmp_wt = Path(tempfile.mkdtemp(prefix="sf-eval-wt-"))
     try:
         add_proc = subprocess.run(
@@ -879,13 +882,11 @@ def evaluate_isolated_arm_branch(repo_root, arm_branch, assert_cmd, rel_cwd="", 
         except Exception:
             pass
         shutil.rmtree(tmp_wt, ignore_errors=True)
-        if branch_exists:
-            _safe_delete_eval_branch(repo, arm_branch, allowed_branch_prefix)
 
 
-def _create_non_git_arm_sandbox(src_root):
+def _create_non_git_arm_sandbox(src_root, trial):
     """Copy a non-git workspace into a per-arm temporary sandbox omitting protected harness files."""
-    dst = Path(tempfile.mkdtemp(prefix="sf-eval-sbx-"))
+    dst = Path(tempfile.mkdtemp(prefix=f"sf-eval-sbx-t{trial}-"))
 
     def _ignore_fn(cur_dir, names):
         ignored = []
@@ -894,12 +895,90 @@ def _create_non_git_arm_sandbox(src_root):
                 ignored.append(n)
         return ignored
 
-    shutil.copytree(src_root, dst, dirs_exist_ok=True, ignore=_ignore_fn)
+    try:
+        shutil.copytree(src_root, dst, dirs_exist_ok=True, ignore=_ignore_fn)
+    except Exception:
+        shutil.rmtree(dst, ignore_errors=True)
+        raise
     return dst
+
+
+def paired_outcome(with_passed, without_passed, with_cost, without_cost):
+    delta = int(with_passed) - int(without_passed)
+    return {
+        "delta": delta,
+        "classification": (
+            "positive_lift" if delta > 0 else "negative_regression" if delta < 0
+            else "green_build_zero_lift" if with_passed else "both_failed"
+        ),
+        "pareto_status": classify_pareto(with_passed, without_passed, with_cost, without_cost),
+        "cost_delta": round(with_cost - without_cost, 4),
+        "cost_ratio": round(with_cost / max(without_cost, 1e-6), 4),
+    }
+
+
+def paired_interval(values, bounded=False):
+    """Descriptive normal approximation on within-pair differences."""
+    if len(values) < 2:
+        return None
+    center = statistics.mean(values)
+    margin = 1.96 * statistics.stdev(values) / len(values) ** 0.5
+    low, high = center - margin, center + margin
+    return [max(-1, low), min(1, high)] if bounded else [low, high]
+
+
+def summarize_pairs(records, scheduled):
+    """Keep legacy task fields while retaining the observations behind them."""
+    n = len(records)
+    if not n or n != scheduled:
+        raise ValueError(f"Paired evaluation expected {scheduled} pairs, evaluated {n}")
+    deltas = [r["delta"] for r in records]
+    costs = [r["cost_delta"] for r in records]
+    result = {
+        "trials": records,
+        "trials_run": n,
+        "evaluated_trials": n,
+        "evaluated_pairs": n,
+        "pass_rate_delta": statistics.mean(deltas),
+        "success_rate_delta": statistics.mean(deltas),
+        "success_rate_delta_variance": statistics.variance(deltas) if n > 1 else None,
+        "success_rate_delta_stddev": statistics.stdev(deltas) if n > 1 else None,
+        "success_rate_delta_ci95": paired_interval(deltas, bounded=True),
+        "ci_method": "normal_approx_95",
+        "cost_delta_stddev": statistics.stdev(costs) if n > 1 else None,
+        "cost_delta_ci95": paired_interval(costs),
+        "verifier_disconnect": any(r["verifier_disconnect"] for r in records),
+        "harness_tampering": any(r["harness_tampering"] for r in records),
+    }
+    for arm in ("with_skill", "without_skill"):
+        rate = sum(r[arm + "_passed"] for r in records) / n
+        passed = rate >= 0.5
+        result[arm + "_pass_rate"] = rate
+        result[arm + "_passed"] = passed
+        claims = [r[arm + "_agent_claimed_passed"] for r in records]
+        result[arm + "_agent_claimed_passed"] = None if None in claims else sum(claims) / n >= 0.5
+        result[arm + "_assertion"] = next(
+            r[arm + "_assertion"] for r in records if r[arm + "_passed"] == passed
+        )
+        metrics = {}
+        for field in records[0][arm + "_metrics"]:
+            values = [r[arm + "_metrics"][field] for r in records]
+            metrics[field] = None if None in values else statistics.mean(values)
+            if n > 1:
+                metrics[field + "_stddev"] = None if None in values else statistics.stdev(values)
+        result[arm + "_metrics"] = metrics
+    result.update(paired_outcome(
+        result["with_skill_passed"], result["without_skill_passed"],
+        result["with_skill_metrics"]["cost_proxy"], result["without_skill_metrics"]["cost_proxy"],
+    ))
+    result["cost_delta"] = statistics.mean(costs)
+    return result
 
 
 if mode == "paired":
     phase("3. Q3 Paired With-Skill vs. Baseline A/B Evaluation")
+    if not paired_tasks or any(not str(t.get("assertion_command") or "").strip() for t in paired_tasks):
+        raise ValueError("Paired evaluation requires tasks with an assertion_command")
     ARM_SCHEMA = {
         "type": "object",
         "required": ["summary"],
@@ -931,7 +1010,6 @@ if mode == "paired":
             assert_timeout = max(1, int(task.get("timeout") or 60))
             task_cwd_rel = str(task.get("cwd") or "").strip()
             skill_path = (skills_root / sname / "SKILL.md").as_posix()
-            audit_offset = audit_file.stat().st_size if audit_file.is_file() else 0
 
             async def run_arm(
                 with_skill,
@@ -945,8 +1023,7 @@ if mode == "paired":
                 _tier=tier,
             ):
                 arm_tag = "with-skill" if with_skill else "no-skill"
-                run_branch_prefix = f"eval/{_safe_eval_slug(run_id)}/"
-                arm_branch = f"{run_branch_prefix}{_safe_eval_slug(_tid)}/{_safe_eval_slug(_tier)}/{arm_tag}"
+                arm_branch = trial_branches[arm_tag]
                 prefix = (
                     f"Read and strictly follow '{_skill_path}' before executing.\n"
                     if with_skill
@@ -969,14 +1046,14 @@ if mode == "paired":
                     effective_ws = "share"
                     isolation_note = (
                         f"\nGit Isolation Requirement (MANDATORY):\n"
-                        f"- Create and switch to branch '{arm_branch}' (`git checkout -B {arm_branch}`).\n"
+                        f"- Create and switch to branch '{arm_branch}' (`git checkout -b {arm_branch}`).\n"
                         f"- Stage and commit all your changes on '{arm_branch}' before finishing.\n"
                         f"- Set branch_or_commit to '{arm_branch}' in your output."
                     )
                 else:
                     # Non-git fallback: isolated per-arm temp copy omitting protected harness files
                     effective_ws = "inherit"
-                    sandbox_dir = _create_non_git_arm_sandbox(workspace_root)
+                    sandbox_dir = _create_non_git_arm_sandbox(workspace_root, trial)
                     isolation_note = (
                         f"\nIsolated Sandbox Directory (MANDATORY): Make all edits ONLY inside '{sandbox_dir.as_posix()}' "
                         "(do not modify the parent workspace)."
@@ -1021,6 +1098,8 @@ if mode == "paired":
                                 "tampered_files": [],
                             }
                 finally:
+                    if ws_is_git_repo:
+                        _safe_delete_eval_branch(workspace_root, arm_branch, run_branch_prefix)
                     if sandbox_dir is not None:
                         shutil.rmtree(sandbox_dir, ignore_errors=True)
 
@@ -1051,73 +1130,55 @@ if mode == "paired":
                     "verifier_disconnect": (claimed is not None) and (claimed != bool(ext_res["passed"])),
                 }
 
-            arms = await parallel([True, False], run_arm)
-            with_arm, without_arm = arms[0], arms[1]
-            new_audit = _read_new_audit_records(audit_file, audit_offset)
-            audit_with_calls, audit_without_calls = _attribute_arm_tool_calls(new_audit, sname, parent_conv_id)
+            records = []
+            run_branch_prefix = f"eval/{_safe_eval_slug(run_id)}/{_safe_eval_slug(tid)}/{_safe_eval_slug(tier)}/"
+            for trial in range(1, trials + 1):
+                trial_branches = {tag: f"{run_branch_prefix}{tag}/t{trial}" for tag in ("with-skill", "no-skill")}
+                if ws_is_git_repo:
+                    for arm_branch in trial_branches.values():
+                        existing = subprocess.run(
+                            ["git", "-C", str(workspace_root), "show-ref", "--verify", "--quiet", f"refs/heads/{arm_branch}"],
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=False,
+                        )
+                        if existing.returncode != 1:
+                            raise ValueError(f"Paired evaluation requires an unused branch: {arm_branch}")
+                audit_offset = audit_file.stat().st_size if audit_file.is_file() else 0
+                arms = await parallel([True, False], run_arm)
+                if not arms or len(arms) != 2:
+                    raise ValueError(f"Paired evaluation missing arm for {tid}, trial {trial}")
+                new_audit = _read_new_audit_records(audit_file, audit_offset)
+                audit_calls = _attribute_arm_tool_calls(new_audit, sname, parent_conv_id)
+                record = {"trial": trial}
+                for key, arm, calls in zip(("with_skill", "without_skill"), arms, audit_calls):
+                    external = arm["external"]
+                    # A blocked tampering attempt is a deterministic negative verdict.
+                    if external.get("error") not in ("", "timeout", "harness_tampering"):
+                        raise ValueError(f"Paired assertion unavailable for {tid}, trial {trial}: {external['error']}")
+                    if arm["explicit_tool_calls"] is not None:
+                        calls = arm["explicit_tool_calls"]
+                    record[key + "_passed"] = external["passed"]
+                    record[key + "_agent_claimed_passed"] = arm["agent_claimed_passed"]
+                    record[key + "_assertion"] = external
+                    record[key + "_metrics"] = {
+                        "duration_sec": arm["duration_sec"],
+                        "summary_chars": arm["summary_chars"],
+                        "tool_calls": calls,
+                        "cost_proxy": compute_arm_cost_proxy(arm["duration_sec"], arm["summary_chars"], calls),
+                    }
+                record.update(paired_outcome(
+                    record["with_skill_passed"], record["without_skill_passed"],
+                    record["with_skill_metrics"]["cost_proxy"], record["without_skill_metrics"]["cost_proxy"],
+                ))
+                for flag in ("verifier_disconnect", "harness_tampering"):
+                    record[flag] = any(arm[flag] for arm in arms)
+                records.append(record)
 
-            with_calls = (
-                with_arm["explicit_tool_calls"]
-                if with_arm["explicit_tool_calls"] is not None
-                else audit_with_calls
-            )
-            without_calls = (
-                without_arm["explicit_tool_calls"]
-                if without_arm["explicit_tool_calls"] is not None
-                else audit_without_calls
-            )
-
-            with_passed = bool(with_arm["external"]["passed"])
-            without_passed = bool(without_arm["external"]["passed"])
-            delta = (1 if with_passed else 0) - (1 if without_passed else 0)
-            classification = (
-                "positive_lift"
-                if delta > 0
-                else "negative_regression"
-                if delta < 0
-                else "green_build_zero_lift"
-                if with_passed
-                else "both_failed"
-            )
-
-            with_cost = compute_arm_cost_proxy(with_arm["duration_sec"], with_arm["summary_chars"], with_calls)
-            without_cost = compute_arm_cost_proxy(without_arm["duration_sec"], without_arm["summary_chars"], without_calls)
-            pareto_status = classify_pareto(with_passed, without_passed, with_cost, without_cost)
-            verifier_disconnect = bool(with_arm["verifier_disconnect"] or without_arm["verifier_disconnect"])
-
-            tier_results.append({
-                "task_id": tid,
-                "skill": sname,
-                "model": tier,
-                "with_skill_passed": with_passed,
-                "without_skill_passed": without_passed,
-                "with_skill_agent_claimed_passed": with_arm["agent_claimed_passed"],
-                "without_skill_agent_claimed_passed": without_arm["agent_claimed_passed"],
-                "verifier_disconnect": verifier_disconnect,
-                "harness_tampering": bool(with_arm.get("harness_tampering") or without_arm.get("harness_tampering")),
-                "delta": delta,
-                "classification": classification,
-                "pareto_status": pareto_status,
-                "with_skill_metrics": {
-                    "duration_sec": with_arm["duration_sec"],
-                    "summary_chars": with_arm["summary_chars"],
-                    "tool_calls": with_calls,
-                    "cost_proxy": with_cost,
-                },
-                "without_skill_metrics": {
-                    "duration_sec": without_arm["duration_sec"],
-                    "summary_chars": without_arm["summary_chars"],
-                    "tool_calls": without_calls,
-                    "cost_proxy": without_cost,
-                },
-                "cost_delta": round(with_cost - without_cost, 4),
-                "cost_ratio": round(with_cost / max(without_cost, 1e-6), 4),
-                "with_skill_assertion": with_arm["external"],
-                "without_skill_assertion": without_arm["external"],
-            })
+            result = summarize_pairs(records, trials)
+            result.update(task_id=tid, skill=sname, model=tier)
+            tier_results.append(result)
             log(
-                f"  [{tier}] Paired {tid} ({sname}): {classification} / {pareto_status} "
-                f"(delta={delta:+d}, disconnect={verifier_disconnect})"
+                f"  [{tier}] Paired {tid} ({sname}): {result['classification']} / {result['pareto_status']} "
+                f"(pairs={trials}, pass_rate_delta={result['pass_rate_delta']:+.3f})"
             )
 
         paired_by_tier[tier] = tier_results
@@ -1127,6 +1188,14 @@ if mode == "paired":
     if asymmetric_paired["asymmetric_regression"]:
         log(f"[WARN] Asymmetric multi-tier paired transfer detected: {asymmetric_paired['findings']}")
 
+    evaluated_pairs = sum(row["evaluated_pairs"] for rows in paired_by_tier.values() for row in rows)
+    expected_pairs = len(paired_models) * len(paired_tasks) * trials
+    if not evaluated_pairs or evaluated_pairs != expected_pairs:
+        raise ValueError(f"Paired evaluation expected {expected_pairs} pairs, evaluated {evaluated_pairs}")
+    report["paired_eval_meta"] = {
+        "trials": trials, "tasks": len(paired_tasks), "tiers": len(paired_models),
+        "expected_pairs": expected_pairs, "evaluated_pairs": evaluated_pairs,
+    }
     report["paired_eval"] = paired_by_tier[primary_paired_tier]
     report["paired_eval_models"] = paired_models
     report["paired_by_tier"] = paired_by_tier

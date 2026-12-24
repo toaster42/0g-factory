@@ -130,7 +130,7 @@ Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-fac
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.10.0)
+├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.11.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
@@ -210,6 +210,14 @@ Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-fac
   ```
 
 ---
+
+## Quality checks in v0.11.0
+
+- **New tests** require red-state evidence. Show the test failing before the fix and passing afterward, and describe a negative or boundary case.
+- **Skill evaluations** run three paired trials by default, comparing the same task with and without a skill. Review the individual outcomes and uncertainty before acting on a difference.
+- **After a model upgrade**, run the read-only `/doctor` audit to identify potentially obsolete workarounds and unused skills. A human reviews proposed changes.
+
+See the [plugin guide](.agents/plugins/0g-factory/README.md) for workflow arguments and evidence requirements.
 
 ## Validation & Maintenance Checks
 

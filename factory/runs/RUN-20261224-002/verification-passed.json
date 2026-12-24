@@ -1,0 +1,140 @@
+{
+  "runId": "RUN-20261224-002",
+  "specPath": "factory/specs/SPEC-012-test-oracles-doctor-pruning-and-paired-trials.md",
+  "specSha256": "feca4ab2ec71bfc41fea88a3750704b8618c948d687d8a55b09a5f3aee9c363e",
+  "targetProject": ".",
+  "verifiedAtUtc": "2026-12-24T19:36:57.319428+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "blockingDefectsRemaining": 0,
+  "patchRisk": "medium",
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/validate_skills.py --skills-root .agents/plugins/0g-factory/skills",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/check_rules_budget.py --workspace-root .",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B .agents/plugins/0g-factory/skills/factory-qa-gate/scripts/audit_skill_package.py --target-path .agents/plugins/0g-factory",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "QA and builder instructions and review rubric require red-state evidence, boundary coverage and optional mutation checks. Skill validators passed."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "test_spec012_test_oracles verifies legacy receipts, invalid mutation data, missing evidence and mismatched test names."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "test_spec012_test_oracles exercises new files/functions and critical TO defects. The live diff audit identified both new Python tests."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "test_doctor_spec012 checks deterministic file/line evidence, clean scans and zero-load telemetry."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "test_doctor_spec012 and test_kaizen_retro_spec006 cover offline mode, write scope, retro output and default behavior."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "test_python_skill_helpers_and_stats rejects proposals lacking the required audit section, reference or findings. Both templates match."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "test_eval_skills_spec006 verifies six isolated arms, pass rates, variance, confidence bounds, cleanup and protection of existing branches."
+    },
+    {
+      "id": "AC-8",
+      "status": "pass",
+      "evidence": "test_eval_skills_spec006 checks missing branches, zero trials, absent assertions, fractional transfer and trials=1 compatibility."
+    },
+    {
+      "id": "AC-9",
+      "status": "pass",
+      "evidence": "run_all_tests.ps1 verifies manifest, fallback and public release text. Package audit, skill validation and rules budget passed. No AGENTS.md changes."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_workflows.py",
+      "testName": "test_spec012_test_oracles",
+      "redStateEvidence": "python -B -c \"import runpy; runpy.run_path('tests/test_workflows.py')['test_spec012_test_oracles']()\" failed with KeyError: newTestFiles before the audit existed.",
+      "negativeCase": "Reject mismatched names, missing red evidence, false pass flags and malformed mutation records.",
+      "redStateObserved": true,
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_cross_platform.py",
+      "testName": "test_doctor_spec012",
+      "redStateEvidence": "python -B tests/test_cross_platform.py failed because doctor_prune_audit.py did not exist.",
+      "negativeCase": "No candidates on clean input. Reject a run ID outside the runs directory.",
+      "redStateObserved": true,
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_cross_platform.py",
+      "testName": "test_python_skill_helpers_and_stats",
+      "redStateEvidence": "Isolated test_python_skill_helpers_and_stats failed its rejection assertion at line 459 before the proposal validator required doctor evidence.",
+      "negativeCase": "Reject missing section, finding or artifact reference.",
+      "redStateObserved": true,
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_workflows.py",
+      "testName": "test_eval_skills_spec006",
+      "redStateEvidence": "Isolated asyncio.run(test_eval_skills_spec006()) failed with KeyError: trials_run. Follow-up check failed with AssertionError: Missing arms must never be evaluated against HEAD.",
+      "negativeCase": "Reject zero trials, missing assertions and missing arm branches. Preserve a pre-existing branch.",
+      "redStateObserved": true,
+      "passAfterFix": true
+    },
+    {
+      "file": "tests/test_plugin_and_hooks.ps1",
+      "testName": "SPEC-012 public release contract",
+      "redStateEvidence": "PowerShell isolated Assert-True block reported FAIL on both READMEs and docs/index.html before their updates.",
+      "negativeCase": "A missing /doctor label failed even when the version was correct.",
+      "redStateObserved": true,
+      "passAfterFix": true
+    }
+  ],
+  "platform": "Windows",
+  "skipped": [
+    "Bash installer lifecycle on Windows"
+  ],
+  "hygieneChecks": {
+    "skillCount": 8,
+    "budgetUtilizationPct": 8.24,
+    "packageFilesScanned": 67,
+    "agentsMdDiffBytes": 0
+  }
+}

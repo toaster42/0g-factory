@@ -1,6 +1,6 @@
 # SPEC-012: Test-Oracle Sufficiency Checks, Model-Upgrade `/doctor` Pruning & Multi-Trial Paired Evals
 
-- **Status**: `draft`
+- **Status**: `shipped`
 - **Target Project**: `.`
 - **Owner / Requester**: Michael Troester
 - **Created**: `2026-12-24`
@@ -11,7 +11,7 @@
 
 ## 1. Problem Statement
 
-Three quality gaps remain open in `factory/knowledge/ROADMAP.md` §Now (items 1 and 2) after `SPEC-011` (`v0.10.0`):
+Three quality gaps remain open in `factory/knowledge/ROADMAP.md` §Now (item 1) after `SPEC-011` (`v0.10.0`):
 
 1. **Weak newly written tests pass QA unnoticed**: `factory-qa-gate/SKILL.md` and `ship_feature.py` audit *modified/deleted pre-existing* tests, but do not verify that *newly added* tests actually exercise the feature. There is no red-state evidence (observed failure before the fix/implementation, pass after), no requirement for negative/boundary assertions per new behavior, no optional mutation spot-check on critical logic, and no deterministic receipt/gate check to reject tautological or happy-path-only tests.
 2. **No model-upgrade subtraction audit (`/doctor`)**: `retro-synthesizer/SKILL.md` and `kaizen_retro.py` detect zero-load skills, but never audit `AGENTS.md`, agent prompts, or `SKILL.md` files for obsolete model-specific workarounds and stale model-version caveats that should be stripped after a model upgrade. Accumulated instructions crowd the rules budget and bias newer models with outdated constraints.
@@ -74,7 +74,7 @@ Three quality gaps remain open in `factory/knowledge/ROADMAP.md` §Now (items 1 
    - Extend `workflows/kaizen_retro.py` with optional `audit_mode` argument (`"retro"` default, `"doctor"`):
      - `"doctor"`: deterministic read-only mode — runs the doctor audit + zero-load scan without requiring raw lessons or calling any LLM/agent; writes `factory/runs/<run-id>/doctor-audit.json`; prints a JSON summary (`audit_mode: "doctor"`, `candidates_found`, `zero_load_skills`, `doctor_audit_path`, `proposal_path: null`).
      - `"retro"`: existing retrospective flow, augmented with `model_upgrade_prune_candidates` in the proposal-authoring prompt/context and `proposal_out` alongside `zero_load_prune_candidates`.
-   - Update `.agents/plugins/0g-factory/skills/retro-synthesizer/SKILL.md`, `agents/factory_process_improver.md`, and `templates/promotion-proposal.template.md` to document the periodic `/doctor` audit invoked via `kaizen_retro.py` (`audit_mode="doctor"`) or standalone script, with a mandatory `### Model-Upgrade Subtraction Audit (/doctor)` section in proposals (listing candidates + audit artifact path, or explicitly "none found"). Extend `check_proposal_regularization.py` to validate that section/artifact reference without weakening existing pruning, budget, or project-leakage checks.
+   - Update `.agents/plugins/0g-factory/skills/retro-synthesizer/SKILL.md`, `agents/factory_process_improver.md`, and both the workspace and bundled copies of `promotion-proposal.template.md` to document the periodic `/doctor` audit invoked via `kaizen_retro.py` (`audit_mode="doctor"`) or standalone script, with a mandatory `### Model-Upgrade Subtraction Audit (/doctor)` section in proposals (listing candidates + audit artifact path, or explicitly "none found"). Extend `check_proposal_regularization.py` to validate that section/artifact reference without weakening existing pruning, budget, or project-leakage checks.
 
 3. **Multi-trial paired A/B evals (`eval_skills.py`)**:
    - `mode="paired"` reuses the existing `trials` argument (default `3`) for **paired** arms as well as trigger mode. Each tier × task runs `trials` paired iterations; each iteration runs the `with-skill` and `no-skill` arms in parallel in isolated workspaces/worktrees with **per-trial unique branch and sandbox names** (`.../<task>/<tier>/<arm>/t<trial>`), cleaned up safely per trial.
@@ -90,21 +90,21 @@ Three quality gaps remain open in `factory/knowledge/ROADMAP.md` §Now (items 1 
      - Oracle audit: new test file/function detection, receipt validation pass/fail cases, deterministic `TO-*` hard block, legacy receipt compatibility, skill/rubric contracts.
      - `/doctor`: scanner candidates/clean fixture/line evidence/zero-load composition, offline `kaizen_retro.py` doctor mode (no agent calls, writes `doctor-audit.json`), retro-mode prompt/out includes model-upgrade candidates, proposal regularization section check.
      - Paired trials: mocked 3-trial runs assert pass rates, variance/stddev/CI, per-trial branch uniqueness, zero-sample guard failure, and explicit `trials: 1` backward compatibility; update existing `test_eval_skills_spec006` fixtures for the new default.
-   - Bump `.agents/plugins/0g-factory/plugin.json` and `ship_feature.py` `read_plugin_version()` fallback from `0.10.0` → `0.11.0`; sync `README.md`, `.agents/plugins/0g-factory/README.md`, `docs/index.html`, and `factory/knowledge/ROADMAP.md` (mark Roadmap Now items 1–2 shipped under `SPEC-012` / `v0.11.0`).
+   - Bump `.agents/plugins/0g-factory/plugin.json` and `ship_feature.py` `read_plugin_version()` fallback from `0.10.0` → `0.11.0`; sync `README.md`, `.agents/plugins/0g-factory/README.md`, `docs/index.html`, and `factory/knowledge/ROADMAP.md` (mark only Roadmap Now item 1 shipped under `SPEC-012` / `v0.11.0`).
 
 ### Public Docs & Project Page Impact
 
 - `README.md` — bump bundled plugin version to `v0.11.0` and mention test-oracle/red-state QA checks, `/doctor` model-upgrade pruning, and multi-trial paired evals.
 - `.agents/plugins/0g-factory/README.md` — bump header/release blurb to `v0.11.0` and summarize the three features.
 - `docs/index.html` — bump version badge to `v0.11.0` and update feature highlights accordingly.
-- `factory/knowledge/ROADMAP.md` — sync shipped table/Now items through `SPEC-012` / `v0.11.0`.
+- `factory/knowledge/ROADMAP.md` — sync the shipped table and Now item 1 through `SPEC-012` / `v0.11.0`.
 
 ### Roadmap Alignment Check
 
 - **Roadmap File**: `factory/knowledge/ROADMAP.md`
-- **Matches Existing Roadmap Item?**: `Yes` — Roadmap **Now** item 1 (test-oracle sufficiency & red-state checks) and item 2 (model-upgrade `/doctor` pruning & multi-trial paired evals).
+- **Matches Existing Roadmap Item?**: `Yes` — Roadmap **Now** item 1 covers all three capabilities. External validation and the 18-run pilot remain separate deliverables.
 - **Classification**: `roadmap_feature` (`Track: feature`, `v0.10.0` → `v0.11.0`).
-- **Roadmap Spec Number Adjustment**: `None` — roadmap **Now** already targets `SPEC-012+`; `SPEC-012` is assigned as requested.
+- **Roadmap Spec Number Adjustment**: `None` — roadmap **Now** already targets `SPEC-012`; `SPEC-012` is assigned as requested.
 
 ### Non-Goals (Explicitly Out of Scope)
 
@@ -204,7 +204,7 @@ Each item in `paired_eval` / `paired_by_tier[tier]` includes legacy fields plus:
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | `T-01` | QA oracle rules, rubric/agent guidance & receipt validation | `.agents/plugins/0g-factory/skills/factory-qa-gate/**`, `.agents/plugins/0g-factory/agents/factory_qa.md`, `.agents/plugins/0g-factory/agents/factory_builder.md`, `.agents/plugins/0g-factory/hooks/stop_quality_gate.py` | — |
 | 1 | `T-02` | `ship_feature.py` new-test oracle audit, deterministic gate & prompts | `.agents/plugins/0g-factory/workflows/ship_feature.py` | — |
-| 1 | `T-03` | `/doctor` scanner, `kaizen_retro.py` audit mode, retro skill/template/regularization updates | `.agents/plugins/0g-factory/skills/retro-synthesizer/**`, `.agents/plugins/0g-factory/workflows/kaizen_retro.py`, `.agents/plugins/0g-factory/templates/promotion-proposal.template.md`, `.agents/plugins/0g-factory/agents/factory_process_improver.md` | — |
+| 1 | `T-03` | `/doctor` scanner, `kaizen_retro.py` audit mode, retro skill/template/regularization updates | `.agents/plugins/0g-factory/skills/retro-synthesizer/**`, `.agents/plugins/0g-factory/workflows/kaizen_retro.py`, `factory/templates/promotion-proposal.template.md`, `.agents/plugins/0g-factory/templates/promotion-proposal.template.md`, `.agents/plugins/0g-factory/agents/factory_process_improver.md` | — |
 | 1 | `T-04` | `eval_skills.py` multi-trial paired execution, statistics & zero-sample guards | `.agents/plugins/0g-factory/workflows/eval_skills.py` | — |
 | 1 | `T-05` | Version bump `0.11.0`, roadmap sync & public docs | `.agents/plugins/0g-factory/plugin.json`, `README.md`, `.agents/plugins/0g-factory/README.md`, `docs/index.html`, `factory/knowledge/ROADMAP.md` | — |
 | 2 | `T-06` | Automated tests for oracle gate, `/doctor`, multi-trial paired evals & version contracts | `tests/test_workflows.py`, `tests/test_cross_platform.py`, `tests/test_plugin_and_hooks.ps1` | `T-01`, `T-02`, `T-03`, `T-04`, `T-05` |
@@ -218,10 +218,10 @@ Each item in `paired_eval` / `paired_by_tier[tier]` includes legacy fields plus:
 - **AC-3 (Deterministic new-test oracle audit & hard block in `ship_feature.py`)**: `ship_feature.py` detects `newTestFiles` and `newTestFunctions` relative to `base_head_ref`, records them in `traces/test-diff-audit.json`, and `apply_deterministic_verdict_gates` hard-blocks missing/invalid oracle evidence as critical `TO-*` defects; initial/remediation QA and reviewer prompts include the oracle audit obligations. Covered by deterministic mock/unit tests.
 - **AC-4 (`/doctor` deterministic subtraction scanner)**: `.agents/plugins/0g-factory/skills/retro-synthesizer/scripts/doctor_prune_audit.py` is read-only, stdlib-only, cross-platform, and emits schema-versioned JSON with file/line/snippet evidence for model-workaround/stale-model candidates across scanned `AGENTS.md`, `agents/*.md`, and `skills/*/SKILL.md` files plus zero-load skill candidates; clean fixtures yield zero candidates; results are deterministic and exit `0`.
 - **AC-5 (`kaizen_retro.py` `audit_mode` integration)**: `kaizen_retro.py` accepts `audit_mode="retro"` (default) or `"doctor"`; doctor mode runs without raw lessons or LLM calls, writes `factory/runs/<run-id>/doctor-audit.json`, and prints a JSON summary with `audit_mode: "doctor"`; retro mode includes model-upgrade subtraction candidates in the proposal context/`proposal_out` alongside `zero_load_prune_candidates`; existing SPEC-006 retro behavior remains green.
-- **AC-6 (`/doctor` skill guidance & proposal regularization)**: `retro-synthesizer/SKILL.md` documents the periodic `/doctor` model-upgrade subtraction workflow (invocation via `kaizen_retro.py audit_mode="doctor"` or the standalone script) and keeps edits strictly human-gated; `promotion-proposal.template.md` includes the `### Model-Upgrade Subtraction Audit (/doctor)` section; `check_proposal_regularization.py` validates that section/audit artifact reference; `agents/factory_process_improver.md` reflects the audit responsibility.
+- **AC-6 (`/doctor` skill guidance & proposal regularization)**: `retro-synthesizer/SKILL.md` documents the periodic `/doctor` model-upgrade subtraction workflow (invocation via `kaizen_retro.py audit_mode="doctor"` or the standalone script) and keeps edits strictly human-gated; both workspace and bundled copies of `promotion-proposal.template.md` include the `### Model-Upgrade Subtraction Audit (/doctor)` section; `check_proposal_regularization.py` validates that section/audit artifact reference; `agents/factory_process_improver.md` reflects the audit responsibility.
 - **AC-7 (Multi-trial paired eval execution & statistics)**: `eval_skills.py` `mode="paired"` runs `trials` iterations (default `3`) per tier × task, each trial executing both arms in isolated per-trial branches/worktrees with unique names and safe cleanup; report entries include per-trial records, pass rates, `pass_rate_delta`, sample variance/stddev, `success_rate_delta_ci95` (`null` when `trials_run < 2`, otherwise 95% normal-approximation clamped to `[-1, 1]`), cost/duration aggregates with stddev, and `evaluated_pairs == trials_run`.
 - **AC-8 (Zero-sample guards, multi-tier transfer & eval test coverage)**: Paired eval aborts/fails loudly on zero or mismatched evaluated trials/pairs and never emits placeholder `0.0` statistics; `detect_asymmetric_paired_transfer` uses multi-trial success-rate delta with legacy `delta` fallback; existing `test_eval_skills_spec006` passes with explicit single-trial fixtures and new mocked tests verify 3-trial variance/CI, pass rates, branch uniqueness, zero-sample rejection, and `trials: 1` backward compatibility.
-- **AC-9 (Version bump `v0.11.0`, roadmap/doc sync & full suite)**: `plugin.json` reports `"version": "0.11.0"`; `ship_feature.py` fallback version is `0.11.0`; `README.md`, `.agents/plugins/0g-factory/README.md`, and `docs/index.html` reflect `v0.11.0` and describe the three features; `factory/knowledge/ROADMAP.md` marks Roadmap Now items 1–2 shipped under `SPEC-012` / `v0.11.0`; `AGENTS.md` files are unchanged (`0` bytes diff); `tests/run_all_tests.ps1`, `tests/test_workflows.py`, `tests/test_cross_platform.py`, `validate_skills.{py,ps1}`, `check_rules_budget.{py,ps1}`, and `audit_skill_package.{py,ps1}` all exit `0`.
+- **AC-9 (Version bump `v0.11.0`, roadmap/doc sync & full suite)**: `plugin.json` reports `"version": "0.11.0"`; `ship_feature.py` fallback version is `0.11.0`; `README.md`, `.agents/plugins/0g-factory/README.md`, and `docs/index.html` reflect `v0.11.0` and describe the three features; `factory/knowledge/ROADMAP.md` marks only Roadmap Now item 1 shipped under `SPEC-012` / `v0.11.0`; `AGENTS.md` files are unchanged (`0` bytes diff); `tests/run_all_tests.ps1`, `tests/test_workflows.py`, `tests/test_cross_platform.py`, `validate_skills.{py,ps1}`, `check_rules_budget.{py,ps1}`, and `audit_skill_package.{py,ps1}` all exit `0`.
 
 ---
 
@@ -243,12 +243,12 @@ Each item in `paired_eval` / `paired_by_tier[tier]` includes legacy fields plus:
 - [x] **OQ-2 (Test-oracle enforcement level)**: Use the hybrid deterministic gate — require per-new-test receipt `testOracles` evidence (red-state, negative/boundary case, pass-after-fix) with hard blocks when missing; mutation spot-check optional/recommended for critical logic and validated when recorded. *(Resolved via user selection.)*
 - [x] **OQ-3 (`/doctor` implementation shape)**: Extend `kaizen_retro.py` with `audit_mode` (`"retro"` default | `"doctor"`) plus deterministic `retro-synthesizer/scripts/doctor_prune_audit.py`; no new workflow files; read-only audit artifact + human-gated proposal section. *(Resolved via user selection.)*
 - [x] **OQ-4 (Paired eval trials & statistics)**: Reuse `trials` (default `3`) for paired arms; dependency-free mean/stddev/pass-rate/cost aggregates and 95% normal-approximation CI (clamped, `null` when `< 2` trials); preserve legacy fields; deterministic zero-sample guards; `trials: 1` reproduces single-trial behavior. *(Resolved via user selection.)*
-- [x] **OQ-5 (Roadmap classification)**: `roadmap_feature` (`Track: feature`); `SPEC-012` matches Roadmap Now item numbering `SPEC-012+`, so no roadmap spec-number adjustment is needed at intake. *(Resolved per roadmap.)*
+- [x] **OQ-5 (Roadmap classification)**: `roadmap_feature` (`Track: feature`); `SPEC-012` matches Roadmap Now item 1, so no roadmap spec-number adjustment is needed at intake. *(Resolved per roadmap.)*
 
 ---
 
 ## 9. Gate 1 Approval
 
-- **Approved By**: `<Pending>`
-- **Approved At**: `<Pending>`
-- **Run ID**: `<RUN-YYYYMMDD-NNN>`
+- **Approved By**: `user`
+- **Approved At**: `2026-12-24T19:28:35Z`
+- **Run ID**: `RUN-20261224-002`

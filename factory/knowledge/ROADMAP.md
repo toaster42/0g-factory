@@ -1,6 +1,6 @@
 ﻿# 0G Factory Roadmap (Now / Next / Later)
 
-_Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/toaster42/0g-factory/pull/36)). SPEC-012 is a draft targeting v0.11.0._
+_Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/toaster42/0g-factory/pull/36)). SPEC-012 passed Gate 2 for v0.11.0._
 
 **Our next milestone** is to find out whether 0G Factory helps developers deliver reliable changes in an existing non-Python repository. Measure the quality, time, cost and human effort involved, then use the results to choose SPEC-013.
 
@@ -21,21 +21,18 @@ _Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/to
 | v0.9.1 | SPEC-009 | Serial execution, patch-risk grading, intake roadmap alignment and roadmap bootstrap |
 | v0.9.2 | SPEC-010 | Repo maintenance and scoped, single-use human elevation grants |
 | v0.10.0 | SPEC-011 | Secret-read guards, commit checks, builder safeguards, honest aborts and workspace cleanup |
+| v0.11.0 | [SPEC-012](../specs/SPEC-012-test-oracles-doctor-pruning-and-paired-trials.md) | Red-state evidence for new tests, read-only `/doctor` audits and multi-trial paired skill evaluations |
 
 The shipped [efficiency metrics spec](../specs/SPEC-007-efficiency-metrics-and-spend-caps.md) and the draft [GUI installer spec](../specs/SPEC-007-cross-platform-gui-installer.md) share the SPEC-007 identifier. Assign the installer a unique number before Gate 1 and preserve the historical release references.
 
 ## Now (weeks 1-2)
 
-1. **Complete [SPEC-012](../specs/SPEC-012-test-oracles-doctor-pruning-and-paired-trials.md) after Gate 1 approval.** Prioritize these outcomes in order.
-   - Check whether new tests detect incorrect behavior. Record failures before a fix and passes afterward where feasible, and cover boundary and negative cases.
-   - Run repeated paired evaluations in `eval_skills.py` and report pass rates, variability and uncertainty.
-   - Use the model-upgrade `/doctor` audit to flag obsolete instructions for human review through the Retro Gate.
-2. **Validate the installed plugin on an external repository.** Use GlidePad if available, or another existing non-Python project. Select a multi-file feature, a reproducible bug with a regression test and a behavior-preserving refactor. Define acceptance criteria and independent checks before starting. Capture failures, remediation, human interventions and release decisions for each task.
-3. **Run a comparative pilot using those three tasks.** Compare a standard agent with the same agent using 0G Factory. Run each task three times per approach for 18 runs total.
+1. **Validate the installed plugin on an external repository.** Use GlidePad if available, or another existing non-Python project. Select a multi-file feature, a reproducible bug with a regression test and a behavior-preserving refactor. Define acceptance criteria and independent checks before starting. Capture failures, remediation, human interventions and release decisions for each task.
+2. **Run a comparative pilot using those three tasks.** Compare a standard agent with the same agent using 0G Factory. Run each task three times per approach for 18 runs total.
    - Reset each trial to the same starting commit and use the same model, task brief, tool access, budget and independent evaluation criteria. Alternate which approach runs first.
    - Record criteria met, independent tests passed, remaining defects, human time, elapsed time, remediation rounds, cost per accepted criterion and release readiness. Check telemetry before the pilot. Mark missing cost data as unavailable and retain failed runs.
    - Report paired outcomes by task. Treat these results as pilot evidence and document the limits of the comparison.
-4. **Make the [project page](../../docs/index.html) easy to try and verify.**
+3. **Make the [project page](../../docs/index.html) easy to try and verify.**
    - Separate the PowerShell and Bash copy blocks. Use separate clone and directory-change commands for Windows PowerShell 5.1 and invoke the installer with Bash on macOS/Linux. Test each path from a clean clone through the first intake prompt.
    - Publish a case study of [RUN-20261219-001](../runs/RUN-20261219-001/release-packet.md). Explain what review caught, how the team corrected the integration issue and which safeguard remained. Link the [spec](../specs/SPEC-009-serial-mode-patch-risk-and-roadmap-alignment.md), [verification receipt](../runs/RUN-20261219-001/verification-passed.json) and [metrics](../runs/RUN-20261219-001/metrics.json). The run met 7/7 criteria after one remediation round in about 39 minutes.
 

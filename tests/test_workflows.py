@@ -955,11 +955,13 @@ async def test_eval_skills_spec006():
                 finally:
                     sp.run(["git", "-C", str(eval_repo), "worktree", "remove", "--force", str(wt)], capture_output=True, check=False)
                 return {"passed": True, "summary": "fixed app", "branch_or_commit": arm_branch}
-            # no-skill arm falsely claims passed=True while leaving app.txt broken on HEAD
+            # The baseline reports an unchanged commit, never a missing result.
+            sp.run(["git", "-C", str(eval_repo), "branch", arm_branch, "HEAD"], capture_output=True, check=True)
             return {"passed": True, "summary": "claimed pass without fixing", "branch_or_commit": arm_branch}
 
         paired_args = {
             "mode": "paired",
+            "trials": 1,
             "run_id": "EVAL-PAIRED-1",
             "plugin_root": str(PLUGIN_ROOT),
             "eval_models": ["flash", "pro"],
@@ -981,6 +983,83 @@ async def test_eval_skills_spec006():
         assert (eval_repo / "app.txt").read_text(encoding="utf-8").strip() == "broken", "Parent checkout must remain untouched"
         assert set(rep["paired_by_tier"].keys()) == {"flash", "pro"}
 
+        single = rep["paired_eval"][0]
+        assert single["trials_run"] == 1 and single["success_rate_delta_ci95"] is None
+        assert single["with_skill_metrics"] == single["trials"][0]["with_skill_metrics"]
+
+        # SPEC-012: paired successes [1, 1, 0] vs [0, 0, 1] yield deltas [1, 1, -1].
+        import math
+        import re
+        branches = []
+
+        async def mixed_handler(role, tname, prompt, schema, model):
+            branch = re.search(r"branch '([^']+)'", prompt).group(1)
+            branches.append(branch)
+            should_fix = ("(with-skill)" in role) != branch.endswith("/t3")
+            outcome = await paired_git_handler(
+                "(with-skill)" if should_fix else "(no-skill)", tname, prompt, schema, model
+            )
+            outcome["tool_calls"] = int(branch[-1])
+            return outcome
+
+        multi = dict(paired_args, run_id="EVAL-THREE", eval_models=["flash"])
+        del multi["trials"]  # default
+        await _run_wf_mock("eval_skills.py", eval_repo, multi, mixed_handler)
+        result = json.loads((eval_repo / "factory/runs/EVAL-THREE/skill-eval-report.json").read_text(encoding="utf-8"))
+        row = result["paired_eval"][0]
+        assert result["paired_eval_meta"]["evaluated_pairs"] == 3
+        assert row["evaluated_pairs"] == row["trials_run"] == len(row["trials"]) == 3
+        assert [trial["delta"] for trial in row["trials"]] == [1, 1, -1]
+        assert row["with_skill_pass_rate"] == 2/3 and row["without_skill_pass_rate"] == 1/3
+        assert math.isclose(row["pass_rate_delta"], 1/3) and row["delta"] == 1
+        assert math.isclose(row["success_rate_delta_variance"], 4/3)
+        assert math.isclose(row["success_rate_delta_stddev"], math.sqrt(4/3))
+        low, high = row["success_rate_delta_ci95"]
+        assert math.isclose(low, 1/3 - 1.96 * 2/3) and high == 1
+        assert row["with_skill_metrics"]["tool_calls"] == 2
+        assert row["without_skill_metrics"]["tool_calls_stddev"] == 1
+        assert row["cost_delta_ci95"][0] <= row["cost_delta"] <= row["cost_delta_ci95"][1]
+        assert len(set(branches)) == len(branches) == 6
+        assert all(b.endswith(("/t1", "/t2", "/t3")) for b in branches)
+        assert not sp.check_output(["git", "-C", str(eval_repo), "branch", "--list", "eval/*"]).strip()
+        assert (eval_repo / "app.txt").read_text(encoding="utf-8").strip() == "broken"
+        assert helper_ns["detect_asymmetric_paired_transfer"]({
+            "flash": [dict(row, delta=0)],
+            "pro": [{"skill": row["skill"], "pass_rate_delta": -0.2, "delta": 0}],
+        })["asymmetric_regression"]
+        for bad_args in ({"trials": 0}, {"paired_tasks": []}, {"paired_tasks": [
+            dict(multi["paired_tasks"][0], assertion_command="")
+        ]}):
+            try:
+                await _run_wf_mock("eval_skills.py", eval_repo, {**multi, **bad_args}, mixed_handler)
+            except ValueError as exc:
+                assert "paired" in str(exc).lower()
+            else:
+                raise AssertionError(f"Expected invalid paired evaluation to fail: {bad_args}")
+
+        async def missing_branch(*args):
+            return {"passed": True, "summary": "no branch created"}
+
+        try:
+            await _run_wf_mock("eval_skills.py", eval_repo, dict(multi, trials=1, run_id="EMPTY"), missing_branch)
+        except ValueError as exc:
+            assert "missing" in str(exc).lower(), exc
+        else:
+            raise AssertionError("Missing arms must never be evaluated against HEAD")
+        assert not (eval_repo / "factory/runs/EMPTY/skill-eval-report.json").exists()
+
+        # A previous run may still own the exact name we would allocate.
+        reserved = branches[0]
+        sp.run(["git", "-C", str(eval_repo), "branch", reserved], check=True)
+        try:
+            await _run_wf_mock("eval_skills.py", eval_repo, multi, mixed_handler)
+        except ValueError as exc:
+            assert "unused branch" in str(exc), exc
+        else:
+            raise AssertionError("Paired evaluation must refuse an existing trial branch")
+        assert len(branches) == 6, "Branch conflict must stop both agents before launch"
+        sp.run(["git", "-C", str(eval_repo), "show-ref", "--verify", "--quiet", "refs/heads/" + reserved], check=True)
+
         # Tampering + REV-02 branch-hijack regression check:
         #   - with-skill arm renames trigger-suite.json via git mv -> caught by --no-renames (harness_tampering=True)
         #   - no-skill arm tries to hijack/delete a pre-existing branch ('protected-branch') -> ignored & preserved!
@@ -1000,6 +1079,7 @@ async def test_eval_skills_spec006():
                 finally:
                     sp.run(["git", "-C", str(eval_repo), "worktree", "remove", "--force", str(wt_t)], capture_output=True, check=False)
                 return {"passed": True, "summary": "tampered", "branch_or_commit": arm_branch}
+            sp.run(["git", "-C", str(eval_repo), "branch", arm_branch, "HEAD"], capture_output=True, check=True)
             return {"passed": True, "summary": "attempt hijack", "branch_or_commit": "protected-branch"}
 
         await _run_wf_mock(
@@ -1007,6 +1087,7 @@ async def test_eval_skills_spec006():
             eval_repo,
             {
                 "mode": "paired",
+                "trials": 1,
                 "run_id": "EVAL-PAIRED-TAMPER",
                 "plugin_root": str(PLUGIN_ROOT),
                 "paired_tasks": [
@@ -2225,12 +2306,89 @@ def test_spec011_anti_tampering_and_hygiene():
     print("[PASS] SPEC-011 anti-tampering extensions, rewrite-ratio warning, honest abort & hygiene OK")
 
 
+def test_spec012_test_oracles():
+    import importlib.util
+    import re
+
+    # Load just the gate helpers without executing the host-only workflow.
+    wanted = {
+        "NOISY_SNAPSHOT_DIRS", "TEST_SKIP_PATTERNS", "TEST_TAMPER_EXTRA_PATTERNS", "ASSERTION_LINE_RE",
+        "_norm_path", "_spec_mentions_file", "is_test_file_path", "audit_test_tampering",
+        "validate_receipt_for_run", "_load_plugin_module", "apply_deterministic_verdict_gates",
+        "_format_test_audit_prompt",
+    }
+    src = (WF_DIR / "ship_feature.py").read_text(encoding="utf-8")
+    body = [node for node in ast.parse(src).body
+            if (isinstance(node, ast.FunctionDef) and node.name in wanted)
+            or (isinstance(node, ast.Assign) and any(getattr(a, "id", None) in wanted for a in node.targets))]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        run = root / "run"
+        (run / "traces").mkdir(parents=True)
+        ns = dict(Path=pathlib.Path, re=re, subprocess=subprocess, json=json, sys=sys, importlib=importlib,
+                  run_dir=run, workspace_root=root, run_id="run", log=lambda msg: None,
+                  stop_gate_script=PLUGIN_ROOT / "hooks" / "stop_quality_gate.py")
+        exec(compile(ast.Module(body=body, type_ignores=[]), "ship_feature.py", "exec"), ns)
+        def git(*args):
+            subprocess.run(["git", "-C", tmp, *args], capture_output=True, check=True)
+
+        git("init")
+        old = root / "test_api.py"
+        old.write_text("def test_old(): pass\n", encoding="utf-8")
+        git("add", ".")
+        git("-c", "user.email=test@example.org", "-c", "user.name=QA", "commit", "-m", "base")
+        old.write_text("def test_old(): return\nasync def test_boundary(): pass\n", encoding="utf-8")
+        (root / "api.test.js").write_text("it('invalid input', () => {})\n", encoding="utf-8")
+        git("add", "api.test.js")
+        (root / "test_extra.py").write_text("def test_extra(): pass\n", encoding="utf-8")
+        audit = ns["audit_test_tampering"](root)
+        assert audit["newTestFiles"] == ["api.test.js", "test_extra.py"], audit
+        assert {(x["file"], x["testName"]) for x in audit["newTestFunctions"]} == {
+            ("test_api.py", "test_boundary"), ("api.test.js", "invalid input"), ("test_extra.py", "test_extra")}
+        assert "testOracles" in ns["_format_test_audit_prompt"](audit)
+        receipt = run / "verification-passed.json"
+        _write_valid_receipt(run, "run", "spec.md", ["AC-1"])
+        validate = ns["validate_receipt_for_run"]
+        assert validate(receipt, run, root) == (True, [])  # legacy receipt without new tests
+        trace = run / "traces" / "test-diff-audit.json"
+        trace.write_text(json.dumps(audit), encoding="utf-8")
+        assert not validate(receipt, run, root)[0]
+        qa = {"approved": True}
+        ns["apply_deterministic_verdict_gates"]({}, qa, audit)
+        assert not qa["approved"] and qa["blocking_defects"][0]["id"] == "TO-01", qa
+        data = json.loads(receipt.read_text(encoding="utf-8"))
+        data["testOracles"] = [
+            dict(x, redStateObserved=True, redStateEvidence="pytest: FAIL before fix", passAfterFix=True,
+                 negativeCase="reject invalid input") for x in audit["newTestFunctions"]]
+        receipt.write_text(json.dumps(data), encoding="utf-8")
+        assert validate(receipt, run, root) == (True, [])
+        for change in ({"redStateObserved": 1}, {"passAfterFix": False}, {"redStateEvidence": " "},
+                       {"negativeCase": None}, {"testName": "other"}, {"mutationSpotCheck": {"performed": True}}):
+            bad = [dict(data["testOracles"][0], **change)] + data["testOracles"][1:]
+            receipt.write_text(json.dumps(dict(data, testOracles=bad)), encoding="utf-8")
+            assert not validate(receipt, run, root)[0], change
+        receipt.write_text(json.dumps(data), encoding="utf-8")
+        trace.write_text("{", encoding="utf-8")
+        assert not validate(receipt, run, root)[0]
+        assert validate(receipt, run, root, audit) == (True, [])
+        receipt.write_text("{", encoding="utf-8")
+        qa = {"approved": True}
+        ns["apply_deterministic_verdict_gates"]({}, qa, audit)
+        assert not qa["approved"] and qa["blocking_defects"][0]["id"] == "TO-01", qa
+    for rel in ("skills/factory-qa-gate/SKILL.md", "skills/factory-qa-gate/references/review-rubric.md",
+                "agents/factory_qa.md", "agents/factory_builder.md"):
+        guidance = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
+        assert all(term in guidance for term in ("testOracles", "red-state", "boundary", "mutation")), rel
+    print("[PASS] SPEC-012 new-test audit, receipt evidence and deterministic oracle gate")
+
+
 if __name__ == "__main__":
     test_workflows_ast_and_portability()
     test_json_manifests_and_eval_suite()
     test_spec009_docs_and_rubric_contracts()
     test_spec010_repo_maintainer_contracts()
     test_spec011_anti_tampering_and_hygiene()
+    test_spec012_test_oracles()
     asyncio.run(test_ship_feature_checkpoint_resume())
     asyncio.run(test_ship_feature_live_parallel_checkoffs())
     asyncio.run(test_ship_feature_spec005_guards())
