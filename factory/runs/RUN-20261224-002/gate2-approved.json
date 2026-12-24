@@ -1,0 +1,11 @@
+{
+  "runId": "RUN-20261224-002",
+  "specPath": "factory/specs/SPEC-012-test-oracles-doctor-pruning-and-paired-trials.md",
+  "specSha256": "feca4ab2ec71bfc41fea88a3750704b8618c948d687d8a55b09a5f3aee9c363e",
+  "targetProject": ".",
+  "approvedAtUtc": "2026-12-24T20:10:58.393969+00:00",
+  "approvedBy": "user",
+  "patchRisk": "medium",
+  "targetVersion": "0.11.0",
+  "deliveryAction": "Commit, push factory/spec-012-quality-evals and open a pull request against main"
+}

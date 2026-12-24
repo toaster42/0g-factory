@@ -87,7 +87,55 @@ def _extract_expected_acs(run_folder, ws, spec_path_str):
     return expected, gate1_spec_path
 
 
-def validate_verification_receipt(receipt_path, run_folder, ws):
+def _oracle_errors(receipt, audit):
+    """Require matching evidence for each detected test and each newly added file."""
+    def text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    if not isinstance(audit, dict):
+        return ["testOracles: test-diff-audit.json must be an object."]
+    files = audit.get("newTestFiles", [])
+    functions = audit.get("newTestFunctions", [])
+    if not isinstance(files, list) or not all(text(f) for f in files) or not isinstance(functions, list):
+        return ["testOracles: invalid newTestFiles/newTestFunctions audit."]
+    entries = receipt.get("testOracles", [])
+    if not isinstance(entries, list):
+        return ["testOracles must be an array."]
+    errors = []
+    covered = set()
+    for idx, entry in enumerate(entries):
+        label = f"testOracles[{idx}]"
+        if not isinstance(entry, dict):
+            errors.append(f"{label} must be an object.")
+            continue
+        for field in ("file", "testName", "redStateEvidence", "negativeCase"):
+            if not text(entry.get(field)):
+                errors.append(f"{label}.{field} must be a non-empty string.")
+        for field in ("redStateObserved", "passAfterFix"):
+            if entry.get(field) is not True:
+                errors.append(f"{label}.{field} must be true.")
+        if "mutationSpotCheck" in entry:
+            check = entry["mutationSpotCheck"]
+            if not isinstance(check, dict) or not isinstance(check.get("performed"), bool):
+                errors.append(f"{label}.mutationSpotCheck.performed must be boolean.")
+            elif check["performed"] and (not text(check.get("description")) or not isinstance(check.get("killed"), bool)):
+                errors.append(f"{label}.mutationSpotCheck requires a description and boolean killed.")
+        if text(entry.get("file")) and text(entry.get("testName")):
+            covered.add((_norm_rel(entry["file"]), entry["testName"].strip()))
+
+    covered_files = {file for file, _ in covered}
+    for file in files:
+        if _norm_rel(file) not in covered_files:
+            errors.append(f"testOracles missing evidence for new file {file}.")
+    for item in functions:
+        if not isinstance(item, dict) or not text(item.get("file")) or not text(item.get("testName")):
+            errors.append("testOracles: invalid newTestFunctions audit entry.")
+        elif (_norm_rel(item["file"]), item["testName"].strip()) not in covered:
+            errors.append(f"testOracles missing evidence for {item['file']}::{item['testName']}.")
+    return errors
+
+
+def validate_verification_receipt(receipt_path, run_folder, ws, test_audit=None):
     """Validate verification-passed.json schema, command exit codes, and AC-N coverage."""
     errors = []
     rp = Path(receipt_path)
@@ -101,6 +149,15 @@ def validate_verification_receipt(receipt_path, run_folder, ws):
 
     if not isinstance(receipt, dict):
         return False, ["verification-passed.json root must be a JSON object."]
+
+    # The workflow passes its in-memory audit. The standalone stop hook uses its trace.
+    if test_audit is None:
+        trace = rf / "traces" / "test-diff-audit.json"
+        try:
+            test_audit = json.loads(trace.read_text(encoding="utf-8-sig")) if trace.exists() else {}
+        except (ValueError, OSError) as exc:
+            return False, [f"testOracles: cannot read test-diff-audit.json: {exc}"]
+    errors.extend(_oracle_errors(receipt, test_audit))
 
     for req_str_key in ("runId", "specPath", "verifiedAtUtc"):
         val = receipt.get(req_str_key)

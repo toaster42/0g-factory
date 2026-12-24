@@ -53,3 +53,9 @@ Whenever reviewing or adopting a `SKILL.md`, plugin, or bundled helper script:
   - `0` open `high` defects
   - All `AC-1..N` mapped and passing
   - All configured stack verification commands exited `0`
+
+## Test-Oracle Sufficiency & Red-State Verification
+
+Require and verify red-state evidence for each new or materially changed test and previously uncovered behavior. Run the test before the fix (or against a temporary revert), confirm failure for the intended reason, then observe a pass with the fix. Include a negative or boundary assertion per behavior or test group. Tautological or happy-path-only tests and missing evidence are blocking findings of at least high severity.
+
+Record in verification-passed.json one testOracles entry per detected new test function and at least one per new test file. Match file and testName from traces/test-diff-audit.json. Supply redStateObserved and passAfterFix as true, redStateEvidence with command and failure output, and negativeCase describing the assertion. For critical logic, consider an optional mutation spot-check in isolation. If performed, record mutationSpotCheck with performed=true, description of the change and killed=true if the test failed, false if it survived.

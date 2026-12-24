@@ -34,6 +34,11 @@ Criteria: pattern seen **>= 2 times** across lessons, OR **1x with `severity == 
 - **Negative Memory Check**: `<Confirmed no previously rejected / rolled_back proposal in factory/proposals/ is being repeated without new trace or eval evidence>`
 - **Pareto Cost Justification**: `<Quality/pass-rate delta vs. runtime step, token, and latency delta (prefer pareto_win; explicitly justify any quality_up_cost_up)>`
 
+### Model-Upgrade Subtraction Audit (/doctor)
+
+- Audit artifact: `factory/runs/<run-id>/doctor-audit.json`
+- Findings: <List DOC-IDs with file, line and reason for human review, or write "None found".>
+
 ## 3. Proposed Diffs
 
 *(Max 3 distinct atomic target edits per proposal unless justified with `--max-edits`.)*

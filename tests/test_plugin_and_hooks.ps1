@@ -32,6 +32,12 @@ Assert-True ($bundledCode -eq 0 -and $bundledJson.status -eq "PASS" -and $bundle
 
 # Check SVG logo asset & plugin.json wiring (#6)
 $manifest = Get-Content -LiteralPath (Join-Path $plugin "plugin.json") -Raw | ConvertFrom-Json
+# SPEC-012 public release contract
+foreach ($docPath in @("$ws/README.md", "$plugin/README.md", "$ws/docs/index.html")) {
+    $doc = Get-Content -LiteralPath $docPath -Raw -Encoding UTF8
+    Assert-True ($doc.Contains("v$($manifest.version)") -and $doc.Contains('/doctor') -and
+        $doc -match 'red-state' -and $doc -match 'paired') "SPEC-012 version and feature coverage in $docPath"
+}
 $logoPath = Join-Path $plugin ($manifest.logo.Replace('/', '\'))
 Assert-True ($manifest.logo -eq "assets/logo.svg" -and (Test-Path -LiteralPath $logoPath)) "plugin.json references existing assets/logo.svg"
 [xml]$svgXml = Get-Content -LiteralPath $logoPath -Raw

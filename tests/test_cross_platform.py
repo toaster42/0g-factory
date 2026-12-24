@@ -442,12 +442,21 @@ def test_python_skill_helpers_and_stats(tmp_dir):
         "```diff\n--- a/.agents/plugins/0g-factory/hooks/stop_quality_gate.py\n"
         "+++ b/.agents/plugins/0g-factory/hooks/stop_quality_gate.py\n@@ -1 +1 @@\n-old\n+new\n```\n\n"
         "## 4. Candidates to Prune / Simplify\n"
-        "- Reviewed audit telemetry: all 7 skills active; no dead skills to prune.\n",
+        "- Reviewed audit telemetry: all 7 skills active; no dead skills to prune.\n"
+        "### Model-Upgrade Subtraction Audit (/doctor)\n"
+        "None found. See `factory/runs/RUN-1/doctor-audit.json`.\n",
         encoding="utf-8",
     )
     reg_ok = run_py(reg_script, ["--proposal", str(good_prop), "--json"])
     assert reg_ok.returncode == 0, reg_ok.stdout + reg_ok.stderr
     assert json.loads(reg_ok.stdout)["status"] == "PASS"
+
+    for body in ("", "DOC-01 needs review", "factory/runs/RUN-1/doctor-audit.json"):
+        broken = reg_dir / "missing-doctor.md"
+        base = good_prop.read_text(encoding="utf-8").split("### Model-Upgrade")[0]
+        broken.write_text(base + ("### Model-Upgrade Subtraction Audit (/doctor)\n" + body if body else ""), encoding="utf-8")
+        result = run_py(reg_script, ["--proposal", str(broken)])
+        assert result.returncode == 1 and "/doctor" in json.loads(result.stdout)["violations"][0]
 
     # 4 edits > max-edits=3 -> FAIL
     cap_prop = reg_dir / "overcap.md"
@@ -1132,9 +1141,89 @@ def test_spec011_pretool_hardening(tmp: Path):
     print("[PASS] SPEC-011 Python secret-read, --no-verify, fail-closed depth & builder-wave guards OK")
 
 
+def test_doctor_spec012(tmp_dir):
+    import asyncio
+    import contextlib
+    import io
+    from unittest.mock import patch
+    from test_workflows import _run_wf_mock
+
+    ws = tmp_dir / "doctor"
+    plugin = ws / ".agents/plugins/0g-factory"
+    scripts = Path("skills/retro-synthesizer/scripts")
+    scanner = PLUGIN_ROOT / scripts / "doctor_prune_audit.py"
+    (plugin / scripts).mkdir(parents=True)
+    (plugin / "plugin.json").write_text("{}", encoding="utf-8")
+    (ws / "AGENTS.md").write_text("Use flash for classification.\n", encoding="utf-8")
+    for skill in ("active", "idle", "global"):
+        md = plugin / "skills" / skill / "SKILL.md"
+        md.parent.mkdir()
+        md.write_text("Regular pro tier.\n", encoding="utf-8")
+    data = ws / "data"
+    data.mkdir()
+    (data / "skill-telemetry.jsonl").write_text('{"skillLoaded":"global"}\n', encoding="utf-8")
+    runs = ws / "factory/runs"
+    runs.mkdir(parents=True)
+    (runs / "audit.jsonl").write_text('bad json\n{"skillLoaded":"active"}\n', encoding="utf-8")
+    result = run_py(scanner, ["--workspace-root", str(ws), "--plugin-root", str(plugin)], env={"PLUGIN_DATA": str(data)})
+    assert result.returncode == 0, result.stderr
+    clean = json.loads(result.stdout)
+    assert clean["candidates"] == [] and clean["zeroLoadSkills"] == ["idle"]
+    assert clean["loadCounts"] == {"active": 1, "global": 1, "idle": 0}
+    shutil.copyfile(scanner, plugin / scripts / scanner.name)
+    for path in (ws / "factory/sub/AGENTS.md", plugin / "agents/example.md", plugin / "rules/AGENTS.md"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Normal text\nWorkaround for gemini-2.5-pro\n", encoding="utf-8")
+    before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+    args = {"run_id": "RUN-D", "audit_mode": "doctor", "include_global_lessons": False}
+
+    async def handler(role, tname, prompt, schema, model):
+        assert args["audit_mode"] == "retro", "doctor must never invoke an agent"
+        if role.startswith("Synthesize:"):
+            return {}
+        assert "model_upgrade_prune_candidates" in prompt and "DOC-01" in prompt
+        return dict(proposal_path="retro.md", qualifying_count=0, archive_count=0,
+                    rules_budget_status="PASS", regularization_status="PASS")
+
+    def invoke():
+        with contextlib.redirect_stdout(io.StringIO()) as output, patch.dict(os.environ, PLUGIN_DATA=str(data)):
+            asyncio.run(_run_wf_mock("kaizen_retro.py", ws, args, handler))
+        return json.loads(output.getvalue())
+
+    summary = invoke()
+    assert summary["audit_mode"] == "doctor" and summary["proposal_path"] is None
+    artifact = ws / summary["doctor_audit_path"]
+    assert artifact == runs / "RUN-D/doctor-audit.json"
+    assert {p: p.read_bytes() for p in ws.rglob("*") if p.is_file() and p != artifact} == before
+    assert not (ws / "factory/proposals").exists()
+    audit = json.loads(artifact.read_text(encoding="utf-8"))
+    assert audit["schemaVersion"] == "1" and summary["candidates_found"] == 3
+    assert audit["zeroLoadSkills"] == ["idle"]
+    assert [c["id"] for c in audit["candidates"]] == ["DOC-01", "DOC-02", "DOC-03"]
+    for c in audit["candidates"]:
+        assert c["line"] == 2 and c["snippet"] == "Workaround for gemini-2.5-pro"
+        assert c["matchedModel"] == "gemini-2.5-pro" and c["matchedCue"] == "Workaround"
+    args["run_id"] = "../outside"
+    try:
+        invoke()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsafe run_id accepted")
+    raw = ws / "factory/lessons/raw"
+    raw.mkdir(parents=True)
+    (raw / "sample.json").write_text('{"id":"L-1"}', encoding="utf-8")
+    args.update(audit_mode="retro", run_id="RUN-R")
+    retro = invoke()
+    assert retro["model_upgrade_prune_candidates"] == audit["candidates"]
+    assert retro["zero_load_prune_candidates"] == ["idle"]
+    print("[PASS] SPEC-012 offline doctor audit, telemetry and retro integration")
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
+        test_doctor_spec012(tmp)
         test_hooks_json_cross_platform()
         test_python_hooks(tmp)
         test_python_skill_helpers_and_stats(tmp)

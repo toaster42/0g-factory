@@ -1,6 +1,12 @@
-# 0G Factory Plugin (v0.10.0)
+# 0G Factory Plugin (v0.11.0)
 
 Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software Production House with a built-in **Capture → Synthesize → Promote (Kaizen)** loop.
+
+## Release v0.11.0
+
+- **QA evidence.** For each new test, record the file and test name, red-state failure output, the passing result after the fix and a negative or boundary case in `verification-passed.json` under `testOracles`. Missing evidence blocks approval.
+- **Read-only `/doctor` audit.** Run `kaizen_retro.py` with `audit_mode="doctor"` to review model-specific workarounds and unused skills in `doctor-audit.json`. This mode uses no model calls. Review candidates before proposing removals through the Retro Gate.
+- **Paired evaluations.** Use `mode="paired"` in `eval_skills.py`. Each task and tier runs three pairs by default (six arm executions). Inspect the individual outcomes alongside pass rates and cost differences. The approximate 95% intervals can be unreliable for small samples. Set `trials=1` for the previous single-pair behavior.
 
 > **Release v0.10.0**: Hardens `PreToolUse` with secret-read guards (`read_file`/`view_file`/`grep_search` and shell reads, allowing `.env.example`/`.env.sample`/`.env.template`), `git commit --no-verify` / `-n` blocking, fail-closed wrapper recursion (`depth > 3`), builder-wave `.github/workflows/*` & acceptance-test write protection, extended `ship_feature.py` anti-tampering + rewrite-ratio warnings, the `factory_builder.md` honest-abort clause, and monorepo hygiene cleanup. Builds on v0.9.2's `repo-maintainer` skill & Option B elevation grants.
 

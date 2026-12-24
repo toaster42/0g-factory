@@ -1,0 +1,138 @@
+{
+  "runId": "RUN-20261224-002",
+  "stack_profile": {
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "commands": {
+      "test": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+    },
+    "package_manager": "powershell",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+  },
+  "spec_id": "SPEC-012",
+  "target_project": ".",
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "wave": 1,
+          "id": "T-01",
+          "title": "QA oracle rules, rubric/agent guidance & receipt validation",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-qa-gate/**",
+            ".agents/plugins/0g-factory/agents/factory_qa.md",
+            ".agents/plugins/0g-factory/agents/factory_builder.md",
+            ".agents/plugins/0g-factory/hooks/stop_quality_gate.py"
+          ],
+          "depends_on": [],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2"
+          ],
+          "instructions": "Implement and verify QA oracle rules, rubric/agent guidance & receipt validation according to SPEC-012."
+        },
+        {
+          "wave": 1,
+          "id": "T-02",
+          "title": "`ship_feature.py` new-test oracle audit, deterministic gate & prompts",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/workflows/ship_feature.py"
+          ],
+          "depends_on": [],
+          "acceptance_criteria": [
+            "AC-2",
+            "AC-3"
+          ],
+          "instructions": "Implement and verify `ship_feature.py` new-test oracle audit, deterministic gate & prompts according to SPEC-012."
+        },
+        {
+          "wave": 1,
+          "id": "T-03",
+          "title": "`/doctor` scanner, `kaizen_retro.py` audit mode, retro skill/template/regularization updates",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/retro-synthesizer/**",
+            ".agents/plugins/0g-factory/workflows/kaizen_retro.py",
+            "factory/templates/promotion-proposal.template.md",
+            ".agents/plugins/0g-factory/templates/promotion-proposal.template.md",
+            ".agents/plugins/0g-factory/agents/factory_process_improver.md"
+          ],
+          "depends_on": [],
+          "acceptance_criteria": [
+            "AC-4",
+            "AC-5",
+            "AC-6"
+          ],
+          "instructions": "Implement and verify `/doctor` scanner, `kaizen_retro.py` audit mode, retro skill/template/regularization updates according to SPEC-012."
+        },
+        {
+          "wave": 1,
+          "id": "T-04",
+          "title": "`eval_skills.py` multi-trial paired execution, statistics & zero-sample guards",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/workflows/eval_skills.py"
+          ],
+          "depends_on": [],
+          "acceptance_criteria": [
+            "AC-7",
+            "AC-8"
+          ],
+          "instructions": "Implement and verify `eval_skills.py` multi-trial paired execution, statistics & zero-sample guards according to SPEC-012."
+        },
+        {
+          "wave": 1,
+          "id": "T-05",
+          "title": "Version bump `0.11.0`, roadmap sync & public docs",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/plugin.json",
+            "README.md",
+            ".agents/plugins/0g-factory/README.md",
+            "docs/index.html",
+            "factory/knowledge/ROADMAP.md"
+          ],
+          "depends_on": [],
+          "acceptance_criteria": [
+            "AC-9"
+          ],
+          "instructions": "Implement and verify Version bump `0.11.0`, roadmap sync & public docs according to SPEC-012."
+        }
+      ]
+    },
+    {
+      "wave_index": 2,
+      "tasks": [
+        {
+          "wave": 2,
+          "id": "T-06",
+          "title": "Automated tests for oracle gate, `/doctor`, multi-trial paired evals & version contracts",
+          "owned_paths": [
+            "tests/test_workflows.py",
+            "tests/test_cross_platform.py",
+            "tests/test_plugin_and_hooks.ps1"
+          ],
+          "depends_on": [
+            "T-01",
+            "T-02",
+            "T-03",
+            "T-04",
+            "T-05"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6",
+            "AC-7",
+            "AC-8",
+            "AC-9"
+          ],
+          "instructions": "Implement and verify Automated tests for oracle gate, `/doctor`, multi-trial paired evals & version contracts according to SPEC-012."
+        }
+      ]
+    }
+  ]
+}

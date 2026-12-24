@@ -385,6 +385,17 @@ def check_proposal_file(proposal_path, max_edits=3):
         missing_sections.append("Candidates to Prune / Simplify")
         violations.append("Missing or placeholder 'Candidates to Prune / Simplify' section.")
 
+    doctor_heading = "Model-Upgrade Subtraction Audit (/doctor)"
+    doctor = re.search(r"(?ms)^###[ \t]+" + re.escape(doctor_heading) +
+                       r"[ \t]*$\n(.*?)(?=^#{1,3}\s|\Z)", raw_text)
+    body = doctor.group(1) if doctor else ""
+    artifact = re.search(r"\bfactory/runs/[A-Za-z0-9][A-Za-z0-9_.-]*/doctor-audit\.json\b", body)
+    finding = re.search(r"\b(?:DOC-\d+|none found)\b", body, re.I)
+    if not artifact or not finding or _is_placeholder_text(body):
+        missing_sections.append(doctor_heading)
+        violations.append(f"Missing or incomplete '{doctor_heading}'. Cite the run's doctor-audit.json "
+                          "and candidate IDs or state 'None found'.")
+
     status = "PASS" if not violations else "FAIL"
     return {
         "status": status,

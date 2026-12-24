@@ -809,11 +809,14 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
     report = {
         "baseRef": base_ref,
         "inspectedTestFiles": [],
+        "newTestFiles": [],
+        "newTestFunctions": [],
         "hardViolations": [],
         "modifiedTestDiffs": [],
     }
     deleted_files = []
     modified_files = []
+    added_files = set()
     renamed_test_pairs = {}
     diff_by_file = {}
 
@@ -821,10 +824,12 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
         deleted_files = [f for f in (deleted_override or []) if is_test_file_path(f)]
         diff_by_file = {k: v for k, v in (diff_override or {}).items() if is_test_file_path(k)}
         modified_files = sorted(diff_by_file.keys())
+        added_files.update(f for f, diff in diff_by_file.items() if "--- /dev/null" in diff)
     else:
         try:
             proc = subprocess.run(
-                ["git", "-C", str(repo_dir), "diff", "--name-status", "-M", base_ref],
+                ["git", "-C", str(repo_dir), "-c", "core.quotePath=false", "diff", "--name-status", "-M", base_ref],
+                encoding="utf-8",
                 capture_output=True,
                 text=True,
                 timeout=15,
@@ -850,12 +855,33 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
                                 modified_files.append(target_f)
                                 renamed_test_pairs[target_f] = fpath
                         elif is_test_file_path(target_f):
+                            added_files.add(target_f)
                             modified_files.append(target_f)
                             renamed_test_pairs[target_f] = fpath
+                    elif status_code.startswith("A") and is_test_file_path(fpath):
+                        added_files.add(fpath)
+                        modified_files.append(fpath)
                     elif status_code.startswith("M"):
                         if is_test_file_path(fpath):
                             modified_files.append(fpath)
-        except Exception:
+                # Unstaged new files are invisible to git diff until added to the index.
+                untracked = subprocess.run(
+                    ["git", "-C", str(repo_dir), "ls-files", "--others", "--exclude-standard", "-z"],
+                    capture_output=True, encoding="utf-8", timeout=15, check=True,
+                )
+                for path in untracked.stdout.split("\0"):
+                    if not is_test_file_path(path):
+                        continue
+                    added_files.add(path)
+                    source = Path(repo_dir) / path
+                    if source.is_symlink():
+                        raise ValueError(f"Cannot inspect symlinked test {path}")
+                    lines = source.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                    diff_by_file[path] = "\n".join("+" + line for line in lines)
+            elif base_ref != "HEAD" or (Path(repo_dir) / ".git").exists():
+                raise ValueError(f"Cannot diff test files against {base_ref}")
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            report["hardViolations"].append({"kind": "test_audit_failed", "snippet": str(exc)})
             return report
 
         for mf in modified_files:
@@ -868,17 +894,26 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
                 )
                 dproc = subprocess.run(
                     diff_cmd,
+                    encoding="utf-8", errors="replace",
                     capture_output=True,
                     text=True,
                     timeout=15,
                     check=False,
                 )
-                if dproc.returncode == 0 and dproc.stdout:
-                    diff_by_file[mf] = dproc.stdout
-            except Exception:
-                continue
+                dproc.check_returncode()
+                diff_by_file[mf] = dproc.stdout
+            except (OSError, subprocess.SubprocessError) as exc:
+                report["hardViolations"].append({"file": mf, "kind": "test_audit_failed", "snippet": str(exc)})
 
-    report["inspectedTestFiles"] = sorted(set(deleted_files) | set(modified_files))
+    report["newTestFiles"] = sorted(added_files)
+    report["inspectedTestFiles"] = sorted(set(deleted_files) | set(modified_files) | added_files)
+
+    # Compare declaration names across both sides to ignore edits to existing tests.
+    declaration = re.compile(
+        r"^\s*(?:(?:async\s+)?def\s+(test\w*)\s*\(|func\s+(Test\w*)\s*\("
+        r"|(?:test|it|It)(?:\.\w+)*\s*(?:\(\s*|\s+)[\"'\x60]([^\"'\x60]+)"
+        r"|(?:pub\s+)?fn\s+(test\w*)\s*\(|(?:public\s+)?(?:void|fun)\s+([Tt]est\w*)\s*\()"
+    )
 
     for df in sorted(set(deleted_files)):
         if not _spec_mentions_file(spec_text, df):
@@ -891,6 +926,14 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
 
     for mf in sorted(diff_by_file.keys()):
         diff_text = diff_by_file[mf] or ""
+        names = {"+": set(), "-": set()}
+        for line in diff_text.splitlines():
+            if line and line[0] in names:
+                match = declaration.match(line[1:])
+                if match:
+                    names[line[0]].add(next(group for group in match.groups() if group))
+        for name in sorted(names["+"] - names["-"]):
+            report["newTestFunctions"].append({"file": mf, "testName": name})
         cur_line = 0
         removed_asserts = 0
         added_asserts = 0
@@ -1036,14 +1079,21 @@ def capture_round_diff(repo_dir, base_ref, out_path):
     return False
 
 
-def validate_receipt_for_run(receipt_path, run_folder, ws_root):
+def validate_receipt_for_run(receipt_path, run_folder, ws_root, test_audit=None):
     """Validate verification-passed.json via stop_quality_gate.validate_verification_receipt."""
     rp = Path(receipt_path)
     if not rp.is_file():
         return False, [f"verification-passed.json not found at '{rp}'."]
     stop_mod = _load_plugin_module("_sf_stop_gate", stop_gate_script)
     if stop_mod is not None and hasattr(stop_mod, "validate_verification_receipt"):
-        return stop_mod.validate_verification_receipt(rp, run_folder, ws_root)
+        if hasattr(stop_mod, "_oracle_errors"):
+            return stop_mod.validate_verification_receipt(rp, run_folder, ws_root, test_audit=test_audit)
+    if test_audit is None:
+        trace = Path(run_folder) / "traces" / "test-diff-audit.json"
+        if trace.exists():
+            return False, ["testOracles: receipt validator unavailable for test audit."]
+    elif test_audit.get("newTestFiles") or test_audit.get("newTestFunctions"):
+        return False, ["testOracles: receipt validator unavailable for newly added tests."]
     # Minimal inline fallback if stop_quality_gate.py is unavailable
     try:
         data = json.loads(rp.read_text(encoding="utf-8-sig"))
@@ -1096,7 +1146,7 @@ def read_plugin_version(plug_root):
                 return ver
         except Exception:
             pass
-    return "0.10.0"
+    return "0.11.0"
 
 
 telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)
@@ -1787,14 +1837,20 @@ fix_round = int(checkpoint.get("fix_round") or 0)
 all_approved = False
 
 
+def refresh_test_audit():
+    audit = audit_test_tampering(workspace_root, base_head_ref, spec_raw_text)
+    (traces_dir / "test-diff-audit.json").write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+    return audit
+
+
 def _format_test_audit_prompt(t_audit):
     if not t_audit:
         return ""
     hvs = t_audit.get("hardViolations") or []
     diffs = t_audit.get("modifiedTestDiffs") or []
-    if not hvs and not diffs:
-        return ""
     compact = {
+        "newTestFiles": t_audit.get("newTestFiles", []),
+        "newTestFunctions": t_audit.get("newTestFunctions", []),
         "hardViolations": hvs,
         "modifiedTestDiffs": [
             {
@@ -1809,6 +1865,10 @@ def _format_test_audit_prompt(t_audit):
     return (
         f"\nMandatory Test-Integrity & Anti-Tampering Audit (`factory/runs/{run_id}/traces/test-diff-audit.json`):\n"
         f"{json.dumps(compact, indent=2)}\n"
+        "Check every new test file and function, including tests added during QA. Require testOracles "
+        "entries in verification-passed.json with file, testName, redStateObserved=true, redStateEvidence "
+        "(command + observed failure before fix or on revert), passAfterFix=true and negativeCase "
+        "(negative/boundary assertion). Reject tautological or happy-path-only coverage.\n"
         "Verify every modified assertion in pre-existing tests is explicitly justified by the spec; "
         "flag any unjustified weakening, deleted test, or newly added skip as a critical/high blocking defect.\n"
     )
@@ -1830,9 +1890,23 @@ def apply_deterministic_verdict_gates(rev_v, qa_v, t_audit):
     if (t_audit or {}).get("hardViolations"):
         log(f"  [TEST TAMPERING HARD BLOCK] {len(t_audit['hardViolations'])} hard violation(s) forced Review approved=False.")
 
-    if qa_v.get("approved") is True:
-        rc_ok, rc_errs = validate_receipt_for_run(run_dir / "verification-passed.json", run_dir, workspace_root)
-        if not rc_ok:
+    new_tests = t_audit and (t_audit.get("newTestFiles") or t_audit.get("newTestFunctions"))
+    if qa_v.get("approved") is True or new_tests:
+        receipt = run_dir / "verification-passed.json"
+        rc_ok, rc_errs = validate_receipt_for_run(receipt, run_dir, workspace_root, t_audit)
+        oracle_errors = [error for error in rc_errs if error.startswith("testOracles")]
+        if new_tests and not rc_ok and (not receipt.is_file() or any("JSON" in e or "parse" in e for e in rc_errs)):
+            oracle_errors.append("Cannot verify testOracles without a readable receipt.")
+        for idx, error in enumerate(oracle_errors, start=1):
+            qa_v["approved"] = False
+            qa_v.setdefault("blocking_defects", []).append({
+                "id": f"TO-{idx:02d}", "severity": "critical",
+                "file": f"factory/runs/{run_id}/verification-passed.json", "line": 0,
+                "evidence": error, "description": error,
+                "fix_hint": "Observe the test fail before the fix and pass after it. Record the negative case and evidence.",
+            })
+        rc_errs = [error for error in rc_errs if not error.startswith("testOracles")]
+        if not rc_ok and rc_errs:
             qa_v["approved"] = False
             qa_v.setdefault("blocking_defects", []).append({
                 "id": "VR-01",
@@ -2577,8 +2651,7 @@ Instructions:
     else:
         reviewer = make_reviewer()
         qa = make_qa()
-        initial_test_audit = audit_test_tampering(workspace_root, base_head_ref, spec_raw_text)
-        (traces_dir / "test-diff-audit.json").write_text(json.dumps(initial_test_audit, indent=2) + "\n", encoding="utf-8")
+        initial_test_audit = refresh_test_audit()
         initial_review_prompt = f"""Perform initial adversarial security, correctness, and spec-fidelity review on '{target_project}' against '{spec_path}'.
 Build summary:
 {json.dumps(all_build_results, indent=2)}
@@ -2586,7 +2659,8 @@ Build summary:
 
         initial_qa_prompt = f"""Perform full QA verification on '{target_project}' against all AC-1..N in '{spec_path}'.
 Run build, lint, typecheck, and full test commands from the stack profile. Add missing integration/regression tests if needed.
-Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything passes."""
+Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything passes.
+{_format_test_audit_prompt(initial_test_audit)}"""
 
         phase3_tasks = [
             ("review", reviewer(initial_review_prompt, VERDICT_SCHEMA)),
@@ -2606,6 +2680,8 @@ Write 'factory/runs/{run_id}/verification-passed.json' if and only if everything
             if visual_qa
             else {"approved": True, "summary": "Visual QA disabled (visual_qa=False).", "blocking_defects": []}
         )
+        # Recheck the tree after QA, which may add regression tests.
+        initial_test_audit = refresh_test_audit()
         apply_deterministic_verdict_gates(review_verdict, qa_verdict, initial_test_audit)
         harvest_lessons(review_verdict, "factory_reviewer", model_tier=reviewer_model)
         harvest_lessons(qa_verdict, "factory_qa", model_tier=qa_model)
@@ -2731,8 +2807,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 trace_ref=round_diff_rel if has_round_diff else None,
             )
 
-        round_test_audit = audit_test_tampering(workspace_root, base_head_ref, spec_raw_text)
-        (traces_dir / "test-diff-audit.json").write_text(json.dumps(round_test_audit, indent=2) + "\n", encoding="utf-8")
+        round_test_audit = refresh_test_audit()
 
         recheck_payload = json.dumps(fix_results, indent=2)
         prior_review_ctx = (
@@ -2751,7 +2826,7 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
             (
                 "qa",
                 qa(
-                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-run the full verification suite and update 'factory/runs/{run_id}/verification-passed.json' if all checks pass.",
+                    f"Remediation Round {fix_round} fixes applied:\n{recheck_payload}\nRe-run the full verification suite and update 'factory/runs/{run_id}/verification-passed.json' if all checks pass.{_format_test_audit_prompt(round_test_audit)}",
                     VERDICT_SCHEMA,
                 ),
             ),
@@ -2773,6 +2848,8 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
                 model_tier=visual_qa_model,
                 trace_ref=round_diff_rel if has_round_diff else None,
             )
+        # Recheck the tree after QA, which may add regression tests.
+        round_test_audit = refresh_test_audit()
         apply_deterministic_verdict_gates(review_verdict, qa_verdict, round_test_audit)
         harvest_lessons(
             review_verdict,

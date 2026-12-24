@@ -19,6 +19,18 @@ Synthesize raw worker lessons and execution traces into safe, regularized, budge
 
 ## Steps
 
+### Periodic model review (`/doctor`)
+
+After a model upgrade, run `kaizen_retro.py` with `audit_mode="doctor"` and a unique `run_id`.
+This offline scan needs no lessons or agents. It writes only `factory/runs/<run-id>/doctor-audit.json`.
+For JSON on stdout, run `python -B .agents/plugins/0g-factory/skills/retro-synthesizer/scripts/doctor_prune_audit.py --workspace-root .`.
+Use `--current-model` once per model to record the review context.
+
+Review each model or tier mentioned within 100 characters of a limitation or workaround on the same line.
+Check zero-load skills against available telemetry. Missing data alone cannot establish disuse.
+Every retro proposal must include `### Model-Upgrade Subtraction Audit (/doctor)`, cite the artifact and list
+candidate IDs or state "None found". All removals require explicit Retro Gate approval.
+
 ### Stage 2: Mine & Propose
 
 1. **Run the workflow (preferred)** or inspect `factory/lessons/raw/` (plus `~/.gemini/config/plugin-data/0g-factory/lessons/raw/` if present) directly with `factory_process_improver`:
