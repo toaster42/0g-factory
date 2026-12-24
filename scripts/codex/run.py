@@ -1,4 +1,4 @@
-"""Explicit sequential Factory checkpoints for a single Git worktree."""
+"""Factory checkpoints for one integration checkout, including T3 child waves."""
 import hashlib
 import json
 import os
@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import waves
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".agents/plugins/0g-factory/hooks"))
 from stop_quality_gate import validate_verification_receipt, _extract_expected_acs
@@ -122,10 +123,21 @@ def execute(root, action, run_id, *args):
     require(list(done) == ids[:len(done)] and all(v.strip() for v in done.values()),
             "Missing checkpoint evidence")
     remaining = ids[len(done):]
+    if action == "wave":
+        require(args[0] == "status" or not (folder / "release-packet.md").exists(),
+                "Release packet exists. Wave state is frozen")
+        if args[0] == "plan" and not state.get("t3", {}).get("batch"):
+            require(current == state["worktree"], "Reconcile changes before planning")
+        previous = json.dumps(state, sort_keys=True)
+        result = waves.event(plan, state, current, *args)
+        if json.dumps(state, sort_keys=True) != previous:
+            write(progress, state)
+        return result
     status = "implementing"
     if action == "checkpoint":
         require(remaining and len(args) == 2 and args[0] == remaining[0] and args[1].strip(),
                 "Provide the next task ID and evidence")
+        waves.integrate(state, args[0])
         done[remaining.pop(0)] = args[1]
         state.update(worktree=current)
         write(progress, state)
@@ -133,6 +145,9 @@ def execute(root, action, run_id, *args):
         require(current == state["worktree"], "Worktree conflict. Reconcile changes against the checkpoint")
         if action == "review":
             require(not remaining, "Finish outstanding tasks before review")
+            routing = state.get("t3", {})
+            if routing.get("engine") in ("native", "worktree"):
+                require(waves.passing(routing, current), "T3 review and QA must pass on this revision")
             require(receipt.is_file() and receipt.stat().st_mtime_ns >= progress.stat().st_mtime_ns,
                     "Run QA again after the last checkpoint")
             data = validate_qa(folder, gate, root)

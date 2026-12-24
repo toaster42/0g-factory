@@ -1,0 +1,13 @@
+{
+  "runId": "RUN-20261224-004",
+  "specPath": "factory/specs/SPEC-014-t3-code-waves.md",
+  "specSha256": "6c63fbab2783afe19412f2246aed43224f686e42432c69c3deaf186b8a6b488a",
+  "targetProject": ".",
+  "approvedAtUtc": "2026-12-24T22:59:08.966640+00:00",
+  "approvedBy": "user",
+  "patchRisk": "medium",
+  "deliveryAction": "Push factory/spec-014-t3-waves and open a pull request against main",
+  "reviewedPacketSha256": "9d5ffa9944e537f4b3f3c14192e40bde3d35b9dbdb5c8da11e5f872cf37d1ac8",
+  "gate1SpecSha256": "14d415c5abde76f5ad78af6a7ce9813c3eaa97db6b30b05d0693284ca6f01153",
+  "publishedPacketSha256": "2dbdc5cef385bd14be9dcfd247a2d12b40c0a9513f659089df319777992c1687"
+}

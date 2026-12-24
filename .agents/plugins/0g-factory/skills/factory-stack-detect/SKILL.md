@@ -31,6 +31,8 @@ Detect the exact toolchain and verification commands for a target directory with
 3. If `detected` is `false` (greenfield project), record the planned stack profile in the Technical Spec before Wave 1 scaffolding.
 4. **Honor explicit user/spec overrides**: If the user, Gate-1 spec, or repo CI workflow specifies explicit build, lint, or test commands (or disables an offline-broken task), prefer those explicit commands over heuristic defaults from `detect_stack.ps1`.
 5. Pass the resulting `stack_profile` into `task-graph.json` so `factory_builder`, `factory_reviewer`, and `factory_qa` use identical commands.
+   - Copy top-level `hostHint` to `stack_profile.host_hint` even for greenfield projects. A nonblank `T3CODE_THREAD_ID` yields `t3_code`. Otherwise use `unknown`, including for older profiles. Never copy the raw ID.
+   - Follow `factory-orchestrator` to confirm the active session and available operations before dispatch and on resume. A terminal can inherit a marker, and a T3 session can lack one.
 6. For PowerShell / Pester projects, ensure `stack_profile` commands:
    - Wrap nested `powershell -Command` scripts in single quotes (`'...'`, escaping inner single quotes as `''`) or invoke a `-File` script so outer PowerShell shells never expand inner `$variables`.
    - Set `$ProgressPreference = 'SilentlyContinue'` before `Invoke-Pester` (avoids Pester 3.4.0 `Write-Progress` console buffer failures on headless Windows) and verify `-PassThru` (`TotalCount -gt 0` and `FailedCount -eq 0`) so test failures return a non-zero exit code.

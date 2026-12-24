@@ -1,0 +1,73 @@
+{
+  "spec_id": "SPEC-014",
+  "target_project": ".",
+  "runId": "RUN-20261224-004",
+  "base_head_ref": "26f6d8c64fb32a930a665d59a2bbf0ef97695259",
+  "specSha256": "14d415c5abde76f5ad78af6a7ce9813c3eaa97db6b30b05d0693284ca6f01153",
+  "stack_profile": {
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "package_manager": "powershell",
+    "host_hint": "t3_code",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+  },
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "id": "T1",
+          "title": "Detect host hint",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-stack-detect/",
+            "tests/test_t3_detection.py"
+          ],
+          "acceptance_criteria": [
+            "AC-1"
+          ],
+          "instructions": "Detect host hint"
+        },
+        {
+          "id": "T2",
+          "title": "Dispatch and checkpoint waves",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-orchestrator/",
+            "tests/test_t3_waves.py",
+            "tests/run_all_tests.ps1",
+            "factory/templates/task-graph.schema.json",
+            ".agents/plugins/0g-factory/templates/task-graph.schema.json",
+            "scripts/codex/run.py",
+            "scripts/codex/waves.py"
+          ],
+          "acceptance_criteria": [
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5"
+          ],
+          "instructions": "Dispatch and checkpoint waves"
+        }
+      ]
+    },
+    {
+      "wave_index": 2,
+      "tasks": [
+        {
+          "id": "T3",
+          "title": "Document and verify live behavior",
+          "owned_paths": [
+            "README.md",
+            "docs/codex.md",
+            "docs/index.html"
+          ],
+          "acceptance_criteria": [
+            "AC-6"
+          ],
+          "instructions": "Document and verify live behavior"
+        }
+      ]
+    }
+  ]
+}

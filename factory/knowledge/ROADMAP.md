@@ -2,7 +2,7 @@
 
 _Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/toaster42/0g-factory/pull/36)). SPEC-012 passed Gate 2 for v0.11.0._
 
-**Our next milestone** is [SPEC-013, Codex integration and evaluation](../specs/SPEC-013-codex-runtime.md). Qualify Codex on one external task before the broader comparison. Use the later pilot's quality, time, cost and human effort results to choose SPEC-014.
+**Proposed next milestone** is [SPEC-014, T3 Code detection and parallel waves](../specs/SPEC-014-t3-code-waves.md). Keep external Codex qualification as a prerequisite for the broader comparison. Use the later pilot's results to choose SPEC-015.
 
 **Suggested allocation for the next month** is 35% external product work, 30% QA and benchmarking, 20% onboarding and demonstrations, 15% recovery and runtime portability.
 
@@ -25,7 +25,11 @@ _Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/to
 
 The shipped [efficiency metrics spec](../specs/SPEC-007-efficiency-metrics-and-spend-caps.md) and the draft [GUI installer spec](../specs/SPEC-007-cross-platform-gui-installer.md) share the SPEC-007 identifier. Assign the installer a unique number before Gate 1 and preserve the historical release references.
 
-## Now — SPEC-013
+## Proposed — SPEC-014
+
+Detect T3 Code during stack inspection and use its available operations to run independent builders concurrently, track completion and recover interrupted waves.
+
+## Codex evaluation — SPEC-013
 
 Integrate Codex CLI with the existing sequential workflow. Verify clean setup, approval gates, hooks, QA receipts and interrupted-run recovery. Check T3 Code separately and repeat one GlidePad bug fix against an existing Factory runtime. Record which steps require human intervention and decide whether Codex is ready for the pilot.
 
@@ -42,7 +46,7 @@ Integrate Codex CLI with the existing sequential workflow. Verify clean setup, a
 
 ## Next (pilot weeks 2-6)
 
-- **Publish the pilot results and a short walkthrough.** Show an external task from intake through review and release decision. Include the comparison method, failures, tradeoffs and telemetry gaps. Use the largest observed source of defects or human effort to propose SPEC-014.
+- **Publish the pilot results and a short walkthrough.** Show an external task from intake through review and release decision. Include the comparison method, failures, tradeoffs and telemetry gaps. Use the largest observed source of defects or human effort to propose SPEC-015.
 - **Improve install verification and diagnostics.** Add a command that confirms plugin and skill discovery, plus troubleshooting for sandbox and shell issues. Use observed setup failures to decide whether to pursue the GUI installer.
 - **Active context hygiene, compaction resilience & resumability**:
   - Add rolling-window **Observation Masking** (deterministic elision/truncation of older large tool outputs before LLM summarization) for long-running builder, QA, and multi-round reviewer sessions.

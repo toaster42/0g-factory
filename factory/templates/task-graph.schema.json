@@ -10,6 +10,7 @@
       "type": "object",
       "properties": {
         "languages": { "type": "array", "items": { "type": "string" } },
+        "host_hint": { "enum": ["unknown", "t3_code"] },
         "package_manager": { "type": "string" },
         "build_cmd": { "type": "string" },
         "lint_cmd": { "type": "string" },

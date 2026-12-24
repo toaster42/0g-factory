@@ -1,0 +1,42 @@
+{
+  "baseRef": "26f6d8c64fb32a930a665d59a2bbf0ef97695259",
+  "inspectedTestFiles": [
+    "tests/run_all_tests.ps1",
+    "tests/test_t3_detection.py",
+    "tests/test_t3_waves.py"
+  ],
+  "newTestFiles": [
+    "tests/test_t3_detection.py",
+    "tests/test_t3_waves.py"
+  ],
+  "newTestFunctions": [
+    {
+      "file": "tests/test_t3_detection.py",
+      "testName": "test_python"
+    },
+    {
+      "file": "tests/test_t3_detection.py",
+      "testName": "test_powershell_without_python"
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_routing"
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_ownership_and_order"
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_reconciliation"
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_checks"
+    },
+    {
+      "file": "tests/test_t3_waves.py",
+      "testName": "test_checkpoint_freshness"
+    }
+  ]
+}

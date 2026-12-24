@@ -1,0 +1,8 @@
+{
+    "runId":  "RUN-20261224-004",
+    "specPath":  "factory/specs/SPEC-014-t3-code-waves.md",
+    "specSha256":  "14d415c5abde76f5ad78af6a7ce9813c3eaa97db6b30b05d0693284ca6f01153",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-24T22:45:22Z",
+    "approvedBy":  "user"
+}

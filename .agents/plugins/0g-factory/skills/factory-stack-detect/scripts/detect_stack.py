@@ -24,6 +24,7 @@ def add_command(commands, key, cmd):
 def detect_stack(target_path):
     result = {
         "targetPath": str(target_path),
+        "hostHint": "t3_code" if os.getenv("T3CODE_THREAD_ID", "").strip() else "unknown",
         "detected": False,
         "languages": [],
         "packageManager": "",
