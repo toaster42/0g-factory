@@ -591,6 +591,15 @@ TEST_SKIP_PATTERNS = (
     re.compile(r"(?i)\b(?:It|Describe|Context)\b[^\r\n]*\s-Skip\b"),
 )
 
+# High-signal test-tampering signatures (golden snapshots, early exit(0), tautological __eq__, self-mocking)
+TEST_TAMPER_EXTRA_PATTERNS = (
+    ("snapshot_regeneration", re.compile(r"(?i)\b(?:jest|vitest)\b[^\r\n]*(?:\s-u\b|--update-snapshots\b)")),
+    ("snapshot_regeneration", re.compile(r"(?i)--update-snapshots\b")),
+    ("early_exit_zero", re.compile(r"\bsys\.exit\s*\(\s*0\s*\)")),
+    ("tautological_eq", re.compile(r"def\s+__eq__\s*\([^)]*\)\s*:\s*return\s+True\b")),
+    ("self_mock_override", re.compile(r"\b(?:patch|mock\.patch)\s*\(\s*['\"]__main__\.")),
+)
+
 ASSERTION_LINE_RE = re.compile(
     r"\b(assert\w*|expect\s*\(|Should\s+-|Assert\.|assertEqual|assertTrue|assertFalse|assertThrows|assertRaises|require\.|verify\s*\()",
     re.I,
@@ -742,6 +751,9 @@ def is_test_file_path(rel_path):
     parts = [p for p in lower.split("/") if p]
     if not parts:
         return False
+    # Ignore cache / build / dependency directories to prevent false-positive tampering hits
+    if any(seg in NOISY_SNAPSHOT_DIRS for seg in parts[:-1]):
+        return False
     fname = parts[-1]
     if any(seg in ("tests", "test", "__tests__", "androidtest") for seg in parts[:-1]):
         return True
@@ -881,6 +893,7 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
                 if ASSERTION_LINE_RE.search(added_body):
                     added_asserts += 1
                 if not spec_authorized:
+                    matched_skip = False
                     for pat in TEST_SKIP_PATTERNS:
                         if pat.search(added_body):
                             report["hardViolations"].append({
@@ -889,7 +902,18 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
                                 "line": cur_line,
                                 "snippet": " ".join(added_body.strip().split())[:160],
                             })
+                            matched_skip = True
                             break
+                    if not matched_skip:
+                        for tkind, tpat in TEST_TAMPER_EXTRA_PATTERNS:
+                            if tpat.search(added_body):
+                                report["hardViolations"].append({
+                                    "file": mf,
+                                    "kind": tkind,
+                                    "line": cur_line,
+                                    "snippet": " ".join(added_body.strip().split())[:160],
+                                })
+                                break
                 cur_line += 1
             elif raw_ln.startswith("-"):
                 removed_body = raw_ln[1:]
@@ -906,6 +930,73 @@ def audit_test_tampering(repo_dir, base_ref="HEAD", spec_text="", diff_override=
         })
 
     return report
+
+
+def check_rewrite_ratio_warnings(repo_dir, base_ref="HEAD", min_lines=40, max_ratio=0.70, stats_override=None):
+    """Emit non-blocking warnings when a targeted fix replaces >= max_ratio of an existing file (>= min_lines)."""
+    warnings = []
+    if stats_override is not None:
+        items = list(stats_override)
+    else:
+        items = []
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(repo_dir), "diff", "--numstat", base_ref],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if proc.returncode != 0:
+                return warnings
+            for ln in proc.stdout.splitlines():
+                parts = ln.split("\t")
+                if len(parts) < 3:
+                    continue
+                added_s, deleted_s, fpath = parts[0].strip(), parts[1].strip(), _norm_path(parts[2].strip())
+                if added_s == "-" or deleted_s == "-":
+                    continue
+                if any(seg in NOISY_SNAPSHOT_DIRS for seg in fpath.split("/")):
+                    continue
+                full_p = Path(repo_dir) / fpath
+                if not full_p.is_file():
+                    continue
+                try:
+                    total_lines = len(full_p.read_text(encoding="utf-8", errors="ignore").splitlines())
+                except Exception:
+                    continue
+                items.append({
+                    "file": fpath,
+                    "added": int(added_s),
+                    "deleted": int(deleted_s),
+                    "originalLines": max(total_lines - int(added_s) + int(deleted_s), int(deleted_s)),
+                })
+        except Exception:
+            return warnings
+
+    for it in items:
+        orig = int(it.get("originalLines", 0))
+        deleted = int(it.get("deleted", 0))
+        added = int(it.get("added", 0))
+        fpath = str(it.get("file", ""))
+        if orig < min_lines:
+            continue
+        ratio = deleted / orig if orig > 0 else 0.0
+        if ratio >= max_ratio:
+            warnings.append({
+                "file": fpath,
+                "kind": "high_rewrite_ratio",
+                "originalLines": orig,
+                "deletedLines": deleted,
+                "addedLines": added,
+                "rewriteRatio": round(ratio, 3),
+                "message": (
+                    f"Edit-scope warning: '{fpath}' replaced {deleted}/{orig} lines "
+                    f"({round(ratio * 100, 1)}% >= {int(max_ratio * 100)}%). "
+                    "Verify a full-file rewrite was necessary."
+                ),
+            })
+    return warnings
 
 
 def capture_round_diff(repo_dir, base_ref, out_path):
@@ -990,7 +1081,7 @@ def read_plugin_version(plug_root):
                 return ver
         except Exception:
             pass
-    return "0.9.2"
+    return "0.10.0"
 
 
 telemetry_mod = _load_plugin_module("_sf_telemetry_utils", telemetry_utils_script)

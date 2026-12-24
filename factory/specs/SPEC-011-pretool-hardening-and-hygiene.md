@@ -1,6 +1,6 @@
 # SPEC-011: `PreToolUse` Secret & Builder-Wave Hardening + Monorepo Hygiene
 
-- **Status**: `approved`
+- **Status**: `shipped`
 - **Target Project**: `.`
 - **Owner / Requester**: Michael Troester
 - **Created**: `2026-12-24`
@@ -103,4 +103,4 @@
 
 ## 6. Gate 1 Approval
 
-- **Status**: `approved` (`2026-12-24`, chat approval: "Ok, lgtm")
+- **Status**: `shipped` (`2026-12-24`, chat approval: "Ok, lgtm")

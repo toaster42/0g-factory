@@ -130,7 +130,7 @@ Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-fac
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.9.2)
+├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.10.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants

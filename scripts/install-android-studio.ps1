@@ -18,7 +18,7 @@
     Junction (default, zero-copy live link to this repo) or Copy (standalone copy).
 
 .PARAMETER TargetProject
-    Target project directory when Scope is Project (e.g. .\projects\GlidePad).
+    Target project directory when Scope is Project (e.g. ..\my-android-app).
 
 .PARAMETER SkillsDirOverride
     Explicit destination skills directory (overrides Scope/TargetProject).
@@ -39,7 +39,7 @@
 
 .EXAMPLE
     # Copy skills directly into a specific project
-    .\scripts\install-android-studio.ps1 -Scope Project -TargetProject .\projects\GlidePad -Mode Copy
+    .\scripts\install-android-studio.ps1 -Scope Project -TargetProject ..\my-android-app -Mode Copy
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(

@@ -7,12 +7,12 @@ Use this playbook in two situations:
 ## 1. Resolve Factory Ledger & Target Paths
 
 Check which workspace layout is open:
-- **Standalone / Factory Root** (`./factory/` exists):
+- **Workspace Root** (`./factory/` exists):
   - `factory_root = "."`
-  - `target_project = "."` (or `"projects/<name>"` in a monorepo)
-- **Nested Project Opened Directly** (e.g., Android Studio opened `projects/GlidePad/` directly, so `./factory/` does not exist, while `../../factory/` does):
-  - `factory_root = "../../factory"` (or ask the user if writing outside the opened project root is blocked by IDE permissions)
-  - `target_project = "projects/<name>"` (matching the folder name, e.g., `projects/GlidePad`)
+  - `target_project = "."`
+- **External Workspace with Global Plugin**:
+  - `factory_root = "./factory"` (created in the active workspace root when initialized)
+  - `target_project = "."`
 
 ## 2. Pre-Flight & Gate 1 Check
 
@@ -21,7 +21,7 @@ Check which workspace layout is open:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin-root>/skills/factory-stack-detect/scripts/detect_stack.ps1" -TargetPath "."
    ```
-   For Android/Gradle projects like `GlidePad`, verify commands match `.\gradlew.bat :app:assembleDebug` and `.\gradlew.bat :app:testDebugUnitTest`.
+   For Android/Gradle projects, verify commands match the detected wrapper (e.g. `.\gradlew.bat :app:assembleDebug` and `.\gradlew.bat :app:testDebugUnitTest`).
 3. Create `<factory_root>/runs/<run-id>/` if absent. (Skip `.active_run` lock expectations if `hooks.json` is not active, or write it for cross-tool consistency.)
 
 ## 3. Sequential Production Phases (Self-Contained Role Checklists)
@@ -30,7 +30,7 @@ Execute each phase sequentially in the active agent thread (or split disjoint wa
 
 1. **Architect Phase**:
    - Decompose `AC-1..N` from `SPEC-NNN` into an ordered list of tasks/waves with explicit file paths and `stack_profile` in `<factory_root>/runs/<run-id>/task-graph.json`.
-   - Respect project invariants in `AGENTS.md` (for example, `P-04` edge-to-edge/IME rules in `GlidePad`).
+   - Respect project invariants declared in the target repository's `AGENTS.md`.
 2. **Builder Phase**:
    - Implement each wave cleanly, keeping edits scoped to the planned files.
    - Add or update unit/UI tests covering every `AC-N` in the spec.

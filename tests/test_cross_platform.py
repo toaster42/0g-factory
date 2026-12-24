@@ -1070,6 +1070,68 @@ def test_spec010_elevation_grants_and_anti_tamper(tmp_dir):
     print("[PASS] SPEC-010 Python elevation grants, atomic consume, replay & anti-tamper guards OK")
 
 
+def test_spec011_pretool_hardening(tmp: Path):
+    hook_py = PLUGIN_ROOT / "hooks" / "pre_tool_safety.py"
+    ws = tmp / "ws_s11"
+    ws.mkdir(parents=True, exist_ok=True)
+
+    def invoke_pre(tool_name: str, args: dict, extra_env=None):
+        env = dict(os.environ)
+        env.pop("FACTORY_WAVE_ROLE", None)
+        if extra_env:
+            env.update(extra_env)
+        payload = json.dumps({"cwd": str(ws), "workspacePaths": [str(ws)], "toolCall": {"name": tool_name, "args": args}})
+        res = subprocess.run(
+            [sys.executable, "-B", str(hook_py)],
+            input=payload,
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=15,
+            check=True,
+        )
+        return json.loads(res.stdout.strip())["decision"]
+
+    # Secret-read guards on read/search tools (allow safe templates)
+    assert invoke_pre("read_file", {"Path": str(ws / ".env")}) == "deny"
+    assert invoke_pre("view_file", {"AbsolutePath": str(ws / "certs" / "server.pem")}) == "deny"
+    assert invoke_pre("read_file", {"Path": str(ws / "config" / "credentials.json")}) == "deny"
+    assert invoke_pre("grep_search", {"SearchPath": str(ws / ".env.production")}) == "deny"
+    assert invoke_pre("read_file", {"Path": str(ws / ".env.example")}) == "allow"
+    assert invoke_pre("read_file", {"Path": str(ws / ".env.sample")}) == "allow"
+    assert invoke_pre("read_file", {"Path": str(ws / ".env.template")}) == "allow"
+    assert invoke_pre("read_file", {"Path": str(ws / "README.md")}) == "allow"
+
+    # Shell secret-read guards
+    assert invoke_pre("run_command", {"CommandLine": "cat .env"}) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "Get-Content secrets/id_rsa"}) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": "cat .env.example"}) == "allow"
+
+    # git commit --no-verify / -n hard-deny (but allow -m containing '-n')
+    assert invoke_pre("run_command", {"CommandLine": 'git commit --no-verify -m "x"'}) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'git commit -an -m "x"'}) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'git commit -m "-n flag docs"'}) == "allow"
+
+    # Fail-closed wrapper recursion depth (>3)
+    assert invoke_pre("run_command", {"CommandLine": 'cmd /c cmd /c cmd /c cmd /c cmd /c echo ok'}) == "deny"
+    assert invoke_pre("run_command", {"CommandLine": 'bash -c bash -c bash -c bash -c bash -c echo ok'}) == "deny"
+
+    # Builder-wave protection gated on FACTORY_WAVE_ROLE=builder
+    wf_path = str(ws / ".github" / "workflows" / "ci.yml")
+    acc_path = str(ws / "tests" / "acceptance" / "test_flow.py")
+    unit_path = str(ws / "tests" / "test_unit.py")
+    assert invoke_pre("edit_file", {"Path": wf_path}, {"FACTORY_WAVE_ROLE": "builder"}) == "deny"
+    assert invoke_pre("write_file", {"Path": acc_path}, {"FACTORY_WAVE_ROLE": "builder"}) == "deny"
+    assert invoke_pre("write_file", {"Path": unit_path}, {"FACTORY_WAVE_ROLE": "builder"}) == "allow"
+    assert invoke_pre("edit_file", {"Path": wf_path}) == "allow"
+
+    # hooks.json registers read/search matcher
+    hooks_cfg = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
+    matchers = [e.get("matcher", "") for e in hooks_cfg["factory-safety-gate"]["PreToolUse"]]
+    assert any("read_file" in m and "view_file" in m and "grep_search" in m for m in matchers), matchers
+    print("[PASS] SPEC-011 Python secret-read, --no-verify, fail-closed depth & builder-wave guards OK")
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -1080,6 +1142,7 @@ def main():
         test_telemetry_utils_spec007(tmp)
         test_factory_stats_spec007(tmp)
         test_spec010_elevation_grants_and_anti_tamper(tmp)
+        test_spec011_pretool_hardening(tmp)
     print("ALL CROSS-PLATFORM PYTHON TESTS PASSED!")
 
 

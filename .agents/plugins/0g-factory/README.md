@@ -1,8 +1,8 @@
-# 0G Factory Plugin (v0.9.2)
+# 0G Factory Plugin (v0.10.0)
 
 Native Antigravity plugin implementing a gated-autonomy, stack-agnostic Software Production House with a built-in **Capture → Synthesize → Promote (Kaizen)** loop.
 
-> **Release v0.9.2**: Adds the `repo-maintainer` skill & `factory_repo_maintainer` agent for routine git/`gh` hygiene, plus **Option B scoped, single-use human elevation grants** (`grant_repo_elevation.{ps1,py}`) stored outside the workspace so `pre_tool_safety` can downgrade pinned, human-approved `push_main`, `pr_merge`, and `reset_hard` actions while unconditionally blocking self-minting, grants-dir tampering, compound commands, and destructive operations. Builds on v0.9.1's serial execution mode, Patch Risk grading, and roadmap alignment.
+> **Release v0.10.0**: Hardens `PreToolUse` with secret-read guards (`read_file`/`view_file`/`grep_search` and shell reads, allowing `.env.example`/`.env.sample`/`.env.template`), `git commit --no-verify` / `-n` blocking, fail-closed wrapper recursion (`depth > 3`), builder-wave `.github/workflows/*` & acceptance-test write protection, extended `ship_feature.py` anti-tampering + rewrite-ratio warnings, the `factory_builder.md` honest-abort clause, and monorepo hygiene cleanup. Builds on v0.9.2's `repo-maintainer` skill & Option B elevation grants.
 
 ## Bundled Components
 

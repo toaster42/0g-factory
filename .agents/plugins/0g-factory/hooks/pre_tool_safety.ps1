@@ -534,10 +534,50 @@ function Extract-GitRepoAndRest {
     return @{ repoDir = $repoDir; rest = @($r) }
 }
 
+function Test-IsSecretPath {
+    param([string]$TargetPath)
+    if ([string]::IsNullOrWhiteSpace($TargetPath)) { return $false }
+    $norm = $TargetPath.Replace('\', '/').Trim()
+    if ([string]::IsNullOrWhiteSpace($norm)) { return $false }
+    $base = [System.IO.Path]::GetFileName($norm.TrimEnd('/')).ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($base)) { return $false }
+    $allowList = @(".env.example", ".env.sample", ".env.template")
+    if ($allowList -contains $base) { return $false }
+    $denyList = @(".env", "credentials.json", ".npmrc", ".pypirc", ".netrc", ".git-credentials")
+    if ($denyList -contains $base) { return $true }
+    if ($base.StartsWith(".env.")) { return $true }
+    foreach ($ext in @(".pem", ".key", ".p12", ".pfx", ".keystore", ".jks")) {
+        if ($base.EndsWith($ext)) { return $true }
+    }
+    if (($base.StartsWith("id_rsa") -or $base.StartsWith("id_ed25519") -or $base.StartsWith("id_dsa") -or $base.StartsWith("service-account")) -and (-not $base.EndsWith(".pub"))) {
+        return $true
+    }
+    if ($norm -match '(?i)(^|/)\.ssh/(?!.*\.pub$)') { return $true }
+    return $false
+}
+
+function Test-IsProtectedBuilderPath {
+    param([string]$TargetPath, [string]$WsPath = "")
+    if ($env:FACTORY_WAVE_ROLE -and $env:FACTORY_WAVE_ROLE.Trim().ToLowerInvariant() -eq "builder") {
+        if ([string]::IsNullOrWhiteSpace($TargetPath)) { return $false }
+        $normT = if (-not [string]::IsNullOrWhiteSpace($WsPath)) { Normalize-PathKey -PathIn $TargetPath -BasePath $WsPath } else { $TargetPath.Replace('\', '/').ToLowerInvariant() }
+        $normRaw = $TargetPath.Replace('\', '/').ToLowerInvariant()
+        foreach ($cand in @($normT, $normRaw)) {
+            if ($cand -match '(?i)(^|/)\.github/workflows(/|$)') { return $true }
+            if ($cand -match '(?i)(^|/)(?:tests?/)?acceptance(/|$)') { return $true }
+            if ($cand -match '(?i)(^|/)test_acceptance[^/]*\.(?:py|js|ts|ps1)$') { return $true }
+        }
+    }
+    return $false
+}
+
 function Get-CommandPolicyTags {
     param([string]$Cmd, [string]$WsPath, [int]$Depth = 0)
     $tags = New-Object 'System.Collections.Generic.HashSet[string]'
-    if ($Depth -gt 3) { return ,$tags }
+    if ($Depth -gt 3) {
+        [void]$tags.Add("wrapper_depth_exceeded")
+        return ,$tags
+    }
     $segs = Split-CommandSegmentsLenient -Cmd $Cmd
     foreach ($seg in $segs) {
         $rawToks = Split-CommandTokensLenient -Seg $seg
@@ -552,6 +592,16 @@ function Get-CommandPolicyTags {
         $tokens = $unwrapped.tokens
         if ($null -eq $tokens -or $tokens.Count -eq 0) { continue }
         $exe = [System.IO.Path]::GetFileName($tokens[0]).ToLowerInvariant()
+        $readExes = @("cat", "type", "get-content", "gc", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "rg", "rg.exe", "select-string")
+        if ($readExes -contains $exe -and $tokens.Count -gt 1) {
+            for ($ri = 1; $ri -lt $tokens.Count; $ri++) {
+                $rt = $tokens[$ri]
+                if ((-not $rt.StartsWith("-")) -and (Test-IsSecretPath -TargetPath $rt)) {
+                    [void]$tags.Add("secret_file_read")
+                    break
+                }
+            }
+        }
         if ($exe -eq "git" -or $exe -eq "git.exe") {
             $extracted = Extract-GitRepoAndRest -Tokens $tokens -WsPath $WsPath
             $repoDir = $extracted.repoDir
@@ -559,6 +609,44 @@ function Get-CommandPolicyTags {
             if ($null -eq $rest -or $rest.Count -eq 0) { continue }
             $sub = $rest[0].ToLowerInvariant()
             $argsRest = if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] } else { @() }
+            if ($sub -eq "commit") {
+                $skipNext = $false
+                $afterDd = $false
+                $valFlags = @("-m", "--message", "-f", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message", "--author", "--date", "--trailer", "--cleanup", "--fixup", "--squash", "-S", "--gpg-sign", "-t", "--template", "--pathspec-from-file")
+                foreach ($tok in $argsRest) {
+                    if ($skipNext) { $skipNext = $false; continue }
+                    if ((-not $afterDd) -and $tok -eq "--") { $afterDd = $true; continue }
+                    if ($afterDd) { continue }
+                    if ($tok -eq "--no-verify") {
+                        [void]$tags.Add("commit_no_verify")
+                        break
+                    }
+                    if ($valFlags -ccontains $tok) {
+                        $skipNext = $true
+                        continue
+                    }
+                    if ($tok.StartsWith("-") -and (-not $tok.StartsWith("--"))) {
+                        $shortChars = $tok.Substring(1)
+                        $valIdx = -1
+                        foreach ($vc in @('m', 'F', 'C', 'c', 't', 'S')) {
+                            $idx = $shortChars.IndexOf($vc)
+                            if ($idx -ge 0 -and ($valIdx -lt 0 -or $idx -lt $valIdx)) { $valIdx = $idx }
+                        }
+                        if ($valIdx -ge 0) {
+                            $nIdx = $shortChars.IndexOf('n')
+                            if ($nIdx -ge 0 -and $nIdx -lt $valIdx) {
+                                [void]$tags.Add("commit_no_verify")
+                                break
+                            }
+                            $lastCh = $shortChars[$shortChars.Length - 1]
+                            if (@('m', 'F', 'C', 'c', 't', 'S') -ccontains $lastCh) { $skipNext = $true }
+                        } elseif ($shortChars.Contains("n")) {
+                            [void]$tags.Add("commit_no_verify")
+                            break
+                        }
+                    }
+                }
+            }
             if ($sub -eq "push") {
                 [void]$tags.Add("git_push")
                 $hasForce = $false
@@ -969,6 +1057,15 @@ try {
         $tags = Get-CommandPolicyTags -Cmd $cmd -WsPath $ws
 
         # Permanently non-grantable hard-deny patterns
+        if ($tags.Contains("wrapper_depth_exceeded")) {
+            Emit-Decision -Decision "deny" -Reason "Factory Security Gate: Nested shell wrapper depth exceeded limit (>3); failing closed."
+        }
+        if ($tags.Contains("secret_file_read")) {
+            Emit-Decision -Decision "deny" -Reason "Factory Security Gate: Reading secret or credential files (.env, *.pem, *.key, credentials.json, etc.) is blocked to prevent secrets entering context."
+        }
+        if ($tags.Contains("commit_no_verify")) {
+            Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: 'git commit --no-verify' / '-n' is blocked. Fix the hook failure instead of bypassing git hooks."
+        }
         if ($tags.Contains("push_force_no_lease")) {
             Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Force-pushing without --force-with-lease is blocked. Use a feature branch and Gate 2 approval."
         }
@@ -1021,6 +1118,20 @@ try {
         Emit-Decision -Decision "allow"
     }
 
+    # 1b. Secret-read protection on read/search tools (before contents enter context)
+    $readTools = @("read_file", "view_file", "grep_search")
+    if ($readTools -contains $toolName -and $argsObj) {
+        $readTarget = Get-TargetFilePath -ArgsObj $argsObj
+        if ([string]::IsNullOrWhiteSpace($readTarget)) {
+            if ($argsObj.SearchPath) { $readTarget = [string]$argsObj.SearchPath }
+            elseif ($argsObj.DirectoryPath) { $readTarget = [string]$argsObj.DirectoryPath }
+        }
+        if ((-not [string]::IsNullOrWhiteSpace($readTarget)) -and (Test-IsSecretPath -TargetPath $readTarget)) {
+            Emit-Decision -Decision "deny" -Reason "Factory Security Gate: Reading secret or credential files (.env, *.pem, *.key, credentials.json, etc.) is blocked to prevent secrets entering context."
+        }
+        Emit-Decision -Decision "allow"
+    }
+
     # 2. Anti-tamper & Kaizen No-Silent-Self-Modification Guard on file write/edit tools
     $fileEditTools = @("write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content")
     if ($fileEditTools -contains $toolName) {
@@ -1028,6 +1139,9 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($targetPath)) {
             if (Test-IsGrantsPath -TargetPath $targetPath -WsPath $ws) {
                 Emit-Decision -Decision "deny" -Reason "Factory Security Gate: Direct writes to the elevation grants directory are permanently blocked."
+            }
+            if (Test-IsProtectedBuilderPath -TargetPath $targetPath -WsPath $ws) {
+                Emit-Decision -Decision "deny" -Reason "Factory Safety Gate: Builder waves cannot modify .github/workflows/* or acceptance tests."
             }
 
             $normalizedTarget = Normalize-PathKey -PathIn $targetPath -BasePath $ws
