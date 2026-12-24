@@ -1,0 +1,24 @@
+﻿{
+    "id":  "L-20261219-c0adeb",
+    "agent_role":  "factory_reviewer",
+    "scope":  "process",
+    "category":  "security",
+    "severity":  "critical",
+    "outcome":  "verified_fix",
+    "symptom":  "Tokenizer replacement bypassed quoted shell wrappers (cmd /c, powershell -Command, bash -c) and leaf-only reparse check missed ancestor NTFS junctions",
+    "root_cause":  "Segment splitters kept quoted wrapper payloads intact without recursing into shell flags, and PS1 Normalize-PathKey inspected ReparsePoint only on the first existing leaf segment",
+    "recommendation":  "Recursively unwrap shell/sudo/env wrappers (depth-capped \u003c=3) in tokenizer security hooks, walk all ancestor segments for ReparsePoint resolution, and include wrapper + junction overwrite cases in regression suites",
+    "tags":  [
+                 "security",
+                 "hooks",
+                 "tokenizer",
+                 "windows",
+                 "junctions"
+             ],
+    "created_at":  "2026-12-19T21:31:05Z",
+    "verified_pattern":  "Unwrap-SegmentCommand / strip_segment_wrappers + ancestor ReparsePoint walk",
+    "evidence_ref":  "tests/test_plugin_and_hooks.ps1 and tests/test_cross_platform.py",
+    "run_id":  "RUN-20261219-002",
+    "promoted_in_proposal":  "RETRO-20261224-075600",
+    "commit_sha":  "65e5601"
+}
