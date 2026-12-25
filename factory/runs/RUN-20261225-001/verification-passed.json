@@ -1,0 +1,140 @@
+{
+  "runId": "RUN-20261225-001",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "specSha256": "0116b4809de36226de5cb00dfb7002b740999b781241396cc6b5e202d4eb061d",
+  "verifiedAtUtc": "2026-12-25T14:30:46.312743+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "patchRisk": "high",
+  "commands": [
+    {
+      "command": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_t3_host.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Existing prompt-count suite and new host tests for direct Standard, Dim and Dark selections."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Existing clarification persistence tests and mandatory question guidance retained."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Host.test_operator_and_revoke, test_reject_indirect and test_approve_reply. Cross-turn approval and indirect-message rejection."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Host.test_mcp and read-only T3 metadata check. MCP client binding exercised with simulated session only. No live privileged action."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Host.test_human_gate verifies digest freshness. Existing native release blockers and budget regressions passed."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "Host.test_tag_scope and existing disposable delivery recovery suite. No publication."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "Full Windows suite including Python, PowerShell, workflow, Codex, host and delivery tests passed. POSIX lifecycle skipped on Windows."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_operator_and_revoke",
+      "negativeCase": "event[\"revoked\"] = True changed to event[\"revoked\"] = False",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_operator_and_revoke on isolated mutant: AssertionError: 'implementing' != 'revoked'",
+      "passAfterFix": true,
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "event[\"revoked\"] = True changed to event[\"revoked\"] = False"
+      }
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_reject_indirect",
+      "negativeCase": "(\"web\", \"mobile\") changed to (\"web\", \"mobile\", \"mcp\")",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_reject_indirect on isolated mutant: AssertionError: ValueError not raised",
+      "passAfterFix": true,
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "(\"web\", \"mobile\") changed to (\"web\", \"mobile\", \"mcp\")"
+      }
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_human_gate",
+      "negativeCase": "not p[\"archivedAt\"] changed to True",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_human_gate on isolated mutant: AssertionError: 'ready' != 'blocked'",
+      "passAfterFix": true,
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "not p[\"archivedAt\"] changed to True"
+      }
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_approve_reply",
+      "negativeCase": "item[\"visibility\"] == \"local\" changed to True",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_approve_reply on isolated mutant: AssertionError: 'implementing' != 'awaiting_approval'",
+      "passAfterFix": true,
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "item[\"visibility\"] == \"local\" changed to True"
+      }
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_mcp",
+      "negativeCase": "LAUNCH.fullmatch(text) changed to LAUNCH.match(text)",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_mcp on isolated mutant: AssertionError: ValueError not raised",
+      "passAfterFix": true,
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "LAUNCH.fullmatch(text) changed to LAUNCH.match(text)"
+      }
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_tag_scope",
+      "negativeCase": "scope[\"tag\"] = match[6] changed to scope[\"tag\"] = \"v9.9.9\"",
+      "redStateObserved": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_tag_scope on isolated mutant: AssertionError: 'v9.9.9' != 'v1.2.3'",
+      "passAfterFix": true,
+      "mutationSpotCheck": {
+        "performed": true,
+        "killed": true,
+        "description": "scope[\"tag\"] = match[6] changed to scope[\"tag\"] = \"v9.9.9\""
+      }
+    }
+  ]
+}

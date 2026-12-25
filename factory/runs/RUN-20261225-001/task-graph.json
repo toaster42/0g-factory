@@ -1,0 +1,55 @@
+{
+  "stack_profile": {
+    "languages": [
+      "powershell",
+      "python"
+    ],
+    "host_hint": "t3_code",
+    "test_cmd": "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+  },
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "id": "G",
+          "title": "Apply the separately authorized governance amendment",
+          "owned_paths": [
+            "AGENTS.md",
+            "README.md",
+            "docs/codex.md",
+            "docs/index.html",
+            ".agents/plugins/0g-factory/README.md",
+            ".agents/plugins/0g-factory/skills/factory-orchestrator/references/approvals.md"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-7"
+          ],
+          "instructions": "Apply the separately authorized governance amendment"
+        },
+        {
+          "id": "H",
+          "title": "Authenticate launch, resume, revocation and decisions",
+          "owned_paths": [
+            "scripts/codex/t3_host.py",
+            "tests/test_t3_host.py"
+          ],
+          "acceptance_criteria": [
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6"
+          ],
+          "instructions": "Authenticate launch, resume, revocation and decisions"
+        }
+      ]
+    }
+  ],
+  "runId": "RUN-20261225-001",
+  "spec_id": "SPEC-015",
+  "specSha256": "0116b4809de36226de5cb00dfb7002b740999b781241396cc6b5e202d4eb061d",
+  "target_project": ".",
+  "base_head_ref": "46f46968a8070930b8d158289a1ac20c9070c98c"
+}

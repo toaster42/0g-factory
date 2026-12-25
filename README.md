@@ -34,7 +34,7 @@ Every feature or fix follows four explicit checkpoints:
 
 ## Per-run approvals
 
-**Standard is active here.** Omit the mode to use it. Dim and Dark require separate governance authorization and an authenticated parent host. The Retro Gate always requires a human.
+Standard is the default. This Factory workspace allows Dim and Dark for new runs through the authenticated T3 parent. Standalone runs keep human approvals. The Retro Gate always requires a human.
 
 | Mode | Full release prompts | Build-only prompts | What you approve |
 | --- | ---: | ---: | --- |
@@ -46,7 +46,7 @@ These are Factory prompt counts from [local simulations](tests/test_approvals.py
 
 > Run SPEC-016 in Dim mode.
 
-> Run the CSV export item in Dark mode, merge to main and publish GitHub release v1.4.0.
+> Run SPEC-016 in Dark mode, merge factory/spec-016 into main.
 
 The first example stops at the local release packet. In every mode, “Improve exports” needs a specific outcome before work starts. If delivery is interrupted, resume the same run and check the remote state before retrying. To stop further actions, revoke the run in the original host. See [host support and recovery](docs/codex.md#per-run-approvals).
 

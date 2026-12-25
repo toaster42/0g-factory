@@ -1,0 +1,35 @@
+{
+  "baseRef": "46f46968a8070930b8d158289a1ac20c9070c98c",
+  "inspectedTestFiles": [
+    "tests/test_t3_host.py"
+  ],
+  "newTestFiles": [
+    "tests/test_t3_host.py"
+  ],
+  "newTestFunctions": [
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_operator_and_revoke"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_reject_indirect"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_human_gate"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_approve_reply"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_mcp"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_tag_scope"
+    }
+  ]
+}
