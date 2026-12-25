@@ -1,0 +1,9 @@
+{
+  "graph": "39d9900c84630283df96e2db5d4bf63c01aa38b1b857593b7d3d42c11d87ee43",
+  "approval": "2c9894116711aee5b2439c8b8be54005757a5cf9fe638434ed123544c98fd460",
+  "completed": {
+    "G": "Explicitly authorized SPEC-015 governance amendment, documentation and parent skill updated",
+    "H": "Six host tests and full Windows suite passed. Native metadata checked without live privileged actions."
+  },
+  "worktree": "c1d2ab99feb44eabeb750607c208abd26c855a35ddcc250439bf7281e82ca548"
+}

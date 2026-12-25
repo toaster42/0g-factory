@@ -38,13 +38,13 @@ All four events were observed with Codex CLI 0.180.0 on Windows PowerShell. Revi
 
 ## Per-run approvals
 
-**This workspace requires human approval at both gates for a release.** Standard is the default. Dim and Dark require a separate governance change and a host that can authenticate the operator and recheck decisions. An unavailable or denied operation blocks that step. Resolve access on the original host. Keep existing protections and the human Retro Gate in place.
+Standard is the default. This Factory workspace allows Dim and Dark for new runs through the authenticated T3 parent. Standalone runs keep human approvals. An unavailable or denied operation blocks that step. Resolve access on the original host. Keep existing protections and the human Retro Gate in place.
 
 | Launch instruction | Full release | Build only |
 | --- | ---: | ---: |
 | Run SPEC-016 in Standard mode. | 2 | 1 |
 | Run SPEC-016 in Dim mode. | 1 | 0 |
-| Run the CSV export item in Dark mode, merge to main and publish GitHub release v1.4.0. | 0 | 0 |
+| Run SPEC-016 in Dark mode, merge factory/spec-016 into main. | 0 | 0 |
 
 The columns count Factory approval prompts for each mode under two delivery plans. The [local policy fixture](../tests/test_approvals.py) used simulated operator events. The [disposable forge](../tests/test_delivery.py) exercised interrupted releases. No live publication was tested. Host permission prompts, required reviews and questions about the product are separate.
 
@@ -53,6 +53,14 @@ Only the authenticated operator can select a mode for the current run, in chat o
 Without requested delivery, work ends at the local packet. For delivery, specify where to stop after pushing the feature branch, opening a PR, merging, tagging or publishing release notes. Standard and Dim use one Gate 2 decision for the exact steps and targets in the packet. A material packet change requires a fresh decision. Dark stays within the scope selected at launch. Package publication and production deployment require separate authorization.
 
 **Clarification in every mode.** For “Improve exports”, the parent checks the roadmap and linked spec first. If the goal is still unclear, it asks which problem to solve. An answer of “speed” may still need a measurable target. The run keeps the question in `awaiting_clarification` until you answer, even across restarts. The same rule applies to new ambiguity during implementation. A scope answer leaves delivery authority unchanged.
+
+### Authenticated T3 parent
+
+Use a direct message in the original T3 web or mobile conversation. The parent checks the current thread, active user turn, GitHub origin and workspace before trusting a launch. Use `Run SPEC-016 in Dim mode` for local work. To request delivery, append `, push factory/spec-016 into main`, `, pr factory/spec-016 into main` or `, merge factory/spec-016 into main`. The verb sets the final milestone. The native parser accepts numbered specs only. Clarify roadmap requests first. Unrecognized instructions cannot authorize delivery.
+
+For a human gate, review the displayed artifact and targets and reply **Approved** directly to its prompt. The parent binds the reply to the displayed digest. A changed artifact needs a new decision. Send **Stop** in the same thread to revoke. Start a new run to change the authorized scope.
+
+The [Python adapter](../scripts/codex/t3_host.py) is for a trusted parent with a bound MCP client session. It does not log in or configure T3. A skill link alone cannot connect the Python process to a live session. The adapter enables automated gates only for the Factory source checkout and its matching GitHub repository. It rejects child threads, forwarded decisions, unrelated worktrees and incomplete history. A host must also supply the existing verified delivery transport before any remote write. With a capable transport the explicit suffixes are `, tag factory/spec-016 into main as v1.2.3` or `, release factory/spec-016 into main as v1.2.3 notes <sha256>` with the full approved notes digest. An unavailable operation stays blocked.
 
 ### Host support and recovery
 

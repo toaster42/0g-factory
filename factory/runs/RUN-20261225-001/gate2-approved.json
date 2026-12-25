@@ -1,0 +1,14 @@
+{
+  "runId": "RUN-20261225-001",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "specSha256": "0116b4809de36226de5cb00dfb7002b740999b781241396cc6b5e202d4eb061d",
+  "targetProject": ".",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-25T15:26:55.857Z",
+  "approvalMode": "standard",
+  "decisionBasis": "human",
+  "decisionRef": "840b37b6-ecab-41ef-a31c-de67c74e1222",
+  "patchRisk": "high",
+  "deliveryAction": "Push factory/spec-015-host and open a pull request against toaster42/0g-factory main",
+  "reviewedPacketSha256": "d3f16c5e5c0be0b052fc09548f1964e3f370a3c5accb00ec98a19a31598005a2"
+}

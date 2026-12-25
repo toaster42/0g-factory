@@ -1,0 +1,12 @@
+{
+  "runId": "RUN-20261225-001",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "specSha256": "0116b4809de36226de5cb00dfb7002b740999b781241396cc6b5e202d4eb061d",
+  "targetProject": ".",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-25T14:24:09.048309+00:00",
+  "approvalMode": "standard",
+  "decisionBasis": "human",
+  "decisionRef": "Explicit follow-up authorization for the SPEC-015 governance change and authenticated host integration",
+  "delivery": []
+}
