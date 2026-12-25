@@ -1,0 +1,52 @@
+{
+  "runId": "RUN-20261225-002",
+  "spec_id": "SPEC-015",
+  "specSha256": "0116b4809de36226de5cb00dfb7002b740999b781241396cc6b5e202d4eb061d",
+  "target_project": ".",
+  "base_head_ref": "c688daf1705227f88ee959a88142d047081bbbd7",
+  "stack_profile": {
+    "languages": [
+      "python",
+      "powershell"
+    ],
+    "test_cmd": "python -B -m unittest discover -s tests -p test_t3*.py"
+  },
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "id": "T1",
+          "title": "Replace Factory-only restriction with verified project binding and test independent checkouts",
+          "instructions": "Replace Factory-only restriction with verified project binding and test independent checkouts",
+          "owned_paths": [
+            "scripts/codex/t3_host.py",
+            "tests/test_t3_host.py"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-4",
+            "AC-5",
+            "AC-6"
+          ]
+        },
+        {
+          "id": "T2",
+          "title": "Update operator documentation and sandbox protocol",
+          "instructions": "Update operator documentation and sandbox protocol",
+          "owned_paths": [
+            "docs/live-t3-qualification.md",
+            "docs/codex.md",
+            "README.md",
+            "docs/index.html"
+          ],
+          "acceptance_criteria": [
+            "AC-7"
+          ]
+        }
+      ]
+    }
+  ]
+}

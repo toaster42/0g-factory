@@ -43,6 +43,35 @@ def identity(thread, message):
     return f"RUN-{stamp:%Y%m%d}-{number:03d}", ref
 
 
+def project_binding(root, project):
+    """Pin local work to a T3 project. Only verified GitHub targets can deliver."""
+    top = run.git(root, "rev-parse", "--show-toplevel").decode().strip()
+    check(Path(top).resolve() == root)
+    repo = project.get("repositoryIdentity")
+    if repo and repo.get("rootPath"):
+        check(Path(repo["rootPath"]).resolve() == root)
+    if (not repo or repo.get("provider") != "github"
+            or not repo.get("owner") or not repo.get("name")):
+        key = repo["canonicalKey"] if repo else ""
+        binding = "\0".join((project["id"], str(root), key))
+        return "local:" + hashlib.sha256(binding.encode()).hexdigest(), False
+
+    name = repo["owner"] + "/" + repo["name"]
+    check(repo["canonicalKey"] == "github.com/" + name)
+    remote = repo.get("locator", {}).get("remoteName", "origin")
+    return name, remote == "origin"
+
+
+def check_delivery(root, name):
+    """Local work may use a fork with a separate push destination."""
+    accepted = {prefix + name + suffix for prefix in
+                ("https://github.com/", "git@github.com:", "ssh://git@github.com/")
+                for suffix in ("", ".git")}
+    for flags in ((), ("--push",)):
+        urls = run.git(root, "remote", "get-url", "--all", *flags, "origin").decode().splitlines()
+        check(len(urls) == 1 and urls[0] in accepted)
+
+
 class T3Run:
     """Use only with the host's bound tool client and independently trusted workspace."""
 
@@ -60,9 +89,9 @@ class T3Run:
         folder = run.run_folder(self.root, self.run_id)
         if resume is not None:
             check((folder / "run-policy.json").is_file())
-        self.policy = Policy(folder, self.repository,
-                             self._read, automation=self.root == Path(__file__).resolve().parents[2]
-                             and self.repository == "toaster42/0g-factory")
+        # Only this authenticated parent path enables per-run mode selection.
+        # Policy calls _read again at every gate, including after resume.
+        self.policy = Policy(folder, self.repository, self._read, automation=True)
 
     def _read(self, requested):
         check(self.call("orchestrator_capabilities", {})["parentThreadId"] == self.thread)
@@ -73,16 +102,10 @@ class T3Run:
               and t["relationshipToParent"] is None and not t.get("delegatedFrom")
               and t["archived"] is False and t["activeRunId"] and not t["worktreePath"])
         p = self.call("t3_project_read", {"projectId": t["projectId"]})
-        repo = p["repositoryIdentity"]
-        check(p["id"] == t["projectId"] and not p["archivedAt"] and not p["deletedAt"]
-              and Path(p["workspaceRoot"]).resolve() == self.root
-              and Path(repo["rootPath"]).resolve() == self.root
-              and repo["provider"] == "github")
-        name = repo["owner"] + "/" + repo["name"]
-        check(repo["canonicalKey"] == "github.com/" + name and self.repository in (None, name))
-        origin = run.git(self.root, "remote", "get-url", "origin").decode().strip()
-        check(origin in {prefix + name + suffix for prefix in ("https://github.com/", "git@github.com:")
-                         for suffix in ("", ".git")})
+        check(p["id"] == t["projectId"] and not p.get("archivedAt") and not p.get("deletedAt")
+              and Path(p["workspaceRoot"]).resolve() == self.root)
+        name, can_deliver = project_binding(self.root, p)
+        check(self.repository in (None, name))
         later = []
         reply = None
         active_operator = False
@@ -118,6 +141,10 @@ class T3Run:
                         check(item["runId"] == t["activeRunId"] and not later)
                     if requested in (None, rid):
                         check(active_operator)
+                        if match[3] and not can_deliver:
+                            raise ValueError("Delivery requires a verified GitHub origin")
+                        if match[3]:
+                            check_delivery(self.root, name)
                         check(self.spec in (None, match[1].upper()))
                         self.spec = match[1].upper()
                         return self._event(rid, ref, name, match, later)
