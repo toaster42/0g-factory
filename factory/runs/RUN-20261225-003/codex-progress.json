@@ -1,0 +1,144 @@
+{
+  "graph": "47e25f266b0f7316ce289ea450b6ad724b34b0324af1ea5aabcbef31afc1ac9d",
+  "approval": "2fd212a59911e7d9677700daee096c8f7bd1a5d1d3b3c4da3bcf9d1fbcf3cf07",
+  "completed": {
+    "discovery": "Inspected owned paths, targeted tests passed for discovery",
+    "quality": "Inspected owned paths, targeted tests passed for quality",
+    "stack": "Inspected owned paths, targeted tests passed for stack",
+    "docs": "Nine skills, paired templates, docs and CI suite. Integration moved worker context to factory-orchestrator/references/context.md after warning, both linters clean."
+  },
+  "worktree": "847c3cf99d40ff29ad92f812b9b4fe03701150ac4f5fc60535bc469182f2bb93",
+  "t3": {
+    "engine": "native",
+    "reason": "confirmed T3 session and available tools",
+    "batch": {},
+    "checks": {
+      "review": {
+        "status": "passed",
+        "ref": "/root/finalreview",
+        "evidence": "Both fixes approved. 11 focused tests, doctor retro fixture and diff check passed.",
+        "files": []
+      },
+      "qa": {
+        "status": "passed",
+        "ref": "/root/finalqa",
+        "evidence": "11 tests, cross-platform Python, three-mode integration, templates, packaging and diff checks passed. Windows skipped Unix installer lifecycle.",
+        "files": []
+      }
+    },
+    "limit": 2,
+    "history": [
+      {
+        "task": "discovery",
+        "status": "passed",
+        "ref": "/root/discovery",
+        "evidence": "Five tests passed including prototype comparison, mocked trigger routing, and feedback ingestion",
+        "files": [
+          ".agents/plugins/0g-factory/evals/prototype-triggers.json",
+          ".agents/plugins/0g-factory/skills/factory-prototype/SKILL.md",
+          ".agents/plugins/0g-factory/skills/factory-prototype/scripts/compare.py",
+          ".agents/plugins/0g-factory/skills/retro-synthesizer/scripts/feedback.py",
+          "tests/test_discovery.py",
+          ".agents/plugins/0g-factory/agents/factory_architect.md",
+          ".agents/plugins/0g-factory/agents/factory_pm.md",
+          ".agents/plugins/0g-factory/agents/factory_reviewer.md",
+          ".agents/plugins/0g-factory/skills/factory-intake/SKILL.md",
+          ".agents/plugins/0g-factory/skills/retro-synthesizer/SKILL.md",
+          ".agents/plugins/0g-factory/workflows/kaizen_retro.py"
+        ]
+      },
+      {
+        "task": "quality",
+        "status": "passed",
+        "ref": "/root/quality",
+        "evidence": "Workflow suite and three policy context and lint tests passed",
+        "files": [
+          ".agents/plugins/0g-factory/skills/factory-qa-gate/scripts/quality.py",
+          "tests/test_quality.py",
+          ".agents/plugins/0g-factory/skills/factory-orchestrator/SKILL.md",
+          ".agents/plugins/0g-factory/skills/factory-qa-gate/SKILL.md",
+          ".agents/plugins/0g-factory/workflows/ship_feature.py",
+          "scripts/codex/run.py"
+        ]
+      },
+      {
+        "task": "stack",
+        "status": "passed",
+        "ref": "/root/stack",
+        "evidence": "30 targeted tests passed including scope drift, revocation and interrupted writes",
+        "files": [
+          ".agents/plugins/0g-factory/skills/factory-release/references/stack.md",
+          "tests/test_stack.py",
+          ".agents/plugins/0g-factory/skills/factory-release/SKILL.md",
+          "scripts/codex/approvals.py",
+          "scripts/codex/delivery.py",
+          "scripts/codex/native_release.py",
+          "scripts/codex/t3_host.py"
+        ]
+      },
+      {
+        "task": "docs",
+        "status": "passed",
+        "ref": "/root/docs",
+        "evidence": "Template byte parity, packaging, Codex installation tests and manual docs review",
+        "files": [
+          ".agents/plugins/0g-factory/README.md",
+          ".agents/plugins/0g-factory/templates/prd.template.md",
+          ".agents/plugins/0g-factory/templates/release-packet.template.md",
+          ".agents/plugins/0g-factory/templates/run-policy.schema.json",
+          ".agents/plugins/0g-factory/templates/task-graph.schema.json",
+          "README.md",
+          "docs/codex.md",
+          "docs/index.html",
+          "factory/knowledge/ROADMAP.md",
+          "factory/templates/prd.template.md",
+          "factory/templates/release-packet.template.md",
+          "factory/templates/run-policy.schema.json",
+          "factory/templates/task-graph.schema.json",
+          "scripts/codex/install.py",
+          "tests/run_all_tests.ps1",
+          "tests/test_codex.py",
+          "tests/test_cross_platform.py",
+          "tests/test_plugin_and_hooks.ps1"
+        ]
+      },
+      {
+        "checks": {
+          "review": {
+            "status": "failed",
+            "ref": "/root/review",
+            "evidence": "Reproduced current run lesson flush invalidating clean lint evidence after capture",
+            "files": []
+          },
+          "qa": {
+            "status": "failed",
+            "ref": "/root/qa",
+            "evidence": "39 tests passed but post-capture generated lessons invalidate QA",
+            "files": []
+          }
+        },
+        "revision": "93b4d01ac2e34ab05c3f675a695e74187bc7a9dbf49247a909bc97cb3ec3fd54",
+        "remediation": "Exclude only the current generated lesson from revision. Regression reproduced then passed, unrelated logs and sources still invalidate."
+      },
+      {
+        "checks": {
+          "review": {
+            "status": "passed",
+            "ref": "/root/review2",
+            "evidence": "Independent review approved lesson fix and all 11 focused tests, no outstanding findings.",
+            "files": []
+          },
+          "qa": {
+            "status": "failed",
+            "ref": "/root/qa2",
+            "evidence": "38 tests passed. Cross-platform retro fixture has no feedback helper when input absent.",
+            "files": []
+          }
+        },
+        "revision": "362479d5d09769d84c1984a6b364efbe1653be7d6174841d6b9134b4833b97ed",
+        "remediation": "Retro loads optional feedback only for supplied evidence. SPEC012 doctor fixture and all discovery tests passed."
+      }
+    ],
+    "revision": "847c3cf99d40ff29ad92f812b9b4fe03701150ac4f5fc60535bc469182f2bb93"
+  }
+}

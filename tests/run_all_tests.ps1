@@ -34,7 +34,7 @@ try {
     }
     python -B -m unittest discover -s (Join-Path $repoRoot "tests") -p "test_t3*.py"
     if ($LASTEXITCODE -ne 0) { throw "T3 tests failed with exit code $LASTEXITCODE" }
-    foreach ($suite in "test_approvals.py", "test_delivery.py", "test_policy_runner.py") {
+    foreach ($suite in "test_approvals.py", "test_delivery.py", "test_policy_runner.py", "test_discovery.py", "test_quality.py", "test_stack.py") {
         python -B (Join-Path $PSScriptRoot $suite)
         if ($LASTEXITCODE -ne 0) { throw "$suite failed with exit code $LASTEXITCODE" }
     }

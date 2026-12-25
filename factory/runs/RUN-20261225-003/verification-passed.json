@@ -1,0 +1,224 @@
+{
+  "runId": "RUN-20261225-003",
+  "specPath": "factory/specs/SPEC-016-discovery-through-delivery.md",
+  "specSha256": "e56fd39ce362e8482b504307533c6494bcc663df428560a2fa24e01fcb35b3e9",
+  "verifiedAtUtc": "2026-12-25T21:26:42.718847+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "patchRisk": "high",
+  "worktree": "847c3cf99d40ff29ad92f812b9b4fe03701150ac4f5fc60535bc469182f2bb93",
+  "commands": [
+    {
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_workflows.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_cross_platform.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B factory/runs/RUN-20261225-003/traces/mode-matrix.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "Intake and architect guidance checked against glossary conflicts. Mode rehearsal paused at clarification and verified the glossary digest."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Discovery tests compare the documented mock variants, reject unresolved choices and unknown criteria, and exercise a mocked routing fixture."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Discovery tests cover five feedback types, deduplication, redaction, preference separation and trace validation. Legacy doctor fixture passed."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Ratchet tests block new identities, malformed evidence, source drift and unrelated lesson changes. The current log alone does not invalidate evidence."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Stale contract, invalid references and backward-compatible graphs tested with the checkpoint runner. Plugin workflow tests passed."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "Three-mode fixture checked stacked packet generation. Simulated native delivery covered interruption, replay, scope drift, missing support and revocation."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "Reviewer checklist inspected for all six categories and preservation of constraints and API contracts. Mode guidance test passed."
+    },
+    {
+      "id": "AC-8",
+      "status": "pass",
+      "evidence": "Local mode matrix and policy suites cover clarification, gates, fresh QA, blocked writes and scoped PR delivery. No live provider writes."
+    },
+    {
+      "id": "AC-9",
+      "status": "pass",
+      "evidence": "Nine skills validated without warnings. Installer and telemetry counts updated, both template sets matched and project documentation reviewed."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_decision_and_review_guidance",
+      "negativeCase": "Remove mode coverage from the reviewer guidance",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Remove mode coverage from the reviewer guidance. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Remove mode coverage from the reviewer guidance",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_example_and_unresolved_choices",
+      "negativeCase": "Allow a missing selection",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Allow a missing selection. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Allow a missing selection",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_kinds_and_evidence",
+      "negativeCase": "Misroute feedback to process scope",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Misroute feedback to process scope. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Misroute feedback to process scope",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_trigger_fixture",
+      "negativeCase": "Change the held-out negative trigger to positive",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Change the held-out negative trigger to positive. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Change the held-out negative trigger to positive",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_workflow_dedup_and_threshold",
+      "negativeCase": "Drop all feedback before clustering",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Drop all feedback before clustering. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Drop all feedback before clustering",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_quality.py",
+      "testName": "test_context_validation",
+      "negativeCase": "Skip context validation",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Skip context validation. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Skip context validation",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_quality.py",
+      "testName": "test_ratchet",
+      "negativeCase": "Accept new lint identities",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Accept new lint identities. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Accept new lint identities",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_quality.py",
+      "testName": "test_stale_context_blocks_all_modes",
+      "negativeCase": "Skip changed contract detection",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Skip changed contract detection. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Skip changed contract detection",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_stack.py",
+      "testName": "test_modes_and_interruption",
+      "negativeCase": "Ignore a changed base pin",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Ignore a changed base pin. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Ignore a changed base pin",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_stack.py",
+      "testName": "test_revoke_and_missing_support",
+      "negativeCase": "Skip reauthorization after revocation",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Skip reauthorization after revocation. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Skip reauthorization after revocation",
+        "killed": true
+      }
+    },
+    {
+      "file": "tests/test_stack.py",
+      "testName": "test_scope_and_packet_drift",
+      "negativeCase": "Accept a target base outside the stack chain",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "Failed in a disposable mutated copy of the corresponding suite. Accept a target base outside the stack chain. Passed on the integrated tree.",
+      "mutationSpotCheck": {
+        "performed": true,
+        "description": "Accept a target base outside the stack chain",
+        "killed": true
+      }
+    }
+  ]
+}

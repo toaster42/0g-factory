@@ -33,11 +33,22 @@
         },
         "base": {"$ref": "#/$defs/text"},
         "branch": {"$ref": "#/$defs/text"},
+        "stack": {
+          "type": "array", "minItems": 2, "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]*(/[a-zA-Z0-9_][a-zA-Z0-9_-]*)*$"}
+        },
         "tag": {"$ref": "#/$defs/text"},
         "releaseNotesSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       },
       "allOf": [
-        {"if": {"properties": {"steps": {"minItems": 1}}}, "then": {"required": ["branch", "base"]}},
+        {
+          "if": {"required": ["stack"]},
+          "then": {
+            "required": ["base"],
+            "properties": {"steps": {"const": ["push", "pr"]}, "branch": false}
+          },
+          "else": {"if": {"properties": {"steps": {"minItems": 1}}}, "then": {"required": ["branch", "base"]}}
+        },
         {"if": {"properties": {"steps": {"minItems": 4}}}, "then": {"required": ["tag"]}, "else": {"not": {"required": ["tag"]}}},
         {"if": {"properties": {"steps": {"minItems": 5}}}, "then": {"required": ["releaseNotesSha256"]}, "else": {"not": {"required": ["releaseNotesSha256"]}}}
       ]

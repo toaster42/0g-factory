@@ -15,7 +15,7 @@ import run
 
 LAUNCH = re.compile(
     r"Run (SPEC-[0-9]+)(?: in (Standard|Dim|Dark) mode)?"
-    r"(?:, (push|pr|merge|tag|release) ([a-zA-Z0-9_/-]+) into ([a-zA-Z0-9_/-]+)"
+    r"(?:, (push|pr|merge|tag|release|pr stack) ([a-zA-Z0-9_/-]+(?:,[a-zA-Z0-9_/-]+)*) into ([a-zA-Z0-9_/-]+)"
     r"(?: as (v[0-9]+\.[0-9]+\.[0-9]+)(?: notes ([0-9a-f]{64}))?)?)?[.!]?",
     re.I | re.ASCII)
 APPROVE = re.compile(r"Approve (gate[12]) (RUN-[0-9]+-[0-9]+) ([0-9a-f]{64})", re.I | re.ASCII)
@@ -160,8 +160,12 @@ class T3Run:
     @staticmethod
     def _event(rid, ref, repository, match, later):
         scope = {"steps": []}
-        if match[3]:
+        if match[3] and match[3].lower() == "pr stack":
+            check(not match[6] and not match[7])
+            scope.update(steps=STEPS[:2], stack=match[4].split(","), base=match[5])
+        elif match[3]:
             branch, base = match[4], match[5]
+            check("," not in branch)
             for target in (branch, base):
                 check(all(part and not part.startswith("-") for part in target.split("/")))
             scope.update(steps=STEPS[:STEPS.index(match[3].lower()) + 1], branch=branch, base=base)

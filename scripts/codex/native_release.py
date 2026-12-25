@@ -9,12 +9,100 @@ from hashlib import sha256
 import json
 import re
 
-from delivery import deliver
+from delivery import Blocked, deliver, reconcile, require
 from run import read, validate_qa, write
 
 
 def blocked(reason):
     return dict(status="blocked", reason=reason, results={})
+
+
+def packet_layers(packet, scope, head):
+    """Validate the reviewed stack against the ordered authenticated targets."""
+    text = packet.decode("utf-8-sig")
+    markers = re.findall(r"(?m)^\x60{3}factory-stack\s*$", text)
+    if "stack" not in scope:
+        require(not markers, "Stack delivery needs an explicit launch")
+        return None
+    match = re.search(r"(?ms)^\x60{3}factory-stack\r?\n(.*?)^\x60{3}\r?$", text)
+    require(len(markers) == 1 and match, "Include exactly one factory-stack block")
+
+    def unique(pairs):
+        require(len(dict(pairs)) == len(pairs), "Duplicate stack fields")
+        return dict(pairs)
+
+    layers = json.loads(match[1], object_pairs_hook=unique)
+    require(isinstance(layers, list) and len(layers) == len(scope["stack"]),
+            "Check the layer count")
+    previous = None
+    seen = set()
+    for layer, branch in zip(layers, scope["stack"]):
+        require(set(layer) == {"branch", "base", "dependsOn", "head", "baseSha", "risk",
+                               "reversible", "rollback", "activation", "verification"}
+                and layer["branch"] == branch
+                and layer["dependsOn"] == (previous["branch"] if previous else None)
+                and layer["base"] == (previous["branch"] if previous else scope["base"])
+                and (not previous or layer["baseSha"] == previous["head"])
+                and all(re.fullmatch("[0-9a-f]{40}", layer[k]) for k in ("head", "baseSha"))
+                and layer["head"] not in seen and layer["head"] != layer["baseSha"]
+                and layer["risk"] in ("low", "medium", "high")
+                and type(layer["reversible"]) is bool
+                and all(isinstance(layer[k], str) and layer[k].strip()
+                        for k in ("rollback", "activation", "verification")),
+                "Check layer order, targets, pins, risk, evidence, rollback and activation")
+        seen.update((layer["head"], layer["baseSha"]))
+        previous = layer
+    require(head is None or previous["head"] == head, "Stack tip must match tested candidate")
+    return layers
+
+
+def stack_section(folder, scope):
+    """Render proposed metadata as data only. It confers no authority."""
+    path = folder / "stack-plan.json"
+    if path.is_symlink() or path.resolve().parent != folder.resolve():
+        raise ValueError("Require a run-local stack plan")
+    fence = "`" * 3
+    block = fence + "factory-stack\n" + path.read_text(encoding="utf-8-sig") + "\n" + fence
+    try:
+        layers = packet_layers(block.encode(), scope, None)
+    except Blocked as error:
+        raise ValueError(str(error)) from error
+    summary = ["", "## Stack review (irreversible first)", ""]
+    for layer in sorted(layers, key=lambda item: item["reversible"]):
+        reversal = "reversible" if layer["reversible"] else "irreversible"
+        summary.append(f"- {layer['branch']} into {layer['base']} ({layer['risk']} risk, {reversal})")
+    return "\n".join([*summary, "", fence + "factory-stack", json.dumps(layers, indent=2), fence])
+
+
+def deliver_stack(folder, plan, host, authorize):
+    """Reuse ordinary guarded delivery with a separate journal per layer."""
+    results = {}
+    try:
+        targets = []
+        for index, layer in enumerate(plan["layers"], 1):
+            scope = dict(branch=layer["branch"], base=layer["base"], steps=["push", "pr"])
+            target = dict(plan, scope=scope, index=index, layer=layer)
+            require({"stack", "push", "pr"} <= set(host.probe(target)),
+                    "Require native support for guarding the complete stack")
+            targets.append(target)
+
+        def guard(step):
+            for completed in targets[:len(results)]:
+                pin = completed["layer"]
+                remote = host.inspect(completed, pin["head"])
+                observed = reconcile(completed, pin["head"], remote)
+                require(observed == results[pin["branch"]], "A prerequisite PR changed")
+            return authorize(step)
+
+        for target in targets:
+            layer = target["layer"]
+            outcome = deliver(folder, target, layer["head"], host, guard)
+            results[layer["branch"]] = outcome["results"]
+            if outcome["status"] != "ready":
+                return dict(outcome, results=results)
+        return dict(status="ready", reason="Verified all stacked PRs", results=results)
+    except Exception:
+        return dict(status="blocked", reason="Check native stack support and targets", results=results)
 
 
 def release(policy, spec, head, host):
@@ -50,11 +138,21 @@ def release(policy, spec, head, host):
                            scope=current["scope"], packetSha256=packet_hash,
                            receiptSha256=sha256(json.dumps(receipt, sort_keys=True,
                                                        allow_nan=False).encode()).hexdigest())
+            layers = packet_layers(packet, current["scope"], head)
+            if layers:
+                binding["layers"] = layers
             if host.verified(deepcopy(binding)) is not True:
                 return blocked("Reverify the current candidate, receipt and packet with the parent host")
             if host.within_limits(policy.run_id, deepcopy(current["limits"])) is not True:
                 return blocked("Resolve exceeded or unmeasurable run limits")
-            return policy.gate("gate2", packet_hash, verified=True, spec_digest=spec_hash)
+            result = policy.gate("gate2", packet_hash, verified=True, spec_digest=spec_hash)
+            if layers:
+                result["layers"] = layers
+                result["reviewOrder"] = [item["branch"] for item in
+                                         sorted(layers, key=lambda item: item["reversible"])]
+            return result
+        except Blocked as error:
+            return blocked(str(error))
         except Exception:
             return blocked("Check the packet, QA receipt and trusted parent connection")
 
@@ -69,7 +167,11 @@ def release(policy, spec, head, host):
             return live
         return step in plan["scope"]["steps"] and live["decision"] == initial["decision"]
 
-    result = deliver(folder, plan, head, host, authorize)
+    if "layers" in initial:
+        plan["layers"] = initial["layers"]
+        result = deliver_stack(folder, plan, host, authorize)
+    else:
+        result = deliver(folder, plan, head, host, authorize)
     active = folder.parent / ".active_run"
     if result["status"] == "ready" and active.exists():
         try:

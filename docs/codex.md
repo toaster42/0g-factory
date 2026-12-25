@@ -20,7 +20,7 @@ Set-Location $project
 codex
 ```
 
-The first check can report missing skills. Check mode is read-only. Its exit code is nonzero for conflicts, missing prerequisites or unverified hook trust. The installer links eight skills to this checkout and records ownership in `.codex/0g-factory.json`. Keep the checkout in place. Matching shared links are reused. Inspect each reported source before resolving duplicates. Never commit machine-specific links or registration files.
+The first check can report missing skills. Check mode is read-only. Its exit code is nonzero for conflicts, missing prerequisites or unverified hook trust. The installer links nine skills to this checkout and records ownership in `.codex/0g-factory.json`. Keep the checkout in place. Matching shared links are reused. Inspect each reported source before resolving duplicates. Never commit machine-specific links or registration files.
 
 In a **fresh** CLI session check the skill list and source paths. Try this prompt.
 
@@ -70,6 +70,23 @@ The standalone Python and PowerShell path retains human gates. Policy runs requi
 2. **Resume** an interrupted run with the same ID, repository, branch and targets in its parent host. The parent rechecks authority, budget, the packet and fresh QA for the exact revision. Editing `run-policy.json` or a gate record cannot grant permission.
 3. **Reconcile** each intent in `delivery.json` against the remote before retrying. Reuse the matching PR. Wait for required checks and reviews. A changed head needs fresh verification. For a manual merge, confirm the resulting commit and content before tagging. Stop on a mismatched merge or tag.
 4. **Verify publication** separately. Check the release URL, tag, target commit and approved notes before reporting success.
+
+## Discovery and verification
+
+These checks apply in Standard, Dim and Dark. A mode changes who can authorize a gate. Every mode still requires clear product choices, independent review, fresh QA and compliance with host permissions and budgets.
+
+1. Check the glossary and architectural decisions before introducing new terms. For example, does restoring a deleted draft also restore its published copy? Record the answer, scenario, decision and acceptance criterion in `factory/knowledge/GLOSSARY.md`. Ask the operator whenever existing definitions conflict.
+2. For an uncertain interaction, use [factory-prototype](../.agents/plugins/0g-factory/skills/factory-prototype/SKILL.md). Compare two or three isolated mock-data variants. Start with storyboards unless a scoped discovery plan has a recorded Gate 1 decision covering executable work. Link `prototype.json` to the spec, including the choice, reasons for rejecting alternatives and affected criteria. Rebuild selected behavior independently.
+3. Give each new task a `context` object with the approved `specSha256`, scope `exclusions` and arrays for `contracts`, `terminology`, `decisions` and `lessons`. Each reference has a repository-relative `path` and raw-byte `sha256`. Use empty arrays where appropriate. The runner checks inputs before dispatch and resume. Restore stale inputs or replan under fresh authority. Legacy graphs can omit context.
+4. To block new lint findings, commit a reviewed `factory/config/lint-baseline.json` before launch. An example baseline is `[{"rule":"no-cast","path":"src/app.ts","identity":"parseOrder/userId"}]`. Generate a report in the same format from the project linter. Run the [capture and check commands](../.agents/plugins/0g-factory/skills/factory-qa-gate/SKILL.md) after each change. Even one new identity fails when totals fall. After accepting the cleanup, explicitly run `quality.py accept <run-id>` on that checkout to tighten the baseline in a separate change.
+5. Independent reviewers classify redundant narration, unclear code, architectural decisions, external constraints, workarounds and API documentation. Identify the affected line, reason and proposed change. Keep useful explanations and directives.
+6. Optionally append redacted observations to `factory/lessons/feedback.jsonl`. Use a stable source ID and actor alias. [Feedback examples](../.agents/plugins/0g-factory/skills/retro-synthesizer/SKILL.md#human-feedback-optional) cover preferences and verified findings. Cite a local trace for defects and manual fixes. Preferences stay outside promotion counts. A human approves all promotions.
+
+### Ordered pull requests
+
+Use `Run SPEC-016 in Dark mode, pr stack feat/core,feat/ui into main`, substituting Standard or Dim as needed. This requests pushes and PR creation from core into main and UI into core. It does not authorize merges, activation or publication. A normal PR request retains its single target.
+
+Before review, prepare [stack-plan.json](../.agents/plugins/0g-factory/skills/factory-release/references/stack.md) in the run directory with exact commits, dependencies, risk, evidence, rollback and activation for every layer. Review irreversible steps first. Standard and Dim require a human decision on the exact packet. Dark rechecks the authenticated launch and current evidence before every write. If the transport cannot guard the entire stack, stop. Preserve per-layer journals after interruption and reconcile remote state in order. Stop on drift or revocation. Only local fixtures have qualified this flow.
 
 ## Sequential run
 

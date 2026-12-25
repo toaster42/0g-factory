@@ -11,6 +11,9 @@ import waves
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".agents/plugins/0g-factory/hooks"))
 from stop_quality_gate import validate_verification_receipt, _extract_expected_acs
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
+                       ".agents/plugins/0g-factory/skills/factory-qa-gate/scripts"))
+import quality
 
 
 def read(path):
@@ -71,6 +74,8 @@ def snapshot(root):
 
 
 def validate_qa(folder, gate, root):
+    progress = folder / "codex-progress.json"
+    quality.check(root, folder, read(progress).get("lintBaseline") if progress.exists() else None)
     receipt = folder / "verification-passed.json"
     audit = read(folder / "traces/test-diff-audit.json")
     require(isinstance(audit.get("newTestFiles"), list) and
@@ -168,6 +173,11 @@ def execute(root, action, run_id, *args, policy=None):
             all(t["owned_paths"] and t["title"] and t["instructions"] for t in tasks) and
             set(expected) == {ac for t in tasks for ac in t["acceptance_criteria"]} and
             isinstance(plan["stack_profile"], dict), "Check task identities, paths and AC coverage")
+    lint_pin = quality.baseline(root)
+    if not starting:
+        require(state.get("lintBaseline") == lint_pin, "Restore the original lint baseline")
+    if action != "wave" or args[0] in ("plan", "reserve"):
+        quality.context(root, tasks, gate["specSha256"], expected)
     current = snapshot(root)
     if starting:
         if graph.exists():
@@ -175,7 +185,7 @@ def execute(root, action, run_id, *args, policy=None):
         else:
             write(graph, plan)
         state = dict(graph=sha(graph), approval=sha(folder / "gate1-approved.json"),
-                     completed={}, worktree=current)
+                     completed={}, worktree=current, lintBaseline=lint_pin)
         write(progress, state)
     done = state["completed"]
     require(list(done) == ids[:len(done)] and all(v.strip() for v in done.values()),
@@ -233,6 +243,9 @@ def execute(root, action, run_id, *args, policy=None):
                          for a in data["acceptanceCriteria"])
             lines.extend(["", "## Changes", "~~~", git(root, "status", "--short").decode(),
                           git(root, "diff", "--stat", "HEAD").decode(), "~~~"])
+            if policy and "stack" in scope:
+                from native_release import stack_section
+                lines.append(stack_section(folder, scope))
             packet = folder / "release-packet.md"
             with packet.open("x", encoding="utf-8") as stream:
                 stream.write("\n".join(lines) + "\n")

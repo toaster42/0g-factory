@@ -1,6 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "FactoryTaskGraph",
+  "$defs": {
+    "contextFiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
+  },
   "type": "object",
   "required": ["spec_id", "target_project", "stack_profile", "waves"],
   "properties": {
@@ -45,6 +58,18 @@
                   "items": { "type": "string" }
                 },
                 "instructions": { "type": "string" },
+                "context": {
+                  "type": "object",
+                  "required": ["specSha256", "exclusions", "contracts", "terminology", "decisions", "lessons"],
+                  "properties": {
+                    "specSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "exclusions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                    "contracts": { "$ref": "#/$defs/contextFiles" },
+                    "terminology": { "$ref": "#/$defs/contextFiles" },
+                    "decisions": { "$ref": "#/$defs/contextFiles" },
+                    "lessons": { "$ref": "#/$defs/contextFiles" }
+                  }
+                },
                 "depends_on": {
                   "type": "array",
                   "items": { "type": "string" }
