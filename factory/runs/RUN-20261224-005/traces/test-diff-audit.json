@@ -1,0 +1,116 @@
+{
+  "baseRef": "2de1ab6f232f6b6a80f8365529320bb58364cf75",
+  "inspectedTestFiles": [
+    "tests/test_approvals.py",
+    "tests/test_delivery.py",
+    "tests/test_codex_native.py",
+    "tests/test_policy_runner.py",
+    "tests/run_all_tests.ps1"
+  ],
+  "newTestFiles": [
+    "tests/test_approvals.py",
+    "tests/test_delivery.py",
+    "tests/test_codex_native.py",
+    "tests/test_policy_runner.py"
+  ],
+  "newTestFunctions": [
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_prompt_counts_and_concurrent_runs"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_clarification_restart_silence_and_follow_up"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_mode_choices_and_governance"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_product_language_and_negative_instructions"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_legacy_and_missing_host"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_current_operator_required_on_each_step"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_event_snapshot_limits_and_deleted_policy"
+    },
+    {
+      "file": "tests/test_approvals.py",
+      "testName": "test_ledger_cannot_approve_or_change_targets"
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_milestones_and_uncertain_responses"
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_manual_merge_and_deleted_feature_branch"
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_revalidate_before_each_action_and_on_resume"
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_eligibility_and_native_watch"
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_untrusted_receipts_and_conflicts"
+    },
+    {
+      "file": "tests/test_delivery.py",
+      "testName": "test_guarded_write_against_concurrent_head_change"
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_one_native_decision_and_resume"
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_finish_only_matching_run"
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_stale_qa_or_budget"
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_t3_pins_merge_and_watches_pending_checks"
+    },
+    {
+      "file": "tests/test_codex_native.py",
+      "testName": "test_standalone_cannot_stamp_reserved_run"
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_resume_and_dispatch_require_live_parent"
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_policy_decision_and_packet"
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_build_only_finishes_without_delivery_prompt"
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_no_standalone_policy_fallback"
+    },
+    {
+      "file": "tests/test_policy_runner.py",
+      "testName": "test_powershell_preflight_parity"
+    }
+  ],
+  "modifiedExistingTests": [],
+  "deletedTests": []
+}

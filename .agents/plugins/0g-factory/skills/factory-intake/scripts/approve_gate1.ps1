@@ -109,6 +109,11 @@ if ($passed -and (-not $ValidateOnly)) {
         $RunId = $datePrefix + ($maxSeq + 1).ToString("D3")
     }
 
+    $reserved = Join-Path $runsDir $RunId
+    if ((Test-Path -LiteralPath (Join-Path $reserved "run-policy.json")) -or
+        (Test-Path -LiteralPath (Join-Path $reserved "gate1-decision.json"))) {
+        throw "Resume this policy run in its authenticated parent host."
+    }
     $utcNow = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
     # Update spec status & pending Gate 1 metadata before hashing
@@ -135,6 +140,8 @@ if ($passed -and (-not $ValidateOnly)) {
         specSha256    = $specSha
         targetProject = $detectedTarget
         approvedAtUtc = $utcNow
+        approvalMode  = "standard"
+        decisionBasis = "human"
         approvedBy    = $ApprovedBy
     }
     [System.IO.File]::WriteAllText($gate1File, (($gate1Obj | ConvertTo-Json -Depth 4) + "`n"), $utf8NoBom)

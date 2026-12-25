@@ -1,0 +1,15 @@
+{
+  "runId": "RUN-20261224-005",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "targetProject": ".",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-24T23:32:27.265394+00:00",
+  "approvalMode": "standard",
+  "decisionBasis": "human",
+  "patchRisk": "high",
+  "deliveryAction": "Push factory/spec-015-run-approvals to toaster42/0g-factory, open a PR against main and merge the verified head once checks pass and required reviews are satisfied.",
+  "gate1SpecSha256": "c9711fff9a3547986711fc3d438db10b53c409dff44696f219b2b3ac7cb5df5c",
+  "specSha256": "5574a63b2d747441fbb0e1cd6ba509771119d36663ae064239d0e842e930bd83",
+  "reviewedPacketSha256": "7d08fca069edd2e8144b1c7439bb11bf4360a797b44caaf84f63c22198e0433c",
+  "publishedPacketSha256": "e2f42d234a8d4d4a3a2725b18f69d41bc269265f655705c56baa9156d4c6bb96"
+}

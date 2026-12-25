@@ -36,6 +36,33 @@ SessionStart supplies run context. PreToolUse checks Bash and apply_patch with F
 
 All four events were observed with Codex CLI 0.180.0 on Windows PowerShell. Review the four project commands in `/hooks` before enabling them. The installer uses PowerShell's call operator to launch the quoted Python path. Run the phase commands from the owning Codex session so its thread ID is available. When running manually in another shell, use explicit QA and review checks because Stop may not identify the run owner.
 
+## Per-run approvals
+
+**This workspace requires human approval at both gates for a release.** Standard is the default. Dim and Dark require a separate governance change and a host that can authenticate the operator and recheck decisions. An unavailable or denied operation blocks that step. Resolve access on the original host. Keep existing protections and the human Retro Gate in place.
+
+| Launch instruction | Full release | Build only |
+| --- | ---: | ---: |
+| Run SPEC-016 in Standard mode. | 2 | 1 |
+| Run SPEC-016 in Dim mode. | 1 | 0 |
+| Run the CSV export item in Dark mode, merge to main and publish GitHub release v1.4.0. | 0 | 0 |
+
+The columns count Factory approval prompts for each mode under two delivery plans. The [local policy fixture](../tests/test_approvals.py) used simulated operator events. The [disposable forge](../tests/test_delivery.py) exercised interrupted releases. No live publication was tested. Host permission prompts, required reviews and questions about the product are separate.
+
+Only the authenticated operator can select a mode for the current run, in chat or through `approval_mode` (`standard`, `dim` or `dark`). Conflicting or unknown choices require clarification. A roadmap, child agent or previous run cannot grant authority. Existing runs keep their original policy. Confirm the run ID, mode, outcome, delivery targets and remaining decisions in the launch summary.
+
+Without requested delivery, work ends at the local packet. For delivery, specify where to stop after pushing the feature branch, opening a PR, merging, tagging or publishing release notes. Standard and Dim use one Gate 2 decision for the exact steps and targets in the packet. A material packet change requires a fresh decision. Dark stays within the scope selected at launch. Package publication and production deployment require separate authorization.
+
+**Clarification in every mode.** For “Improve exports”, the parent checks the roadmap and linked spec first. If the goal is still unclear, it asks which problem to solve. An answer of “speed” may still need a measurable target. The run keeps the question in `awaiting_clarification` until you answer, even across restarts. The same rule applies to new ambiguity during implementation. A scope answer leaves delivery authority unchanged.
+
+### Host support and recovery
+
+The standalone Python and PowerShell path retains human gates. Policy runs require the authenticated parent. T3 Code exposes PR creation, inspection, watch and merge operations in the evaluated session. No dedicated native tag or release operation was available. Check capabilities again at launch and resume. A tool listing alone cannot establish unattended delivery support.
+
+1. **Stop** by revoking the run ID in the original host. This stops subsequent protected actions. Previously completed steps remain in place.
+2. **Resume** an interrupted run with the same ID, repository, branch and targets in its parent host. The parent rechecks authority, budget, the packet and fresh QA for the exact revision. Editing `run-policy.json` or a gate record cannot grant permission.
+3. **Reconcile** each intent in `delivery.json` against the remote before retrying. Reuse the matching PR. Wait for required checks and reviews. A changed head needs fresh verification. For a manual merge, confirm the resulting commit and content before tagging. Stop on a mismatched merge or tag.
+4. **Verify publication** separately. Check the release URL, tag, target commit and approved notes before reporting success.
+
 ## Sequential run
 
 Work from the target Git root. Use the installed intake skill to write the spec and record **explicit human Gate 1 approval**. Prepare a separate plan JSON using the [task graph schema](../factory/templates/task-graph.schema.json) with the detected stack commands, ordered waves, unique task IDs, owned paths and all acceptance criteria. Keep the plan outside the product diff. Use the actual approved run ID and task IDs below.

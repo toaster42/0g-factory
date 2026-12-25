@@ -1,4 +1,5 @@
 """Factory checkpoints for one integration checkout, including T3 child waves."""
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -36,10 +37,15 @@ def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.PIPE)
 
 
-def load_run(root, run_id):
+def run_folder(root, run_id):
     require(re.fullmatch(r"RUN-\d{8}-\d{3,}", run_id), "Invalid run ID")
     folder = root / "factory/runs" / run_id
     require(folder.resolve() == folder, "Redirected run folder")
+    return folder
+
+
+def load_run(root, run_id):
+    folder = run_folder(root, run_id)
     gate = read(folder / "gate1-approved.json")
     require(gate["runId"] == run_id and gate["targetProject"] == "." and
             gate["approvedBy"].strip() and gate["approvedAtUtc"].strip(), "Check Gate 1 identity")
@@ -77,8 +83,60 @@ def validate_qa(folder, gate, root):
     return data
 
 
-def execute(root, action, run_id, *args):
+def parent_gate(root, folder, policy, spec_path):
+    """Only an in-process authenticated parent can start or continue a policy run."""
+    require(policy.folder == folder, "Reconnect the parent for this run")
+    spec = root / spec_path
+    require(spec.resolve() == spec and spec.parent == root / "factory/specs" and
+            re.fullmatch(r"SPEC-\d+-.+\.md", spec.name), "Invalid spec path")
+    digest = sha(spec)
+    decision_path = folder / "gate1-decision.json"
+    approved = folder / "gate1-approved.json"
+    prior = read(decision_path) if approved.exists() else None
+    if approved.exists():
+        require(prior["digest"] == digest, "Restore the approved spec or request a new run")
+    result = policy.gate("gate1", digest)
+    if result["status"] != "ready":
+        return result
+    decision = result["decision"]
+    fields = dict(runId=folder.name, specPath=spec.relative_to(root).as_posix(),
+                  targetProject=".", specSha256=digest, approvalMode=decision["mode"],
+                  approvedBy="user" if decision["decisionBasis"] == "human" else "policy",
+                  decisionBasis=decision["decisionBasis"], decisionRef=decision["decisionRef"],
+                  repository=decision["repository"], scope=decision["scope"], policyVersion=1)
+    if approved.exists():
+        gate = read(approved)
+        require(prior == decision and all(gate.get(k) == v for k, v in fields.items()),
+                "Reconcile the original Gate 1 decision with the authenticated parent")
+    else:
+        write(approved, dict(fields, approvedAtUtc=datetime.now(timezone.utc).isoformat()))
+    return result
+
+
+def execute(root, action, run_id, *args, policy=None):
+    folder = run_folder(root, run_id)
+    if policy is None:
+        require(not any((folder / name).exists() for name in ("run-policy.json", "gate1-decision.json")),
+                "Reconnect this policy run to its authenticated parent host")
+    else:
+        require(policy.folder == folder, "Policy belongs to another run")
+        current = policy.status()
+        if action == "status" or current["status"] != "ready":
+            return current
+        spec_path = args[1] if action == "start" else read(folder / "gate1-approved.json")["specPath"]
+        result = parent_gate(root, folder, policy, spec_path)
+        if result["status"] != "ready":
+            return result
     folder, gate = load_run(root, run_id)
+    if policy is None:
+        require("policyVersion" not in gate and gate.get("approvalMode", "standard") == "standard"
+                and gate.get("decisionBasis", "human") == "human" and gate["approvedBy"] != "policy",
+                "Standalone runs require a human Standard decision")
+    mode = gate.get("approvalMode", "standard")
+    scope = gate["scope"] if policy is not None else {"steps": []}
+    context = dict(runId=run_id, mode=mode, scope=scope)
+    if action == "status":
+        return dict(context, status="ready", reason="Standard Gate 1 recorded. Check QA before delivery")
     require(not git(root, "rev-parse", "--show-prefix").strip(), "Start at the repository root")
     base = git(root, "rev-parse", "HEAD").decode().strip()
     graph = folder / "task-graph.json"
@@ -87,13 +145,13 @@ def execute(root, action, run_id, *args):
     receipt = folder / "verification-passed.json"
     if active.exists():
         other = read(active)
-        require(other.get("runId") == run_id or other.get("status") in ("gate2_approved", "shipped"),
+        require(other.get("runId") == run_id or other.get("status") in ("gate2_approved", "shipped", "build_complete"),
                 "Resolve the other active run first")
     starting = action == "start"
     if starting:
         require(not progress.exists() and not receipt.exists() and not (folder / "release-packet.md").exists(),
                 "Existing evidence found. Resume or use a fresh run")
-        plan = read(Path(args[0]))
+        plan = read(root / args[0])
         plan.update(runId=run_id, spec_id="-".join(Path(gate["specPath"]).stem.split("-", 2)[:2]),
                     specSha256=gate["specSha256"], target_project=".", base_head_ref=base)
     else:
@@ -132,7 +190,7 @@ def execute(root, action, run_id, *args):
         result = waves.event(plan, state, current, *args)
         if json.dumps(state, sort_keys=True) != previous:
             write(progress, state)
-        return result
+        return dict(result, **context)
     status = "implementing"
     if action == "checkpoint":
         require(remaining and len(args) == 2 and args[0] == remaining[0] and args[1].strip(),
@@ -151,11 +209,21 @@ def execute(root, action, run_id, *args):
             require(receipt.is_file() and receipt.stat().st_mtime_ns >= progress.stat().st_mtime_ns,
                     "Run QA again after the last checkpoint")
             data = validate_qa(folder, gate, root)
+            if policy is not None:
+                require(data.get("qaApproved") is True and data.get("reviewerApproved") is True and
+                        data.get("specSha256") == gate["specSha256"], "Require current QA and independent review")
             commands = [c.get("command") or c.get("name") for c in data["commands"]]
             for key, cmd in plan["stack_profile"].items():
                 if key.endswith("_cmd") and cmd:
                     require(cmd in commands, "Missing stack command in receipt: " + key)
-            lines = ["# Gate 2 review for " + plan["spec_id"], "", "Awaiting human approval.",
+            prompt = "Awaiting human approval."
+            if policy is not None and not scope["steps"]:
+                prompt = "Build only. No external delivery requested."
+            elif mode == "dark":
+                prompt = "Revalidate operator policy and QA before delivery."
+            lines = ["# Gate 2 review for " + plan["spec_id"], "", prompt, "",
+                     "Approval mode " + mode, "Delivery scope " + json.dumps(scope, sort_keys=True),
+                     "Repository " + gate.get("repository", "."),
                      "", "Run " + run_id + " from " + base, "Approved spec " + gate["specPath"],
                      "Worktree digest " + current, "", "## Completed tasks"]
             lines.extend("- " + k + " " + v for k, v in done.items())
@@ -175,9 +243,18 @@ def execute(root, action, run_id, *args):
                 require(not remaining, "Incomplete run with existing packet")
                 validate_qa(folder, gate, root)
                 status = "gate2_pending"
+    if policy is not None and status == "gate2_pending" and not scope["steps"]:
+        evidence = read(receipt)
+        require(evidence.get("qaApproved") is True and evidence.get("reviewerApproved") is True
+                and evidence.get("specSha256") == gate["specSha256"], "Recheck QA before closing this build")
+        decision = policy.gate("gate2", sha(folder / "release-packet.md"),
+                               verified=True, spec_digest=gate["specSha256"])
+        if decision["status"] != "ready":
+            return decision
+        status = "build_complete"
     write(active, dict(runId=run_id, specPath=gate["specPath"], targetProject=".", status=status,
                        ownerConversationId=os.getenv("CODEX_THREAD_ID", "")))
-    return dict(status=status, remaining=remaining)
+    return dict(context, status=status, remaining=remaining)
 
 
 if __name__ == "__main__":

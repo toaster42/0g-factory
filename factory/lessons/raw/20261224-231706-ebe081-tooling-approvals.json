@@ -1,0 +1,19 @@
+{
+  "id": "L-20261224-ebe081",
+  "agent_role": "factory_builder",
+  "scope": "process",
+  "category": "tooling",
+  "severity": "high",
+  "outcome": "verified_fix",
+  "symptom": "A request to test a dark interface selected Dark approval mode.",
+  "root_cause": "The launch parser matched product language and ignored later contradictory choices.",
+  "recommendation": "Accept only explicit Factory launch clauses or authenticated structured mode choices. Test UI requests, negation and corrections.",
+  "tags": [
+    "approvals",
+    "intake"
+  ],
+  "created_at": "2026-12-24T23:17:06Z",
+  "verified_pattern": "python -B tests/test_approvals.py ApprovalTests.test_product_language_and_negative_instructions",
+  "evidence_ref": "Regression failed on UI wording before the launch grammar fix and passed after it.",
+  "run_id": "RUN-20261224-005"
+}

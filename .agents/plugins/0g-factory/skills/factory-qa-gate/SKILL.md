@@ -12,6 +12,8 @@ description: >-
 
 Ensure every change leaving the production floor has real, executed verification evidence and zero unresolved critical/high defects.
 
+Bind QA to the exact revision and receipt in the trusted host. A mode never waives a failed test, stale result or budget. Follow the [per-run approval guide](../factory-orchestrator/references/approvals.md) for policy runs.
+
 ## Steps
 
 - **IRON LAW**: **NO COMPLETION OR PASS CLAIM WITHOUT FRESH EXECUTED COMMAND OUTPUT.**

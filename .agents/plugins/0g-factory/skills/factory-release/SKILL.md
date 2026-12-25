@@ -12,6 +12,8 @@ description: >-
 
 Package verified work for human review and execute delivery only after explicit Gate 2 approval.
 
+List the exact steps and targets in one Gate 2 decision. Reconcile each remote result before retrying. A merge does not prove publication. Follow the [per-run approval guide](../factory-orchestrator/references/approvals.md) for policy runs.
+
 ## Steps
 
 1. **Verify prerequisites**: Confirm `factory/runs/<run-id>/gate1-approved.json` and `factory/runs/<run-id>/verification-passed.json` exist and show `reviewerApproved: true` and `qaApproved: true`.
