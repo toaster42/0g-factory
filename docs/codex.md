@@ -38,7 +38,7 @@ All four events were observed with Codex CLI 0.180.0 on Windows PowerShell. Revi
 
 ## Per-run approvals
 
-Standard is the default. This Factory workspace allows Dim and Dark for new runs through the authenticated T3 parent. Standalone runs keep human approvals. An unavailable or denied operation blocks that step. Resolve access on the original host. Keep existing protections and the human Retro Gate in place.
+Standard is the default. The authenticated T3 parent can run Dim and Dark in the active Git project, including projects outside the Factory checkout. Standalone runs keep human approvals. An unavailable or denied operation blocks that step. Resolve access on the original host. Keep existing protections and the human Retro Gate in place.
 
 | Launch instruction | Full release | Build only |
 | --- | ---: | ---: |
@@ -60,7 +60,7 @@ Use a direct message in the original T3 web or mobile conversation. The parent c
 
 For a human gate, review the displayed artifact and targets and reply **Approved** directly to its prompt. The parent binds the reply to the displayed digest. A changed artifact needs a new decision. Send **Stop** in the same thread to revoke. Start a new run to change the authorized scope.
 
-The [Python adapter](../scripts/codex/t3_host.py) is for a trusted parent with a bound MCP client session. It does not log in or configure T3. A skill link alone cannot connect the Python process to a live session. The adapter enables automated gates only for the Factory source checkout and its matching GitHub repository. It rejects child threads, forwarded decisions, unrelated worktrees and incomplete history. A host must also supply the existing verified delivery transport before any remote write. With a capable transport the explicit suffixes are `, tag factory/spec-016 into main as v1.2.3` or `, release factory/spec-016 into main as v1.2.3 notes <sha256>` with the full approved notes digest. An unavailable operation stays blocked.
+The [Python adapter](../scripts/codex/t3_host.py) is for a trusted parent with a bound MCP client session. It does not log in or configure T3. A skill link alone cannot connect the Python process to a live session. Use the adapter from the trusted Factory installation and pass the target project root. Local builds work without a GitHub remote. Remote delivery requires the current GitHub project identity and a matching origin with exactly one fetch and one push destination. The adapter checks both on each decision. It rejects child threads, forwarded decisions, unrelated worktrees and incomplete history. A host must also supply the existing verified delivery transport before any remote write. With a capable transport the explicit suffixes are `, tag factory/spec-016 into main as v1.2.3` or `, release factory/spec-016 into main as v1.2.3 notes <sha256>` with the full approved notes digest. An unavailable operation stays blocked.
 
 ### Host support and recovery
 

@@ -1,0 +1,17 @@
+{
+  "baseRef": "c688daf1705227f88ee959a88142d047081bbbd7",
+  "inspectedTestFiles": [
+    "tests/test_t3_host.py"
+  ],
+  "newTestFiles": [],
+  "newTestFunctions": [
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_external_delivery"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_local_project"
+    }
+  ]
+}

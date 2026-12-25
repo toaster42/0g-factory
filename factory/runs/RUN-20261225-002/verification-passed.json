@@ -1,0 +1,90 @@
+{
+  "runId": "RUN-20261225-002",
+  "specPath": "factory/specs/SPEC-015-run-approvals.md",
+  "specSha256": "0116b4809de36226de5cb00dfb7002b740999b781241396cc6b5e202d4eb061d",
+  "verifiedAtUtc": "2026-12-25T15:43:08.957438+00:00",
+  "reviewerApproved": true,
+  "qaApproved": true,
+  "patchRisk": "high",
+  "commands": [
+    {
+      "command": "python -B -m unittest discover -s tests -p test_t3*.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_codex_native.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_policy_runner.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_approvals.py",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B tests/test_delivery.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "status": "pass",
+      "evidence": "External GitHub fixtures exercise Standard, Dim and Dark without patching the adapter path."
+    },
+    {
+      "id": "AC-2",
+      "status": "pass",
+      "evidence": "Existing clarification suite passed."
+    },
+    {
+      "id": "AC-3",
+      "status": "pass",
+      "evidence": "Host tests recheck identity and revocation."
+    },
+    {
+      "id": "AC-4",
+      "status": "pass",
+      "evidence": "Simulated MCP handoff and real disposable Git checkout passed. No live remote writes."
+    },
+    {
+      "id": "AC-5",
+      "status": "pass",
+      "evidence": "Changed push target blocks delivery on status and resume."
+    },
+    {
+      "id": "AC-6",
+      "status": "pass",
+      "evidence": "Delivery journal regression suite passed."
+    },
+    {
+      "id": "AC-7",
+      "status": "pass",
+      "evidence": "Independent local repository and GitHub tests, sandbox protocol and public guidance updated."
+    }
+  ],
+  "testOracles": [
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_external_delivery",
+      "negativeCase": "Independent GitHub repo with a split push target",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_external_delivery before correction: AssertionError: blocked != ready"
+    },
+    {
+      "file": "tests/test_t3_host.py",
+      "testName": "test_local_project",
+      "negativeCase": "No remote or provider identity",
+      "redStateObserved": true,
+      "passAfterFix": true,
+      "redStateEvidence": "python -B tests/test_t3_host.py Host.test_local_project before correction: TypeError: NoneType object is not subscriptable"
+    }
+  ]
+}

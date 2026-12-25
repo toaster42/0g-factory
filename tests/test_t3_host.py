@@ -16,17 +16,15 @@ class Host(unittest.TestCase):
         repo.setUp()
         self.addCleanup(repo.doCleanups)
         self.root = repo.root.resolve()
-        repo.git("remote", "add", "origin", "https://github.com/toaster42/0g-factory.git")
+        self.git = repo.git
+        repo.git("remote", "add", "origin", "https://github.com/example/calendar.git")
         self.thread = dict(threadId="parent", parentThreadId=None, relationshipToParent=None,
                            archived=False, activeRunId="active", worktreePath=None, projectId="project")
         self.project = dict(id="project", workspaceRoot=str(self.root), archivedAt=None, deletedAt=None,
                             repositoryIdentity=dict(rootPath=str(self.root), provider="github",
-                                canonicalKey="github.com/toaster42/0g-factory", owner="toaster42", name="0g-factory"))
+                                canonicalKey="github.com/example/calendar", owner="example", name="calendar"))
         self.items = []
         self.send("Run SPEC-001 in Dark mode")
-        self.script = patch.object(t3_host, "__file__", str(self.root / "scripts/codex/t3_host.py"))
-        self.script.start()
-        self.addCleanup(self.script.stop)
 
     def send(self, text):
         n = len(self.items)
@@ -79,6 +77,31 @@ class Host(unittest.TestCase):
         self.assertEqual(policy.gate("gate2", "c"*64, verified=True, spec_digest="a"*64)["status"], "awaiting_approval")
         self.project["archivedAt"] = "today"
         self.assertEqual(policy.status()["status"], "blocked")
+
+    def test_external_delivery(self):
+        self.git("remote", "set-url", "origin", "git@github.com:example/calendar.git")
+        self.items[0]["text"] += ", merge topic into main"
+        session = t3_host.T3Run(self.call, self.root)
+        launch = session.execute("launch")
+        self.assertEqual(launch["status"], "ready")
+        self.assertEqual(launch["repository"], "example/calendar")
+        self.git("remote", "set-url", "--push", "origin", "git@github.com:example/other.git")
+        self.assertEqual(session.policy.status()["status"], "blocked")
+        with self.assertRaises(ValueError):
+            t3_host.T3Run(self.call, self.root, resume=session.run_id)
+        self.send("Run SPEC-002 in Dim mode")
+        self.assertEqual(t3_host.T3Run(self.call, self.root).execute("launch")["status"], "ready")
+
+    def test_local_project(self):
+        self.git("remote", "remove", "origin")
+        self.project["repositoryIdentity"] = None
+        del self.project["archivedAt"]
+        session = t3_host.T3Run(self.call, self.root)
+        self.assertEqual(session.execute("launch")["status"], "ready")
+        self.assertEqual(session.execute("start", "plan.json", "factory/specs/SPEC-001-test.md")["status"], "implementing")
+        self.items[0]["text"] += ", merge topic into main"
+        with self.assertRaises(ValueError):
+            t3_host.T3Run(self.call, self.root)
 
     def test_mcp(self):
         async def call_tool(name, args):

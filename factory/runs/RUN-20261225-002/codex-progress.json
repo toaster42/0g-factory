@@ -1,0 +1,9 @@
+{
+  "graph": "5c5777bfa1cf0a6b6070fb76589fd3c50ab274216447957b28f3b0c22688545d",
+  "approval": "957596c1caabb3dc55cb8633a3394ca865893d96c254f5e69b101f00d03929ce",
+  "completed": {
+    "T1": "39 tests passed. Local-only, external GitHub and split-remote cases verified.",
+    "T2": "Sandbox protocol and public guides reflect verified project routing."
+  },
+  "worktree": "5fac5124f260eb8b15ec6dc78f81c2493b970f888f69591f6211aeb33f319b95"
+}

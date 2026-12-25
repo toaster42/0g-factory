@@ -34,7 +34,7 @@ Every feature or fix follows four explicit checkpoints:
 
 ## Per-run approvals
 
-Standard is the default. This Factory workspace allows Dim and Dark for new runs through the authenticated T3 parent. Standalone runs keep human approvals. The Retro Gate always requires a human.
+Standard is the default. The authenticated T3 parent can run Dim and Dark in the active Git project, including projects outside the Factory checkout. Standalone runs keep human approvals. The Retro Gate always requires a human.
 
 | Mode | Full release prompts | Build-only prompts | What you approve |
 | --- | ---: | ---: | --- |
