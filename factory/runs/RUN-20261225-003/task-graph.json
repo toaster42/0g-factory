@@ -1,0 +1,110 @@
+{
+  "stack_profile": {
+    "languages": [
+      "python",
+      "powershell"
+    ],
+    "host_hint": "t3_code",
+    "test_cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_all_tests.ps1"
+  },
+  "waves": [
+    {
+      "wave_index": 1,
+      "tasks": [
+        {
+          "id": "discovery",
+          "title": "Discovery, prototype, feedback and reviewer guidance",
+          "instructions": "Discovery, prototype, feedback and reviewer guidance per SPEC-016 with tests",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-intake",
+            ".agents/plugins/0g-factory/skills/factory-prototype",
+            ".agents/plugins/0g-factory/skills/retro-synthesizer",
+            ".agents/plugins/0g-factory/agents",
+            ".agents/plugins/0g-factory/workflows/kaizen_retro.py",
+            ".agents/plugins/0g-factory/evals",
+            "tests/test_discovery.py"
+          ],
+          "acceptance_criteria": [
+            "AC-1",
+            "AC-2",
+            "AC-3",
+            "AC-7"
+          ],
+          "depends_on": []
+        },
+        {
+          "id": "quality",
+          "title": "Context readiness and lint ratchet",
+          "instructions": "Context readiness and lint ratchet per SPEC-016 with tests",
+          "owned_paths": [
+            ".agents/plugins/0g-factory/skills/factory-qa-gate",
+            ".agents/plugins/0g-factory/skills/factory-orchestrator",
+            ".agents/plugins/0g-factory/workflows/ship_feature.py",
+            "scripts/codex/run.py",
+            "tests/test_quality.py"
+          ],
+          "acceptance_criteria": [
+            "AC-4",
+            "AC-5",
+            "AC-8"
+          ],
+          "depends_on": []
+        },
+        {
+          "id": "stack",
+          "title": "Guarded stacked delivery",
+          "instructions": "Guarded stacked delivery per SPEC-016 with tests",
+          "owned_paths": [
+            "scripts/codex/delivery.py",
+            "scripts/codex/native_release.py",
+            "scripts/codex/t3_host.py",
+            "scripts/codex/approvals.py",
+            "scripts/codex/stack.py",
+            ".agents/plugins/0g-factory/skills/factory-release",
+            "tests/test_stack.py"
+          ],
+          "acceptance_criteria": [
+            "AC-6",
+            "AC-8"
+          ],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "wave_index": 2,
+      "tasks": [
+        {
+          "id": "docs",
+          "title": "Documentation, packaging and parity",
+          "instructions": "Documentation, packaging and parity per SPEC-016 with tests",
+          "owned_paths": [
+            "README.md",
+            "docs",
+            "factory/knowledge",
+            "factory/templates",
+            ".agents/plugins/0g-factory/templates",
+            ".agents/plugins/0g-factory/README.md",
+            ".agents/plugins/0g-factory/plugin.json",
+            "scripts/codex/install.py",
+            "tests"
+          ],
+          "acceptance_criteria": [
+            "AC-9",
+            "AC-8"
+          ],
+          "depends_on": [
+            "discovery",
+            "quality",
+            "stack"
+          ]
+        }
+      ]
+    }
+  ],
+  "runId": "RUN-20261225-003",
+  "spec_id": "SPEC-016",
+  "specSha256": "e56fd39ce362e8482b504307533c6494bcc663df428560a2fa24e01fcb35b3e9",
+  "target_project": ".",
+  "base_head_ref": "c4a31ce40c28aa433d4ea7c0746a031910557040"
+}

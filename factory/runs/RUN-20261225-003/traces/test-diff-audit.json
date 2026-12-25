@@ -1,0 +1,108 @@
+{
+  "baseRef": "c4a31ce40c28aa433d4ea7c0746a031910557040",
+  "inspectedTestFiles": [
+    "tests/run_all_tests.ps1",
+    "tests/test_codex.py",
+    "tests/test_cross_platform.py",
+    "tests/test_discovery.py",
+    "tests/test_plugin_and_hooks.ps1",
+    "tests/test_quality.py",
+    "tests/test_stack.py"
+  ],
+  "newTestFiles": [
+    "tests/test_discovery.py",
+    "tests/test_quality.py",
+    "tests/test_stack.py"
+  ],
+  "newTestFunctions": [
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_decision_and_review_guidance"
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_example_and_unresolved_choices"
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_kinds_and_evidence"
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_trigger_fixture"
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "testName": "test_workflow_dedup_and_threshold"
+    },
+    {
+      "file": "tests/test_quality.py",
+      "testName": "test_context_validation"
+    },
+    {
+      "file": "tests/test_quality.py",
+      "testName": "test_ratchet"
+    },
+    {
+      "file": "tests/test_quality.py",
+      "testName": "test_stale_context_blocks_all_modes"
+    },
+    {
+      "file": "tests/test_stack.py",
+      "testName": "test_modes_and_interruption"
+    },
+    {
+      "file": "tests/test_stack.py",
+      "testName": "test_revoke_and_missing_support"
+    },
+    {
+      "file": "tests/test_stack.py",
+      "testName": "test_scope_and_packet_drift"
+    }
+  ],
+  "hardViolations": [],
+  "modifiedTestDiffs": [
+    {
+      "file": "tests/run_all_tests.ps1",
+      "removedAssertions": 0,
+      "addedAssertions": 0,
+      "diffPreview": "diff --git a/tests/run_all_tests.ps1 b/tests/run_all_tests.ps1\nindex c976843..75c0b46 100644\n--- a/tests/run_all_tests.ps1\n+++ b/tests/run_all_tests.ps1\n@@ -36,3 +36,3 @@ try {\n     if ($LASTEXITCODE -ne 0) { throw \"T3 tests failed with exit code $LASTEXITCODE\" }\n-    foreach ($suite in \"test_approvals.py\", \"test_delivery.py\", \"test_policy_runner.py\") {\n+    foreach ($suite in \"test_approvals.py\", \"test_delivery.py\", \"test_policy_runner.py\", \"test_discovery.py\", \"test_quality.py\", \"test_stack.py\") {\n         python -B (Join-Path $PSScriptRoot $suite)\n"
+    },
+    {
+      "file": "tests/test_codex.py",
+      "removedAssertions": 1,
+      "addedAssertions": 1,
+      "diffPreview": "diff --git a/tests/test_codex.py b/tests/test_codex.py\nindex 1c734f5..a4bd8e0 100644\n--- a/tests/test_codex.py\n+++ b/tests/test_codex.py\n@@ -52,3 +52,3 @@ class Setup(unittest.TestCase):\n         self.assertEqual(before, self.hooks.read_bytes())\n-        self.assertEqual(len(install.check(self.root)[\"skills\"]), 8)\n+        self.assertEqual(len(install.check(self.root)[\"skills\"]), 9)\n         self.assertIn(\"trust-unverified\", install.check(self.root)[\"issues\"])\n"
+    },
+    {
+      "file": "tests/test_cross_platform.py",
+      "removedAssertions": 1,
+      "addedAssertions": 1,
+      "diffPreview": "diff --git a/tests/test_cross_platform.py b/tests/test_cross_platform.py\nindex fcea6fd..d1a5fea 100644\n--- a/tests/test_cross_platform.py\n+++ b/tests/test_cross_platform.py\n@@ -321,3 +321,3 @@ def test_python_skill_helpers_and_stats(tmp_dir):\n     val_json = json.loads(val.stdout)\n-    assert val_json[\"status\"] == \"PASS\" and val_json[\"skillCount\"] == 8\n+    assert val_json[\"status\"] == \"PASS\" and val_json[\"skillCount\"] == 9\n \n"
+    },
+    {
+      "file": "tests/test_discovery.py",
+      "removedAssertions": 0,
+      "addedAssertions": 20,
+      "diffPreview": "+\"\"\"SPEC-016 discovery artifacts and feedback ingestion.\"\"\"\n+\n+import asyncio\n+import contextlib\n+import io\n+import json\n+import runpy\n+import tempfile\n+import unittest\n+from pathlib import Path\n+\n+from test_workflows import _run_wf_mock\n+\n+\n+PLUGIN = Path(__file__).resolve().parents[1] / \".agents/plugins/0g-factory\"\n+SKILLS = PLUGIN / \"skills\"\n+compare = runpy.run_path(str(SKILLS / \"factory-prototype/scripts/compare.py\"))[\"compare\"]\n+load_feedback = runpy.run_path(str(SKILLS / \"retro-synthesizer/scripts/feedback.py\"))[\"load_feedback\"]\n+\n+\n+class Discovery(unittest.TestCase):\n+    def test_example_and_unresolved_choices(self):\n+        guide = (SKILLS / \"factory-prototype/SKILL.md\").read_text(encoding=\"utf-8\")\n+        record = json.loads(guide.split(\"```json\")[1].split(\"```\")[0])\n+        spec = \"- AC-2: Restore with one click.\"\n+        report = compare(record, spec)\n+        self.assertIn(\"Keep\", report)\n+        self.assertIn(\"Reject\", report)\n+        for update in (dict(selected=\"\"), dict(criteria=[\"AC-4\"]),\n+                       dict(variants=record[\"variants\"][:1]), dict(variants=record[\"variants\"] * 2),\n+                       dict(variants=record[\"variants\"] + record[\"variants\"][:1])):\n+            with self.assertRaises(ValueError):\n+                compare(dict(record, **update), spec)\n+\n+    def test_trigger_fixture(self):\n+        suite = json.loads((PLUGIN / \"evals/prototype-triggers.json\").read_text())\n+        cases = suite[\"skills\"][\"factory-prototype\"]\n+        self.assertEqual(len(cases), len({item[\"id\"] for item in cases}))\n+        for split in (\"train\", \"val\", \"test\"):\n+            self.assertEqual({True, False}, {c[\"should_trigger\"] for c in cases if c[\"split\"] == split})\n+\n+        async def route(role, tname, prompt, schema, model):\n+            self.assertIn(\"factory-prototype\", prompt)\n+            self.assertIn(\"FP-TP01\", prompt)\n+            self.assertNotIn(\"FP-P01\", prompt)\n+            return {\"decisions\": [{\"id\": \"FP-TP01\", \"selec"
+    },
+    {
+      "file": "tests/test_plugin_and_hooks.ps1",
+      "removedAssertions": 2,
+      "addedAssertions": 2,
+      "diffPreview": "diff --git a/tests/test_plugin_and_hooks.ps1 b/tests/test_plugin_and_hooks.ps1\nindex 5fb9e53..44d6bbe 100644\n--- a/tests/test_plugin_and_hooks.ps1\n+++ b/tests/test_plugin_and_hooks.ps1\n@@ -19,3 +19,3 @@ $valCode = $LASTEXITCODE\n $valJson = ($valOut -join \"`n\") | ConvertFrom-Json\n-Assert-True ($valCode -eq 0 -and $valJson.status -eq \"PASS\" -and $valJson.skillCount -eq 8 -and $valJson.warnings.Count -eq 0 -and $valJson.violations.Count -eq 0) \"validate_skills.ps1 PASS (8 skills, 0 warnings, 0 violations)\"\n+Assert-True ($valCode -eq 0 -and $valJson.status -eq \"PASS\" -and $valJson.skillCount -eq 9 -and $valJson.warnings.Count -eq 0 -and $valJson.violations.Count -eq 0) \"validate_skills.ps1 PASS (9 skills, 0 warnings, 0 violations)\"\n \n@@ -223,3 +223,3 @@ try {\n     Assert-True ($st.runs.total -eq 2 -and $st.runs.approved -eq 1 -and $st.runs.shippedGate2 -eq 1 -and $st.runs.avgRemediationRounds -eq 2.0) \"factory_stats.ps1 aggregates runs, approvals, and avg remediation rounds (#10)\"\n-    Assert-True ($st.toolFailures.total -eq 2 -and $st.skillTelemetry.loadCounts.'factory-intake' -eq 1 -and $st.skillTelemetry.loadCounts.'factory-qa-gate' -eq 1 -and $st.skillTelemetry.zeroLoadSkills.Count -eq 6 -and $null -ne $st.efficiency) \"factory_stats.ps1 aggregates tool failures, local+global skillLoaded telemetry, and efficiency block (#10 / SPEC-005)\"\n+    Assert-True ($st.toolFailures.total -eq 2 -and $st.skillTelemetry.loadCounts.'factory-intake' -eq 1 -and $st.skillTelemetry.loadCounts.'factory-qa-gate' -eq 1 -and $st.skillTelemetry.zeroLoadSkills.Count -eq 7 -and $null -ne $st.efficiency) \"factory_stats.ps1 aggregates tool failures, local+global skillLoaded telemetry, and efficiency block (#10 / SPEC-005)\"\n \n"
+    },
+    {
+      "file": "tests/test_quality.py",
+      "removedAssertions": 0,
+      "addedAssertions": 13,
+      "diffPreview": "+\"\"\"End-to-end context and lint regression checks, including authenticated modes.\"\"\"\n+import hashlib\n+import json\n+from pathlib import Path\n+import sys\n+import unittest\n+\n+import test_policy_runner as fixtures\n+\n+sys.path.insert(0, str(Path(__file__).resolve().parents[1] /\n+                       \".agents/plugins/0g-factory/skills/factory-qa-gate/scripts\"))\n+import quality\n+\n+\n+class Quality(unittest.TestCase):\n+    def fixture(self, mode=\"standard\"):\n+        f = fixtures.PolicyRunner()\n+        f.setUp()\n+        self.addCleanup(f.doCleanups)\n+        f.event.update(mode=mode)\n+        f.policy.launch()\n+        if mode == \"standard\":\n+            f.event[\"approvals\"][\"gate1\"] = dict(ref=\"human\", digest=f.repo.gate[\"specSha256\"])\n+        return f\n+\n+    def test_stale_context_blocks_all_modes(self):\n+        for mode in (\"standard\", \"dim\", \"dark\"):\n+            f = self.fixture(mode)\n+            plan = json.loads(f.repo.plan.read_text())\n+            task = plan[\"waves\"][0][\"tasks\"][0]\n+            task[\"context\"] = dict(specSha256=f.repo.gate[\"specSha256\"], exclusions=[\"No release\"],\n+                                   contracts=[], terminology=[], decisions=[], lessons=[])\n+            ref = f.root / \"contract\"\n+            ref.write_bytes(b\"api\")\n+            task[\"context\"][\"contracts\"].append(dict(path=\"contract\", sha256=hashlib.sha256(b\"api\").hexdigest()))\n+            f.repo.plan.write_text(json.dumps(plan))\n+            self.assertEqual(f.start()[\"mode\"], mode)\n+            ref.write_bytes(b\"changed\")\n+            for args in [(\"resume\",), (\"wave\", \"plan\", \"native\", \"auto\", \"2\")]:\n+                with self.assertRaisesRegex(ValueError, \"T1.*contract\"):\n+                    f.execute(*args)\n+\n+    def test_context_validation(self):\n+        f = self.fixture()\n+        task = dict(id=\"A\", acceptance_criteria=[\"AC-1\"])\n+        digest = f.repo.gate[\"specSha256\"]\n+        quality.context(f.root, [task], digest, [\"AC-1\"])\n+        for data in [None, {}, dict"
+    },
+    {
+      "file": "tests/test_stack.py",
+      "removedAssertions": 0,
+      "addedAssertions": 13,
+      "diffPreview": "+\"\"\"Authenticated stack launch, packet and disposable forged remote.\"\"\"\n+from copy import deepcopy\n+from hashlib import sha256\n+import json\n+import unittest\n+\n+import test_codex_native as fixture\n+from approvals import Policy\n+from native_release import release, stack_section\n+from t3_host import T3Run, LAUNCH\n+\n+\n+class Stack(unittest.TestCase):\n+    def prepare(self, mode=\"dark\"):\n+        f = fixture.Parent()\n+        f.setUp()\n+        self.addCleanup(f.doCleanups)\n+        self.folder = f.folder.with_name(\"RUN-20261224-456\")\n+        self.spec = f.spec\n+        self.head = f.head\n+        launch = LAUNCH.fullmatch(f\"Run SPEC-001 in {mode} mode, pr stack core,ui into main\")\n+        self.event = T3Run._event(self.folder.name, \"message\", \"owner/test\", launch, [])\n+        self.policy = Policy(self.folder, \"owner/test\", lambda _: self.event, automation=True)\n+        self.assertEqual(self.policy.launch()[\"status\"], \"ready\")\n+        digest = f.expected[\"specSha256\"]\n+        self.event[\"approvals\"][\"gate1\"] = dict(digest=digest, ref=\"spec\")\n+        self.assertEqual(self.policy.gate(\"gate1\", digest)[\"status\"], \"ready\")\n+        receipt = json.loads(f.receipt.read_text())\n+        receipt[\"runId\"] = self.folder.name\n+        (self.folder / f.receipt.name).write_text(json.dumps(receipt))\n+        (self.folder / \"traces\").mkdir()\n+        (self.folder / \"traces/test-diff-audit.json\").write_text(\n+            json.dumps(dict(newTestFiles=[], newTestFunctions=[])))\n+        core = dict(branch=\"core\", base=\"main\", dependsOn=None, head=\"b\"*40, baseSha=\"c\"*40,\n+                    reversible=True, risk=\"low\", verification=\"check-1\", activation=\"off\", rollback=\"revert\")\n+        ui = dict(core, branch=\"ui\", base=\"core\", dependsOn=\"core\", head=self.head,\n+                  baseSha=core[\"head\"], risk=\"high\", reversible=False, verification=\"check-2\")\n+        self.layers = [core, ui]\n+        self.path = self.folder / \"stack-plan.json\"\n+        self.path.write_text(json.dumps"
+    }
+  ]
+}

@@ -10,9 +10,13 @@ description: >-
 
 # Factory Release (Gate 2)
 
-Package verified work for human review and execute delivery only after explicit Gate 2 approval.
+Package verified work for review. Local runs stop at the packet. Standard and Dim require a human Gate 2 decision for delivery. Dark requires verified launch authority for every step. For authenticated runs, use the parent integration in place of the standalone human and shell steps below.
 
 List the exact steps and targets in one Gate 2 decision. Reconcile each remote result before retrying. A merge does not prove publication. Follow the [per-run approval guide](../factory-orchestrator/references/approvals.md) for policy runs.
+
+## Optional ordered PRs
+
+Use [stacked delivery](./references/stack.md) only for an explicit authenticated stack launch. Review irreversible changes first. A single branch approval never covers a stack. In every mode, stop on uncertainty and preserve all journals.
 
 ## Steps
 

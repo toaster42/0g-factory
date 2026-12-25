@@ -11,7 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parents[1] / ".agents/plugins/0g-factory"
 SHARED = Path.home() / ".agents/skills"
-NAMES = ("factory-intake", "factory-orchestrator", "factory-qa-gate", "factory-release",
+NAMES = ("factory-intake", "factory-prototype", "factory-orchestrator", "factory-qa-gate", "factory-release",
          "factory-stack-detect", "record-lesson", "repo-maintainer", "retro-synthesizer")
 STATE = ".codex/0g-factory.json"
 HOOKS = ".codex/hooks.json"
@@ -64,6 +64,9 @@ def check(root):
         else:
             skills[name] = dict(path=str(paths[0]), source=str(source))
     for relative in ("skills/factory-intake/scripts/approve_gate1.py",
+                     "skills/factory-prototype/scripts/compare.py",
+                     "skills/factory-qa-gate/scripts/quality.py",
+                     "skills/retro-synthesizer/scripts/feedback.py",
                      "skills/factory-stack-detect/scripts/detect_stack.py",
                      "templates/prd.template.md", "templates/tech-spec.template.md",
                      "hooks/pre_tool_safety.py", "hooks/stop_quality_gate.py",

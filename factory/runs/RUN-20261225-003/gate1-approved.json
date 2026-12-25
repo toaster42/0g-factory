@@ -1,0 +1,10 @@
+{
+    "runId":  "RUN-20261225-003",
+    "specPath":  "factory/specs/SPEC-016-discovery-through-delivery.md",
+    "specSha256":  "e56fd39ce362e8482b504307533c6494bcc663df428560a2fa24e01fcb35b3e9",
+    "targetProject":  ".",
+    "approvedAtUtc":  "2026-12-25T21:12:37Z",
+    "approvalMode":  "standard",
+    "decisionBasis":  "human",
+    "approvedBy":  "user"
+}

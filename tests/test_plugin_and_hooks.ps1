@@ -17,7 +17,7 @@ Write-Host "=== 1. Skill Linter, Rules Budget & Supply-Chain Audit ===" -Foregro
 $valOut = powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $plugin "skills\retro-synthesizer\scripts\validate_skills.ps1")
 $valCode = $LASTEXITCODE
 $valJson = ($valOut -join "`n") | ConvertFrom-Json
-Assert-True ($valCode -eq 0 -and $valJson.status -eq "PASS" -and $valJson.skillCount -eq 8 -and $valJson.warnings.Count -eq 0 -and $valJson.violations.Count -eq 0) "validate_skills.ps1 PASS (8 skills, 0 warnings, 0 violations)"
+Assert-True ($valCode -eq 0 -and $valJson.status -eq "PASS" -and $valJson.skillCount -eq 9 -and $valJson.warnings.Count -eq 0 -and $valJson.violations.Count -eq 0) "validate_skills.ps1 PASS (9 skills, 0 warnings, 0 violations)"
 
 $budOut = powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $plugin "skills\retro-synthesizer\scripts\check_rules_budget.ps1") -WorkspaceRoot $ws
 $budCode = $LASTEXITCODE
@@ -221,7 +221,7 @@ try {
 
     $st = ((powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $statsScript -WorkspaceRoot $statsWs -PluginDataDir $statsGlobal -SkillsRoot (Join-Path $plugin "skills") -Json) -join "`n") | ConvertFrom-Json
     Assert-True ($st.runs.total -eq 2 -and $st.runs.approved -eq 1 -and $st.runs.shippedGate2 -eq 1 -and $st.runs.avgRemediationRounds -eq 2.0) "factory_stats.ps1 aggregates runs, approvals, and avg remediation rounds (#10)"
-    Assert-True ($st.toolFailures.total -eq 2 -and $st.skillTelemetry.loadCounts.'factory-intake' -eq 1 -and $st.skillTelemetry.loadCounts.'factory-qa-gate' -eq 1 -and $st.skillTelemetry.zeroLoadSkills.Count -eq 6 -and $null -ne $st.efficiency) "factory_stats.ps1 aggregates tool failures, local+global skillLoaded telemetry, and efficiency block (#10 / SPEC-005)"
+    Assert-True ($st.toolFailures.total -eq 2 -and $st.skillTelemetry.loadCounts.'factory-intake' -eq 1 -and $st.skillTelemetry.loadCounts.'factory-qa-gate' -eq 1 -and $st.skillTelemetry.zeroLoadSkills.Count -eq 7 -and $null -ne $st.efficiency) "factory_stats.ps1 aggregates tool failures, local+global skillLoaded telemetry, and efficiency block (#10 / SPEC-005)"
 
     Write-Host "`n=== 6. Stack Detector & Global Plugin Installer ===" -ForegroundColor Cyan
     $detScript = Join-Path $plugin "skills\factory-stack-detect\scripts\detect_stack.ps1"

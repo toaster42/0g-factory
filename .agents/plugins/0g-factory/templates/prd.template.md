@@ -20,6 +20,10 @@ Who uses this, on which platforms/environments, and what constraints apply?
 - Bullet 1
 - Bullet 2
 
+### Domain scenarios and design decisions
+
+Link applicable entries in `factory/knowledge/GLOSSARY.md` and relevant ADRs. Give a concrete scenario, expected outcome and criterion for each new distinction. When comparing variants, link the run's `prototype.json` and explain the chosen behavior. List rejected behaviors as non-goals. Keep material questions open until the operator answers.
+
 ### Public Docs & Project Page Impact
 - Affected public docs (`README.md`, `docs/`, CLI help): `<List affected files and updates, or state "None — internal change only">`
 

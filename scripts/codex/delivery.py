@@ -40,6 +40,9 @@ def url(value):
 
 def reconcile(plan, head, remote):
     scope = plan["scope"]
+    if "layer" in plan:
+        require(remote["baseSha"] == plan["layer"]["baseSha"],
+                "Stack base changed. Reverify the layer and packet")
     require(remote["repository"] == plan["repository"] and remote["branch"] == scope["branch"]
             and remote["base"] == scope["base"], "Provider returned a different delivery target")
     pr = remote["pr"]
@@ -88,7 +91,8 @@ def deliver(folder, plan, head, provider, authorize):
     results = {}
     step = "preflight"
     try:
-        path = Path(folder) / "delivery.json"
+        suffix = "-" + str(plan["index"]) if "layer" in plan else ""
+        path = Path(folder) / ("delivery" + suffix + ".json")
         scope = plan["scope"]
         steps = scope["steps"]
         require(path.parent.name == plan["runId"] and plan["repository"]
@@ -101,6 +105,8 @@ def deliver(folder, plan, head, provider, authorize):
             require(re.fullmatch("[a-f0-9]{64}", scope["releaseNotesSha256"]),
                     "Bind publication to the approved notes")
         binding = [plan["runId"], plan["repository"], scope, head]
+        if "layer" in plan:
+            binding.append(plan["layers"])
         key = sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
         state = dict(key=key, completed={}, intent=None)
         if path.exists():
@@ -108,6 +114,8 @@ def deliver(folder, plan, head, provider, authorize):
             require(state["key"] == key and list(state["completed"]) == steps[:len(state["completed"])],
                     "Reconcile the previous run, revision or delivery plan")
         capabilities = provider.probe(plan) if steps else ()
+        if "layer" in plan:
+            require("stack" in capabilities, "Require native guarded stack operations")
         for step in steps:
             remote = provider.inspect(plan, head)
             observed = reconcile(plan, head, remote)

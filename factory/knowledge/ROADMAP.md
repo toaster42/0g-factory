@@ -1,8 +1,8 @@
 ﻿# 0G Factory Roadmap (Now / Next / Later)
 
-_Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/toaster42/0g-factory/pull/36)). SPEC-012 passed Gate 2 for v0.11.0._
+_Updated 2026-12-25. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/toaster42/0g-factory/pull/36)). SPEC-012 passed Gate 2 for v0.11.0._
 
-**Proposed next milestone** is [SPEC-015, per-run approvals and release automation](../specs/SPEC-015-run-approvals.md). Keep external Codex qualification as a prerequisite for the broader comparison. Use the later pilot's results to choose SPEC-016.
+**Approved for v0.13.0** [SPEC-016, discovery through delivery](../specs/SPEC-016-discovery-through-delivery.md). Keep external Codex qualification as a prerequisite for the broader comparison.
 
 **Suggested allocation for the next month** is 35% external product work, 30% QA and benchmarking, 20% onboarding and demonstrations, 15% recovery and runtime portability.
 
@@ -25,7 +25,11 @@ _Updated 2026-12-24. SPEC-011 shipped in v0.10.0 ([PR #36](https://github.com/to
 
 The shipped [efficiency metrics spec](../specs/SPEC-007-efficiency-metrics-and-spend-caps.md) and the draft [GUI installer spec](../specs/SPEC-007-cross-platform-gui-installer.md) share the SPEC-007 identifier. Assign the installer a unique number before Gate 1 and preserve the historical release references.
 
-## Proposed — SPEC-015
+## In progress — SPEC-016
+
+Test glossary decisions with scenarios, compare isolated prototypes, validate task context and lint findings, review comments, support guarded PR stacks and learn from verified human feedback. Exercise Standard, Dim and Dark with local fixtures before qualifying live delivery.
+
+## Shipped — SPEC-015
 
 Clarify vague roadmap items in every mode. Choose Standard, Dim or Dark for one run. Replace manual release grants with scoped native authorization and verify the released revision.
 
@@ -50,7 +54,7 @@ Integrate Codex CLI with the existing sequential workflow. Verify clean setup, a
 
 ## Next (pilot weeks 2-6)
 
-- **Publish the pilot results and a short walkthrough.** Show an external task from intake through review and release decision. Include the comparison method, failures, tradeoffs and telemetry gaps. Use the largest observed source of defects or human effort to propose SPEC-016.
+- **Publish the pilot results and a short walkthrough.** Show an external task from intake through review and release decision. Include the comparison method, failures, tradeoffs and telemetry gaps. Use the largest observed source of defects or human effort to propose the next open milestone.
 - **Improve install verification and diagnostics.** Add a command that confirms plugin and skill discovery, plus troubleshooting for sandbox and shell issues. Use observed setup failures to decide whether to pursue the GUI installer.
 - **Active context hygiene, compaction resilience & resumability**:
   - Add rolling-window **Observation Masking** (deterministic elision/truncation of older large tool outputs before LLM summarization) for long-running builder, QA, and multi-round reviewer sessions.

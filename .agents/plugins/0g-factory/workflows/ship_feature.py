@@ -312,6 +312,18 @@ TASK_GRAPH_SCHEMA = {
                                 "owned_paths": {"type": "array", "items": {"type": "string"}},
                                 "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
                                 "instructions": {"type": "string"},
+                                "context": {
+                                    "type": "object",
+                                    "required": ["specSha256", "exclusions", "contracts", "terminology", "decisions", "lessons"],
+                                    "properties": {
+                                        "specSha256": {"type": "string"},
+                                        "exclusions": {"type": "array", "items": {"type": "string"}},
+                                        **{key: {"type": "array", "items": {
+                                            "type": "object", "required": ["path", "sha256"],
+                                            "properties": {"path": {"type": "string"}, "sha256": {"type": "string"}}
+                                        }} for key in ("contracts", "terminology", "decisions", "lessons")},
+                                    },
+                                },
                                 "depends_on": {"type": "array", "items": {"type": "string"}},
                             },
                         },
@@ -1602,6 +1614,13 @@ class ProgressTracker:
 
 
 checkpoint = load_or_init_checkpoint()
+quality = _load_plugin_module("factory_quality", plugin_root / "skills/factory-qa-gate/scripts/quality.py")
+if quality is None:
+    raise RuntimeError("Restore the Factory QA quality helper before dispatch")
+lint_pin = quality.baseline(workspace_root)
+if resume_run and checkpoint.get("lintBaseline") != lint_pin:
+    raise ValueError("Restore the original lint baseline")
+checkpoint["lintBaseline"] = lint_pin
 base_head_ref = checkpoint.get("base_head_ref") or _get_git_head_sha(workspace_root)
 checkpoint["base_head_ref"] = base_head_ref
 if not isinstance(checkpoint.get("agent_conversations"), list):
@@ -1954,6 +1973,8 @@ try:
     task_graph_path = run_dir / "task-graph.json"
 
     if resume_run and _phase_done(checkpoint, "phase1_architect") and task_graph_path.is_file():
+        if checkpoint.get("graphDigest") and checkpoint["graphDigest"] != quality.digest(task_graph_path):
+            raise ValueError("Restore the task graph before resuming")
         task_graph = json.loads(task_graph_path.read_text(encoding="utf-8"))
         log(f"[RESUME] Skipping Phase 1; loaded existing task-graph.json ({len(task_graph.get('waves', []))} wave(s)).")
     else:
@@ -1966,6 +1987,8 @@ Instructions:
 3. Produce a wave-based Task Graph where tasks inside the same wave have strictly DISJOINT owned_paths (no exact or parent/child directory overlaps).
 4. Put shared interfaces/scaffolding in Wave 1 and parallel feature/component tasks in Wave 2+.
 5. Map every AC-N ({json.dumps(expected_ac_ids)}) to at least one task's acceptance_criteria.
+Include context for each task with specSha256={actual_spec_sha}, scope exclusions and applicable contracts,
+terminology, decisions and verified lessons as repository-relative path and SHA-256 pairs. Use [] when none apply.
 6. If you encounter any non-obvious repo/tooling constraint, include it in lessons[].""",
             schema=TASK_GRAPH_SCHEMA,
             role="Architect: Decompose Spec",
@@ -2007,8 +2030,11 @@ Repair the task graph so EVERY acceptance criterion in {json.dumps(expected_ac_i
                 )
 
         task_graph_path.write_text(json.dumps(task_graph, indent=2) + "\n", encoding="utf-8")
+        checkpoint["graphDigest"] = quality.digest(task_graph_path)
         save_checkpoint(checkpoint, "phase1_architect")
         log(f"Decomposed into {len(task_graph.get('waves', []))} wave(s). Saved task-graph.json & checkpoint.")
+    quality.context(workspace_root, [t for w in task_graph["waves"] for t in w["tasks"]],
+                    actual_spec_sha, expected_ac_ids)
     phase_durations["phase1_architect"] = time.monotonic() - _p1_start
     if check_budget_caps("phase1_architect"):
         raise _BudgetCapExceeded()
@@ -2108,6 +2134,9 @@ Across sequential tasks and waves in Phase 2, keep architectural context cohesiv
                 shared_parallel_inherit = (ws_mode == "inherit" and wave_runner is parallel and len(pending_tasks) > 1)
 
                 async def run_builder_safe(task, ws, defer_full_checks=False):
+                    if quality.digest(spec_file) != actual_spec_sha:
+                        raise ValueError("Restore the approved spec before dispatch")
+                    quality.context(workspace_root, [task], actual_spec_sha, expected_ac_ids)
                     branch_name = f"factory/{_safe_branch_slug(run_id)}/{_safe_branch_slug(task['id'])}"
                     git_instructions = ""
                     if ws in ("share", "branch"):
@@ -2137,6 +2166,7 @@ Spec: {spec_path}
 Target Project: {target_project}
 Owned Paths (STRICT — do not modify files outside these paths): {json.dumps(task['owned_paths'])}
 Acceptance Criteria: {json.dumps(task['acceptance_criteria'])}
+Read applicable context and honor exclusions: {json.dumps(task.get('context', {}))}
 Stack Profile:
 {stack_json}
 {env_prompt_block}
@@ -2598,6 +2628,7 @@ Stack Profile:
 {stack_json}
 {env_prompt_block}
 Verify every AC-1..N ({json.dumps(expected_ac_ids)}) with real executed non-interactive tests/commands (pass CI=true / --no-daemon / -NonInteractive where applicable). Never fabricate pass results.
+If factory/config/lint-baseline.json exists, follow factory-qa-gate and capture fresh normalized findings with quality.py before approving.
 When all checks exit 0 and all AC-N pass, write a schema-complete 'factory/runs/{run_id}/verification-passed.json' and return approved=true.
 Emit structured lessons[] for test flakiness, environment quirks, or untestable designs.""",
             role="QA Engineer (Stateful)",
@@ -2902,6 +2933,8 @@ Add regression tests where applicable, {parallel_fix_verify_note}, and emit less
     # Pre-flush so factory_release_manager can link to the captured lessons file & metrics.json
     pre_flush_path = flush_lessons()
     all_approved = bool(review_verdict["approved"] and qa_verdict["approved"] and visual_verdict["approved"])
+    if all_approved:
+        quality.check(workspace_root, run_dir, lint_pin)
     pre_readiness = "READY_FOR_GATE_2" if all_approved else "ESCALATED"
     pre_metrics = build_run_metrics(
         run_id,
