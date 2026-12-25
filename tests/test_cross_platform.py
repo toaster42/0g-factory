@@ -319,7 +319,7 @@ def test_python_skill_helpers_and_stats(tmp_dir):
     val = run_py(PLUGIN_ROOT / "skills" / "retro-synthesizer" / "scripts" / "validate_skills.py")
     assert val.returncode == 0, val.stderr
     val_json = json.loads(val.stdout)
-    assert val_json["status"] == "PASS" and val_json["skillCount"] == 8
+    assert val_json["status"] == "PASS" and val_json["skillCount"] == 9
 
     # check_rules_budget.py
     bud = run_py(PLUGIN_ROOT / "skills" / "retro-synthesizer" / "scripts" / "check_rules_budget.py", ["--workspace-root", str(REPO_ROOT)])

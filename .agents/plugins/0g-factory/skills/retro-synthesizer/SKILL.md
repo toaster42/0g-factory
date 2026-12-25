@@ -31,6 +31,17 @@ Check zero-load skills against available telemetry. Missing data alone cannot es
 Every retro proposal must include `### Model-Upgrade Subtraction Audit (/doctor)`, cite the artifact and list
 candidate IDs or state "None found". All removals require explicit Retro Gate approval.
 
+### Human feedback (optional)
+
+Before writing evidence, obtain it through authorized sources and redact secrets, personal identifiers, URLs and chat text. Use an actor alias and a stable source ID per observation. Append only short, de-identified summaries to `factory/lessons/feedback.jsonl`. Never save raw review threads. Example:
+
+```jsonl
+{"source":"pr42-c7","actor":"reviewer-1","kind":"review","classification":"preference","summary":"Prefer a shorter method name."}
+{"source":"incident-8","actor":"operator","kind":"escaped_defect","classification":"verified_defect","summary":"Retry counted an upload twice.","trace_ref":"factory/runs/RUN-20261225-004/traces/repro.txt"}
+```
+
+Use `review`, `correction`, `gate_rejection` or `escaped_defect` for a preference or verified defect. A `manual_fix` requires `verified_fix`. Cite a non-empty local, redacted reproduction or passing verification trace for every verified record. The [feedback loader](scripts/feedback.py) rejects mismatched labels, invalid evidence paths and conflicting duplicate IDs. It excludes preferences from counts and strips common sensitive tokens from summaries before clustering. Inspect traces to confirm claims and group related observations as a single occurrence. Feedback remains project scoped. In Standard, Dim and Dark the human Retro Gate still applies.
+
 ### Stage 2: Mine & Propose
 
 1. **Run the workflow (preferred)** or inspect `factory/lessons/raw/` (plus `~/.gemini/config/plugin-data/0g-factory/lessons/raw/` if present) directly with `factory_process_improver`:

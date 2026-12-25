@@ -16,6 +16,21 @@ Bind QA to the exact revision and receipt in the trusted host. A mode never waiv
 
 ## Steps
 
+### Optional lint ratchet
+
+Enable before a run by reviewing and committing `factory/config/lint-baseline.json`, a JSON array of existing findings. Each entry has exactly three nonempty strings, for example `{"rule":"no-cast","path":"src/app.ts","identity":"parseOrder/userId"}`. Use repository-relative paths with forward slashes and stable, unique occurrence identities derived from symbols and syntax. Line numbers alone are unstable. Use [] for zero findings.
+
+In every mode run the complete configured lint command and independently verify its normalized JSON report in the same format. Keep the report inside the run directory. Reject incomplete scans, failed commands and duplicate identities. From the repository root run these commands with the skill's script path and actual run ID.
+
+```text
+python -B <skill>/scripts/quality.py capture <run-id> factory/runs/<run-id>/report.json
+python -B <skill>/scripts/quality.py check <run-id>
+```
+
+Record both commands and the lint command in QA evidence. Recapture after changes. The Git checkout fingerprint covers tracked and nonignored files except `factory/runs/` and the generated `factory/lessons/raw/<run-id>.jsonl` for this run. Unsupported symlinks or submodules block capture. The runners pin the baseline at start and reject missing, invalid or stale evidence and any new identity before a passing packet, even if totals drop.
+
+After accepting the reviewed cleanup, the operator can run `python -B <skill>/scripts/quality.py accept <run-id>` on that same checkout and commit the tightened baseline as a separate maintenance change before the next run. This only removes resolved findings. Never call it during automated delivery or use it to grant approval.
+
 - **IRON LAW**: **NO COMPLETION OR PASS CLAIM WITHOUT FRESH EXECUTED COMMAND OUTPUT.**
 
 1. **Load review rubric**: Consult [references/review-rubric.md](./references/review-rubric.md) for security, correctness, epistemic honesty, and architecture criteria.

@@ -51,7 +51,7 @@
         <div class="hero-copy">
           <div class="pill">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span>Build, Weightlessly · v0.11.0</span>
+            <span>Build, Weightlessly · v0.13.0</span>
           </div>
           <h1>Autonomous multi-agent delivery, anchored by human gates.</h1>
           <p class="lead">
@@ -77,11 +77,11 @@
 
         <div class="pipeline-grid">
           <article class="card">
-            <span class="card-badge badge-human">Gate 1 · Human</span>
+            <span class="card-badge badge-human">Gate 1 · Standard</span>
             <h3>Spec &amp; Plan Approval</h3>
             <p>
               <code>factory-intake</code> explores the target repo, detects its stack, bootstraps a starter <code>ROADMAP.md</code> when missing, checks roadmap alignment (<code>minor_patch</code> + spec-number bump when out of scope), and drafts
-              <code>SPEC-NNN</code> with numbered acceptance criteria (<code>AC-1..N</code>). Implementation waits for <code>gate1-approved.json</code>.
+              <code>SPEC-NNN</code> with numbered acceptance criteria (<code>AC-1..N</code>). Check glossary terms against scenarios. Compare uncertain interactions with <code>factory-prototype</code> under scoped discovery authority.
             </p>
           </article>
 
@@ -90,12 +90,12 @@
             <h3>Disjoint Waves, Serial Mode &amp; QA</h3>
             <p>
               The Architect splits <code>AC-1..N</code> into non-overlapping <code>owned_paths</code>. Builders run in parallel waves, explicit <code>execution_mode="serial"</code> (with <code>stateful_builder</code> for cohesive refactors), or sequential mode,
-              followed by adversarial review and up to 3 remediation rounds before writing <code>verification-passed.json</code> and <code>$/AC</code> telemetry.
+              with pinned task context. QA can block new lint findings. Reviewers classify comment changes and run up to 3 remediation rounds before writing <code>verification-passed.json</code> and <code>$/AC</code> telemetry.
             </p>
           </article>
 
           <article class="card">
-            <span class="card-badge badge-human">Gate 2 · Human</span>
+            <span class="card-badge badge-human">Gate 2 · Standard and Dim</span>
             <h3>Release Packet</h3>
             <p>
               <code>factory-release</code> audits git status and diffs and compiles <code>release-packet.md</code> with <strong>Patch Risk &amp; Blast Radius</strong> grading (<code>low | medium | high</code>—never auto-qualified by CI alone), a Linear Walkthrough &amp; Rejected Alternatives, Spec Delta reconciliation, and public doc-sync checks. <code>repo-maintainer</code> handles routine git/<code>gh</code> hygiene and human-minted single-use elevation grants for pinned <code>push_main</code>, <code>pr_merge</code>, or <code>reset_hard</code> actions.
@@ -107,7 +107,7 @@
             <h3>Kaizen Improvement</h3>
             <p>
               <code>record-lesson</code> captures non-obvious pitfalls in <code>factory/lessons/raw/</code>.
-              <code>retro-synthesizer</code> mines patterns and drafts <code>factory/proposals/retro-*.md</code> diffs for human sign-off.
+              <code>retro-synthesizer</code> checks redacted human feedback against evidence and drafts <code>factory/proposals/retro-*.md</code> diffs for human sign-off.
             </p>
           </article>
         </div>
@@ -142,7 +142,7 @@
         <p class="section-sub" style="margin-top: 2rem">
           Every mode pauses for unclear goals. Host permission prompts and required reviews are separate.
           Revoke the run in the original host to stop further actions. After an interruption, resume the same run and verify remote results before retrying.
-          Live automated delivery remains unverified.
+          Explicit PR stacks open ordered pull requests only. Review irreversible changes first. Live automated delivery remains unverified.
           <a href="https://github.com/toaster42/0g-factory/blob/main/docs/codex.md#per-run-approvals">Host support and recovery</a>
         </p>
       </div>
@@ -291,7 +291,7 @@ git clone https://github.com/toaster42/0g-factory.git &amp;&amp; cd 0g-factory
             <pre><code id="as-install"># 0. Clone 0G FACTORY
 git clone https://github.com/toaster42/0g-factory.git &amp;&amp; cd 0g-factory
 
-# 1. Link all 8 0G FACTORY skills into ~/.agents/skills/
+# 1. Link all 9 0G FACTORY skills into ~/.agents/skills/
 .\scripts\install-android-studio.ps1
 
 # 2. Open your Android project in Android Studio Agent Mode and invoke:

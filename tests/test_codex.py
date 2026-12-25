@@ -50,7 +50,7 @@ class Setup(unittest.TestCase):
         before = self.hooks.read_bytes()
         install.setup(self.root, True)
         self.assertEqual(before, self.hooks.read_bytes())
-        self.assertEqual(len(install.check(self.root)["skills"]), 8)
+        self.assertEqual(len(install.check(self.root)["skills"]), 9)
         self.assertIn("trust-unverified", install.check(self.root)["issues"])
         self.assertEqual(len(json.loads(before)["hooks"]), 4)
         self.hooks.write_text("changed")

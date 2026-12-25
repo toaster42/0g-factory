@@ -28,6 +28,8 @@ Concise changelog of user-visible and architectural changes.
 - **Reviewer Verdict**: `APPROVED` (Rounds: `<N>`, Blocking Defects Remaining: `0`)
 - **QA Verdict**: `APPROVED` (Rounds: `<N>`, Blocking Defects Remaining: `0`)
 
+Record comment review findings with category, location, evidence and action. Preserve useful explanations.
+
 ### Patch Risk & Blast Radius
 
 - **Patch Risk**: `low` | `medium` | `high` *(see `factory-qa-gate/references/review-rubric.md` — `low` means shippable as-is with no caveats; passing CI/tests alone never auto-qualifies as `low` risk)*
@@ -83,6 +85,10 @@ Record any Gate-1 → implementation divergences (interfaces, edge cases, file p
 ## 9. Rollback Plan
 
 Exact command or revert strategy if an issue surfaces post-merge.
+
+### Ordered PRs (only for an authorized stack)
+
+Lead review with irreversible changes. Include the validated `stack-plan.json` as one `factory-stack` fenced JSON array in dependency order. Record each branch, base, dependency, head and base commit IDs, risk, reversibility, verification, rollback and activation. Stop if the host cannot verify the pins. Stack scope only permits push and PR creation.
 
 ## 10. Gate 2 Approval Checklist
 

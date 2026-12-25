@@ -1,0 +1,14 @@
+{
+  "runId": "RUN-20261225-003",
+  "specPath": "factory/specs/SPEC-016-discovery-through-delivery.md",
+  "specSha256": "e56fd39ce362e8482b504307533c6494bcc663df428560a2fa24e01fcb35b3e9",
+  "targetProject": ".",
+  "approvalMode": "standard",
+  "decisionBasis": "human",
+  "approvedBy": "user",
+  "approvedAtUtc": "2026-12-25T22:56:00.080421+00:00",
+  "patchRisk": "high",
+  "reviewedPacketSha256": "da974f3f241ce8f19670627abca4a2e82046923a5401208dd6b405b4b80fdee8",
+  "receiptSha256": "971bf29e93c93f5b53ef3a6eee0c7e41ef556800c4f54be53125c3b288b8f821",
+  "deliveryAction": "Operator expanded local scope after packet review. Release SPEC-016 via factory/spec-016 to toaster42/0g-factory main after checks, publish v0.13.0 and refresh global linked installation. No stack merge authority."
+}

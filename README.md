@@ -18,15 +18,15 @@
 
 Every feature or fix follows four explicit checkpoints:
 
-1. **Gate 1 — Spec & Plan Approval (Human)**
-   `factory-intake` explores the target codebase, detects its build/test stack, bootstraps `factory/knowledge/ROADMAP.md` from `roadmap.template.md` when missing (e.g. new projects), runs a Roadmap Alignment Check (classifying out-of-roadmap work as `minor_patch` and bumping upcoming planned spec numbers), resolves ambiguities, confirms public doc / project page impact, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Coding does not start until you approve the spec (`gate1-approved.json`).
+1. **Gate 1 — Spec & Plan Approval (human in Standard)**
+   `factory-intake` explores the target codebase, detects its build/test stack, bootstraps `factory/knowledge/ROADMAP.md` from `roadmap.template.md` when missing (e.g. new projects), runs a Roadmap Alignment Check (classifying out-of-roadmap work as `minor_patch` and bumping upcoming planned spec numbers), resolves ambiguities, confirms public doc / project page impact, and drafts `factory/specs/SPEC-NNN-<slug>.md` with numbered acceptance criteria (`AC-1..N`). Implementation waits for the recorded Gate 1 decision.
 2. **Autonomous Production Floor**
    - **Architect** decomposes `AC-1..N` into waves with disjoint file ownership (`task-graph.json`).
    - **Builders** implement tasks and write tests (parallel worktree waves or explicit `execution_mode="serial"` with `stateful_builder` in Antigravity for tightly coupled specs, or Single-Agent Sequential Mode for cohesive work and Android Studio Agent Mode).
    - **Adversarial Reviewer & QA** inspect diffs, execute the full stack build/lint/test suite, verify every `AC-N`, and run up to 3 remediation rounds before writing `verification-passed.json` (or `escalation-report.md` if blocked).
    - **Lesson Capture** records non-obvious pitfalls and verified fixes into `factory/lessons/raw/`.
-3. **Gate 2 — Release Approval (Human)**
-   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md` with **Patch Risk & Blast Radius** grading (`low | medium | high`, where passing CI/tests alone never auto-qualifies `low` risk), a Linear Walkthrough (including rejected alternatives), Spec Delta reconciliation, and public doc-sync checks. Nothing is pushed or turned into a PR until you explicitly approve Gate 2 (`gate2-approved.json`), at which point recorded spec divergences are reconciled alongside `Status: shipped`.
+3. **Gate 2 — Release Approval (human in Standard and Dim)**
+   `factory-release` audits git status/diffs and compiles `factory/runs/<run-id>/release-packet.md` with **Patch Risk & Blast Radius** grading (`low | medium | high`, where passing CI/tests alone never auto-qualifies `low` risk), a Linear Walkthrough (including rejected alternatives), Spec Delta reconciliation, and public doc-sync checks. Local runs stop at the packet. Delivery requires a current Gate 2 decision and authority for each target.
 4. **Kaizen Retro Gate (Human)**
    `retro-synthesizer` mines `factory/lessons/raw/`, checks rules-budget caps, and drafts `factory/proposals/retro-<id>.md` with exact diffs. Rules, skills, and hooks are updated only after you approve a proposal.
 
@@ -50,6 +50,15 @@ These are Factory prompt counts from [local simulations](tests/test_approvals.py
 
 The first example stops at the local release packet. In every mode, “Improve exports” needs a specific outcome before work starts. If delivery is interrupted, resume the same run and check the remote state before retrying. To stop further actions, revoke the run in the original host. See [host support and recovery](docs/codex.md#per-run-approvals).
 
+## From discovery to delivery
+
+- Test new terms against concrete scenarios in `factory/knowledge/GLOSSARY.md`. For uncertain interactions, ask `factory-prototype` to compare alternatives. Executable experiments require their own scoped discovery authority. Every mode pauses for material choices.
+- Give workers the applicable contracts, glossary, decisions, lessons and scope limits. The runners check pinned files before dispatch and resume. QA can enforce a lint baseline by finding identity. Independent reviewers classify comment changes and preserve useful explanations.
+- Request ordered PRs explicitly, for example `Run SPEC-016 in Dark mode, pr stack feat/core,feat/ui into main`. This authorizes only pushes and PR creation on a capable authenticated host. Review irreversible changes first. Keep activation and merge decisions separate.
+- Feed redacted human observations into `factory/lessons/feedback.jsonl`. Verified evidence can support a project proposal. Preferences do not count toward promotion.
+
+See the [Codex operator guide](docs/codex.md#discovery-and-verification) for examples, opt-ins and recovery.
+
 ## Quick Start
 
 **Codex on Windows (experimental)** — [Install, check and remove the integration](docs/codex.md).
@@ -67,7 +76,7 @@ Use this mode if you want to use **Android Studio’s built-in Gemini Agent Mode
 Android Studio discovers Agent Skills from `~/.agents/skills/` (or `<project>/.agents/skills/`) rather than `.agents/plugins/*/skills/`. Run the installer from the repository root in PowerShell:
 
 ```powershell
-# Link all 8 0G FACTORY skills into ~/.agents/skills/ (keeps project git trees clean)
+# Link all 9 0G FACTORY skills into ~/.agents/skills/ (keeps project git trees clean)
 .\scripts\install-android-studio.ps1
 ```
 
@@ -87,6 +96,7 @@ Optional flags:
 Invoke skills in Android Studio chat using `@`:
 - `@factory-intake` — explore the codebase and draft `SPEC-NNN` + Gate 1 approval.
 - `@factory-orchestrator` — execute an approved spec using **Single-Agent Sequential Mode** ([single-agent-mode.md](.agents/plugins/0g-factory/skills/factory-orchestrator/references/single-agent-mode.md)), running Gradle checks (`.\gradlew.bat :app:assembleDebug`, `.\gradlew.bat :app:testDebugUnitTest`) and writing `verification-passed.json`.
+- `@factory-prototype` — compare isolated interaction designs with mock data.
 - `@factory-qa-gate` — verify acceptance criteria and build/test evidence.
 - `@factory-release` — prepare `release-packet.md` and stop for Gate 2 approval.
 - `@record-lesson` / `@retro-synthesizer` — capture lessons and draft Kaizen promotion proposals.
@@ -104,7 +114,7 @@ Open the `0G FACTORY` repository folder in Antigravity—the bundled plugin unde
 
 #### Install Globally Across All Antigravity Workspaces
 
-Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-factory/` or linking in `~/.gemini/config/plugins.json`) **and** create direct 1-hop junctions/symlinks for all 8 skills (including `repo-maintainer`) in **both** `~/.gemini/config/skills/` and `~/.agents/skills/` so T3 Code's Antigravity skill picker and new threads discover them reliably. If a legacy `software-factory` entry exists in `~/.gemini/config/plugins.json`, the installer prints a warning so you can remove it and avoid stale link conflicts.
+Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-factory/` or linking in `~/.gemini/config/plugins.json`) **and** create direct 1-hop junctions/symlinks for all 9 skills (including `repo-maintainer`) in **both** `~/.gemini/config/skills/` and `~/.agents/skills/` so T3 Code's Antigravity skill picker and new threads discover them reliably. If a legacy `software-factory` entry exists in `~/.gemini/config/plugins.json`, the installer prints a warning so you can remove it and avoid stale link conflicts.
 
 ```powershell
 # Windows (PowerShell) — standalone copy into ~/.gemini/config/plugins/0g-factory/ + dual 1-hop skill junctions
@@ -153,12 +163,12 @@ Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-fac
 ├── AGENTS.md                         # Workspace operating contract & human gates
 ├── README.md                         # This guide
 ├── docs/                             # GitHub Pages project page & hero assets
-├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.11.0)
+├── .agents/plugins/0g-factory/ # Bundled Antigravity plugin (v0.13.0)
 │   ├── plugin.json                   # Plugin manifest
 │   ├── hooks.json                    # Lifecycle guards (SessionStart, PreToolUse, PostToolUse, Stop)
 │   ├── rules/AGENTS.md               # Always-on plugin invariants
 │   ├── agents/                       # 8 specialized role prompts (PM, Architect, Builder, Reviewer, QA, Release, Repo Maintainer, Process Improver)
-│   ├── skills/                       # 8 progressive skills + PowerShell/Python helper scripts
+│   ├── skills/                       # 9 progressive skills + PowerShell/Python helper scripts
 │   ├── workflows/                    # 5 Python run_workflow orchestrators
 │   ├── templates/                    # PRD, tech-spec, roadmap, release-packet, proposal, model-pricing, and JSON schemas
 │   └── evals/trigger-suite.json      # Skill routing evaluation suite
@@ -181,6 +191,7 @@ Both installers register the plugin (copying to `~/.gemini/config/plugins/0g-fac
 - **`factory-intake`** — Explore target repo, bootstrap `factory/knowledge/ROADMAP.md` from `roadmap.template.md` when missing, check roadmap alignment (`roadmap_feature` vs. `minor_patch` with upcoming spec-number bump), clarify design branches, confirm public doc / project page impact, draft PRD + tech spec (`AC-1..N`), and capture Gate 1 approval.
 - **`factory-stack-detect`** — Detect languages, package managers, CI hints, and build/lint/test commands via `detect_stack.ps1` (supports Node/TS, Python, Go, Rust, Flutter/Dart, .NET, Java/Kotlin/Android Gradle, Maven, Makefile/justfile, PowerShell).
 - **`factory-orchestrator`** — Route work to `run_workflow` (parallel worktree waves or explicit `execution_mode="serial"` + `stateful_builder`), `/swarm` (for unbound parallelism), `invoke_subagent`, or Single-Agent Sequential Mode (`single-agent-mode.md`, with optional Antigravity hybrid fresh reviewer/QA) and drive runs to verification.
+- **`factory-prototype`** — Compare two or three throwaway variants, record the chosen behavior and link rejected alternatives to the spec.
 - **`factory-qa-gate`** — Run verification suites, adversarial review (separating defect severity from `low | medium | high` Patch Risk), `AC-1..N` traceability, optional visual QA, and write `verification-passed.json`.
 - **`factory-release`** — Audit VCS status/diffs, build `release-packet.md` (with **Patch Risk & Blast Radius** `low | medium | high`, Linear Walkthrough, Rejected Alternatives, Spec Delta, and public doc-sync checks), reconcile recorded spec deltas at Gate 2 execution, and handle feature-branch push / PR creation after Gate 2 approval.
 - **`repo-maintainer`** — Handle routine git/`gh` hygiene (`.gitignore`, branches, rebases, empty-repo bootstrap, PR retargeting, CI checks) and request human-minted single-use Option B elevation grants (`grant_repo_elevation.{ps1,py}`) for pinned `push_main`, `pr_merge`, or `reset_hard` actions.

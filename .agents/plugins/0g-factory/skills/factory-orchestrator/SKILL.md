@@ -10,9 +10,7 @@ description: >-
 
 # Factory Orchestrator
 
-Drive an approved specification or maintenance request through the autonomous production floor safely and deterministically.
-
-Check [run authority and scope](./references/approvals.md) before dispatch and resume.
+Check [authority](./references/approvals.md) and [worker context](./references/context.md) before dispatch and resume.
 
 ## 1. Choose the Orchestration Engine (Right-Sizing Gate)
 

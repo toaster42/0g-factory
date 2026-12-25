@@ -1,0 +1,13 @@
+{
+  "schema_version": "2.0",
+  "skills": {
+    "factory-prototype": [
+      {"id":"FP-P01","split":"train","should_trigger":true,"query":"Make disposable mockups of two sign-in flows with fake accounts."},
+      {"id":"FP-N01","split":"train","should_trigger":false,"query":"Implement the approved sign-in flow in production."},
+      {"id":"FP-P02","split":"val","should_trigger":true,"query":"Let me try three isolated editing variants before settling the requirements."},
+      {"id":"FP-N02","split":"val","should_trigger":false,"query":"Fix the broken button in our existing prototype."},
+      {"id":"FP-TP01","split":"test","should_trigger":true,"query":"Compare undo and confirmation in throwaway mock-data experiments."},
+      {"id":"FP-TN01","split":"test","should_trigger":false,"query":"Write the release packet and attach the existing preview."}
+    ]
+  }
+}

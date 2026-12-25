@@ -58,6 +58,16 @@ def select_mode(event):
 
 def _validate_scope(scope):
     steps = scope["steps"]
+    if "stack" in scope:
+        branches = scope["stack"]
+        if (set(scope) != {"steps", "stack", "base"} or steps != ["push", "pr"]
+                or not isinstance(branches, list) or len(branches) < 2):
+            raise ValueError("Specify a complete ordered PR stack")
+        refs = [scope["base"], *branches]
+        if (not all(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*(?:/[a-zA-Z0-9_][a-zA-Z0-9_-]*)*", r)
+                    for r in refs) or len(set(r.casefold() for r in refs)) != len(refs)):
+            raise ValueError("Specify distinct stack branches")
+        return
     fields = {"steps", "base", "branch"}
     if not isinstance(steps, list) or steps != STEPS[:len(steps)]:
         raise ValueError("Invalid milestones")
